@@ -119,7 +119,12 @@ public:
 		double norm;
 	};
 	typedef std::map<std::string, DerivativeStatsType> DerivativeStatsMapType;
+	/** Raw, intrinsic sub-metric derivative statistics.  Kept unweighted for
+	 *  calibration, where unit-scale metric magnitudes are required. */
 	const DerivativeStatsMapType & GetLastDerivativeStats() const { return m_LastDerivativeStats; }
+	/** Effective per-metric vectors after the same weighting/scaling used by
+	 *  the derivative merge.  These are the optimizer-attention diagnostics. */
+	const DerivativeStatsMapType & GetLastWeightedDerivativeStats() const { return m_LastWeightedDerivativeStats; }
 	std::string GetLastDerivativeStatsString() const;
 
 	itkGetMacro( FixedEta, double);
@@ -510,6 +515,9 @@ protected:
 
 	DerivativeStatsType ComputeDerivativeStats(const DerivativeType & der) const;
 	void CacheDerivativeStats(const std::string & name, const DerivativeType & der) const;
+	void CacheWeightedDerivativeStats(const std::string & name,
+	                                  const DerivativeType & der,
+	                                  double scale) const;
 
 	/** cached range of the *last* sub‐metric derivative */
 	mutable double m_RangeDerivatives;
@@ -520,6 +528,7 @@ protected:
 	double  ComputeDerivativeNorm(const DerivativeType & derivative) const;
 	mutable double m_LastComponentNorm;
 	mutable DerivativeStatsMapType m_LastDerivativeStats;
+	mutable DerivativeStatsMapType m_LastWeightedDerivativeStats;
 
 
 
