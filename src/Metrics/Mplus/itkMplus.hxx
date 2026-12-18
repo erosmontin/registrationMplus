@@ -199,6 +199,7 @@ namespace itk
 	{
 
 		Superclass::Initialize();
+    m_NCDegenerate=false;
 
 
 
@@ -209,23 +210,21 @@ namespace itk
 
  if ( this->m_ComputeOverlap )
  {
-	// 2) compute all 8 corners of the moving image in physical space
-	auto movingLargest  = this->m_MovingImage->GetLargestPossibleRegion();
-	std::vector<typename FixedImageType::PointType> physPts;
-	physPts.reserve(8);
-	for (unsigned corner=0; corner<8; ++corner)
-	{
-	typename MovingImageType::IndexType idx;
-	// build the corner index: each bit of ‘corner’ chooses min/max
-	for (unsigned d=0; d<FixedImageType::ImageDimension; ++d)
-		idx[d] = ((corner>>d)&1)
-				? movingLargest.GetIndex()[d] + static_cast<long>(movingLargest.GetSize()[d]) - 1
-				: movingLargest.GetIndex()[d];
-	// to physical
-	typename MovingImageType::PointType p;
-	this->m_MovingImage->TransformIndexToPhysicalPoint(idx, p);
-	// through current transform to fixed‐space
-	physPts.push_back(this->m_Transform->TransformPoint(p));
+    // A nonlinear warp cannot be bounded from its corners. Use the full
+    // fixed domain in that case and let each metric check moving support.
+    const auto inverse = this->m_Transform->GetInverseTransform();
+    std::vector<typename FixedImageType::PointType> physPts;
+    const auto region = inverse ? this->m_MovingImage->GetLargestPossibleRegion() : fixedRegion;
+    for(unsigned corner=0;corner<(1u<<FixedImageType::ImageDimension);++corner){
+        auto idx=region.GetIndex();
+        for(unsigned d=0;d<FixedImageType::ImageDimension;++d)
+            if((corner>>d)&1u) idx[d]+=region.GetSize()[d]-1;
+        typename FixedImageType::PointType p;
+        if(inverse){
+            this->m_MovingImage->TransformIndexToPhysicalPoint(idx,p);
+            p=inverse->TransformPoint(p);
+        } else this->m_FixedImage->TransformIndexToPhysicalPoint(idx,p);
+        physPts.push_back(p);
 	}
 
 	// 3) convert those physical points into fixed‐image indices & find min/max
@@ -246,17 +245,6 @@ namespace itk
 	}
 	}
 
-	// 4) build the overlapping region & crop it against fixedRegion
-	typename FixedImageType::SizeType   ovSize;
-	for (unsigned d=0; d<FixedImageType::ImageDimension; ++d)
-	{
-	ovSize[d] = maxIdx[d] - minIdx[d] + 1;
-	overlap.SetIndex(d, minIdx[d]);
-	overlap.SetSize(d,  ovSize[d]);
-	}
-	overlap.Crop(fixedRegion);
-
-
 
 		const unsigned int pad = this->m_OverlapPadding;
 
@@ -270,8 +258,10 @@ namespace itk
 		long low  = std::max(fixedIdx0[d],  minIdx[d] - static_cast<long>(pad));
 		long high = std::min(fixedIdx0[d] + static_cast<long>(fixedSz[d]) - 1,
 							maxIdx[d] + static_cast<long>(pad));
-		paddedMin[d] = low;
-		paddedMax[d] = high;
+        const long inset=static_cast<long>(std::ceil(std::max(0.0,m_OverlapPaddingMM)/this->m_FixedImage->GetSpacing()[d]));
+        if(high-low < 2*inset) itkExceptionMacro("Empty overlap after padding");
+        paddedMin[d]=low+inset;
+        paddedMax[d]=high-inset;
 		}
 
 		// build the new region
@@ -385,14 +375,14 @@ namespace itk
 				size_t cnt = 0;
 				itk::ImageRegionConstIterator<MovingImageType> it(
 					this->m_MovingImage, this->m_MovingImage->GetLargestPossibleRegion());
-				for (; !it.IsAtEnd() && cnt < maxSamp; ++it, ++cnt)
+				for (; !it.IsAtEnd(); ++it, ++cnt)
 				{
 					double v = static_cast<double>(it.Get());
 					sum  += v;
 					sum2 += v * v;
 				}
 				double mean = sum / cnt;
-				double var  = sum2 / cnt - mean * mean;
+				double var  = std::max(0.0,sum2 / cnt - mean * mean);
 				if (std::sqrt(var) < kMinStd)
 				{
 					std::cout << "  [SAFETY] NC: moving image is constant (std="
@@ -471,162 +461,7 @@ namespace itk
 		if ((m_Lambda != 0) || (m_LambdaDerivative != 0))
 		{
 
-			if (this->m_AutoEstimateEta)
-			{
-				std::cout << "Auto-estimating η for NGF metric..." << std::endl;
-				constexpr double kMinEta = 1e-8;
-				// Foreground-aware estimator:
-				//   1) determine a foreground intensity threshold from the
-				//      intensity range (5% above the min);
-				//   2) restrict the gradient-magnitude population to voxels
-				//      whose intensity is above that threshold;
-				//   3) use the MEDIAN of those gradients as η (robust to
-				//      outliers and to large background regions caused by
-				//      pre-warping / FOV mismatch).
-				constexpr double kPercentile      = 0.50;
-				constexpr double kFgIntensityFrac = 0.05;
-				constexpr double kSampleFraction  = 0.05;
 
-				bool etaMAtFloor = false;
-
-				// ── Fixed image η ──────────────────────────────────────────
-				{
-					using GradFilterType = itk::GradientMagnitudeImageFilter<FixedImageType, FixedImageType>;
-					typename GradFilterType::Pointer gradFilter = GradFilterType::New();
-					gradFilter->SetInput(this->m_FixedImage);
-					gradFilter->Update();
-
-					const unsigned long totalPix = this->m_FixedImage->GetLargestPossibleRegion().GetNumberOfPixels();
-					const size_t maxSamples = std::max(static_cast<size_t>(20000),
-					                                   static_cast<size_t>(totalPix * kSampleFraction));
-
-					double minVal =  std::numeric_limits<double>::max();
-					double maxVal = -std::numeric_limits<double>::max();
-					{
-						itk::ImageRegionConstIterator<FixedImageType> it(
-							this->m_FixedImage, this->m_FixedImage->GetLargestPossibleRegion());
-						size_t cnt = 0;
-						for (; !it.IsAtEnd() && cnt < maxSamples; ++it, ++cnt)
-						{
-							double v = static_cast<double>(it.Get());
-							if (v < minVal) minVal = v;
-							if (v > maxVal) maxVal = v;
-						}
-					}
-					const double range = maxVal - minVal;
-					const double fgThreshold = (range > 0.0)
-					    ? (minVal + kFgIntensityFrac * range) : minVal;
-
-					std::vector<double> mags;
-					mags.reserve(maxSamples);
-					{
-						itk::ImageRegionConstIterator<FixedImageType> itImg(
-							this->m_FixedImage, this->m_FixedImage->GetLargestPossibleRegion());
-						itk::ImageRegionConstIterator<FixedImageType> itGrad(
-							gradFilter->GetOutput(),
-							gradFilter->GetOutput()->GetLargestPossibleRegion());
-						size_t cnt = 0;
-						for (; !itImg.IsAtEnd() && mags.size() < maxSamples;
-						     ++itImg, ++itGrad, ++cnt)
-						{
-							if (static_cast<double>(itImg.Get()) > fgThreshold)
-								mags.push_back(static_cast<double>(itGrad.Get()));
-						}
-					}
-
-					double etaF;
-					bool atFloor = false;
-					if (mags.empty()) { etaF = kMinEta; atFloor = true; }
-					else
-					{
-						std::sort(mags.begin(), mags.end());
-						etaF = mags[static_cast<size_t>(kPercentile * mags.size())];
-						if (etaF < kMinEta) { etaF = kMinEta; atFloor = true; }
-					}
-					this->SetFixedEta(etaF);
-					std::cout << "  Fixed  η: "
-					          << std::scientific << std::setprecision(6) << etaF
-					          << std::defaultfloat
-					          << "   (fg voxels: " << mags.size() << "/" << maxSamples
-					          << ", range [" << minVal << ", " << maxVal
-					          << "], fg thr " << fgThreshold << ")"
-					          << (atFloor ? " [WARNING: floor — degenerate fixed image]" : "")
-					          << std::endl;
-				}
-
-				// ── Moving image η ─────────────────────────────────────────
-				{
-					using GradFilterType = itk::GradientMagnitudeImageFilter<MovingImageType, MovingImageType>;
-					typename GradFilterType::Pointer gradFilter = GradFilterType::New();
-					gradFilter->SetInput(this->m_MovingImage);
-					gradFilter->Update();
-
-					const unsigned long totalPix = this->m_MovingImage->GetLargestPossibleRegion().GetNumberOfPixels();
-					const size_t maxSamples = std::max(static_cast<size_t>(20000),
-					                                   static_cast<size_t>(totalPix * kSampleFraction));
-
-					double minVal =  std::numeric_limits<double>::max();
-					double maxVal = -std::numeric_limits<double>::max();
-					{
-						itk::ImageRegionConstIterator<MovingImageType> it(
-							this->m_MovingImage, this->m_MovingImage->GetLargestPossibleRegion());
-						size_t cnt = 0;
-						for (; !it.IsAtEnd() && cnt < maxSamples; ++it, ++cnt)
-						{
-							double v = static_cast<double>(it.Get());
-							if (v < minVal) minVal = v;
-							if (v > maxVal) maxVal = v;
-						}
-					}
-					const double range = maxVal - minVal;
-					const double fgThreshold = (range > 0.0)
-					    ? (minVal + kFgIntensityFrac * range) : minVal;
-
-					std::vector<double> mags;
-					mags.reserve(maxSamples);
-					{
-						itk::ImageRegionConstIterator<MovingImageType> itImg(
-							this->m_MovingImage, this->m_MovingImage->GetLargestPossibleRegion());
-						itk::ImageRegionConstIterator<MovingImageType> itGrad(
-							gradFilter->GetOutput(),
-							gradFilter->GetOutput()->GetLargestPossibleRegion());
-						size_t cnt = 0;
-						for (; !itImg.IsAtEnd() && mags.size() < maxSamples;
-						     ++itImg, ++itGrad, ++cnt)
-						{
-							if (static_cast<double>(itImg.Get()) > fgThreshold)
-								mags.push_back(static_cast<double>(itGrad.Get()));
-						}
-					}
-
-					double etaM;
-					if (mags.empty()) { etaM = kMinEta; etaMAtFloor = true; }
-					else
-					{
-						std::sort(mags.begin(), mags.end());
-						etaM = mags[static_cast<size_t>(kPercentile * mags.size())];
-						if (etaM < kMinEta) { etaM = kMinEta; etaMAtFloor = true; }
-					}
-					this->SetMovingEta(etaM);
-					std::cout << "  Moving η: "
-					          << std::scientific << std::setprecision(6) << etaM
-					          << std::defaultfloat
-					          << "   (fg voxels: " << mags.size() << "/" << maxSamples
-					          << ", range [" << minVal << ", " << maxVal
-					          << "], fg thr " << fgThreshold << ")"
-					          << (etaMAtFloor ? " [WARNING: floor — degenerate moving image]" : "")
-					          << std::endl;
-				}
-
-				// Safety: precomputing the moving NGF with a degenerate η produces
-				// huge ratios in the gradient buffer that lead to NaN/Inf and
-				// access violations on the first GetDerivative call.  Auto-disable.
-				if (etaMAtFloor && this->m_NGFPrecomputeGradient)
-				{
-					std::cout << "  [SAFETY] Auto-disabling --ngfprecompute because moving η is at floor." << std::endl;
-					this->m_NGFPrecomputeGradient = false;
-				}
-			}
 
 			// Desired NGF spacing per dimension
 			const typename TFixedImage::SpacingType newSpacing = this->m_NGFSpacing;
@@ -686,6 +521,162 @@ namespace itk
 			typename MovingImageType::Pointer scaledMoving = rmv->GetOutput();
 			scaledMoving->DisconnectPipeline();
 
+			if (this->m_AutoEstimateEta || m_FixedEta < 0 || m_MovingEta < 0)
+			{
+				std::cout << "Auto-estimating η for NGF metric..." << std::endl;
+				constexpr double kMinEta = 1e-8;
+				// Foreground-aware estimator:
+				//   1) determine a foreground intensity threshold from the
+				//      intensity range (5% above the min);
+				//   2) restrict the gradient-magnitude population to voxels
+				//      whose intensity is above that threshold;
+				//   3) use the MEDIAN of those gradients as η (robust to
+				//      outliers and to large background regions caused by
+				//      pre-warping / FOV mismatch).
+				constexpr double kPercentile      = 0.50;
+				constexpr double kFgIntensityFrac = 0.05;
+				constexpr double kSampleFraction  = 0.05;
+
+				bool etaMAtFloor = false;
+
+				// ── Fixed image η ──────────────────────────────────────────
+				{
+					using GradFilterType = itk::GradientMagnitudeImageFilter<FixedImageType, FixedImageType>;
+					typename GradFilterType::Pointer gradFilter = GradFilterType::New();
+					gradFilter->SetInput(scaledFixed);
+					gradFilter->Update();
+
+					const unsigned long totalPix = scaledFixed->GetLargestPossibleRegion().GetNumberOfPixels();
+					const size_t maxSamples = std::max(static_cast<size_t>(20000),
+					                                   static_cast<size_t>(totalPix * kSampleFraction));
+
+					double minVal =  std::numeric_limits<double>::max();
+					double maxVal = -std::numeric_limits<double>::max();
+					{
+						itk::ImageRegionConstIterator<FixedImageType> it(
+							scaledFixed, scaledFixed->GetLargestPossibleRegion());
+						size_t cnt = 0;
+						for (; !it.IsAtEnd(); ++it, ++cnt)
+						{
+							double v = static_cast<double>(it.Get());
+							if (v < minVal) minVal = v;
+							if (v > maxVal) maxVal = v;
+						}
+					}
+					const double range = maxVal - minVal;
+					const double fgThreshold = (range > 0.0)
+					    ? (minVal + kFgIntensityFrac * range) : minVal;
+
+					std::vector<double> mags;
+					mags.reserve(maxSamples);
+					{
+						itk::ImageRegionConstIterator<FixedImageType> itImg(
+							scaledFixed, scaledFixed->GetLargestPossibleRegion());
+						itk::ImageRegionConstIterator<FixedImageType> itGrad(
+							gradFilter->GetOutput(),
+							gradFilter->GetOutput()->GetLargestPossibleRegion());
+						size_t cnt = 0;
+						for (; !itImg.IsAtEnd() && mags.size() < maxSamples;
+						     ++itImg, ++itGrad, ++cnt)
+						{
+							if (static_cast<double>(itImg.Get()) > fgThreshold)
+								mags.push_back(static_cast<double>(itGrad.Get()));
+						}
+					}
+
+					double etaF;
+					bool atFloor = false;
+					if (mags.empty()) { etaF = kMinEta; atFloor = true; }
+					else
+					{
+						std::sort(mags.begin(), mags.end());
+						etaF = mags[static_cast<size_t>(kPercentile * mags.size())];
+						if (etaF < kMinEta) { etaF = kMinEta; atFloor = true; }
+					}
+					this->SetFixedEta(etaF);
+					std::cout << "  Fixed  η: "
+					          << std::scientific << std::setprecision(6) << etaF
+					          << std::defaultfloat
+					          << "   (fg voxels: " << mags.size() << "/" << maxSamples
+					          << ", range [" << minVal << ", " << maxVal
+					          << "], fg thr " << fgThreshold << ")"
+					          << (atFloor ? " [WARNING: floor — degenerate fixed image]" : "")
+					          << std::endl;
+				}
+
+				// ── Moving image η ─────────────────────────────────────────
+				{
+					using GradFilterType = itk::GradientMagnitudeImageFilter<MovingImageType, MovingImageType>;
+					typename GradFilterType::Pointer gradFilter = GradFilterType::New();
+					gradFilter->SetInput(scaledMoving);
+					gradFilter->Update();
+
+					const unsigned long totalPix = scaledMoving->GetLargestPossibleRegion().GetNumberOfPixels();
+					const size_t maxSamples = std::max(static_cast<size_t>(20000),
+					                                   static_cast<size_t>(totalPix * kSampleFraction));
+
+					double minVal =  std::numeric_limits<double>::max();
+					double maxVal = -std::numeric_limits<double>::max();
+					{
+						itk::ImageRegionConstIterator<MovingImageType> it(
+							scaledMoving, scaledMoving->GetLargestPossibleRegion());
+						size_t cnt = 0;
+						for (; !it.IsAtEnd(); ++it, ++cnt)
+						{
+							double v = static_cast<double>(it.Get());
+							if (v < minVal) minVal = v;
+							if (v > maxVal) maxVal = v;
+						}
+					}
+					const double range = maxVal - minVal;
+					const double fgThreshold = (range > 0.0)
+					    ? (minVal + kFgIntensityFrac * range) : minVal;
+
+					std::vector<double> mags;
+					mags.reserve(maxSamples);
+					{
+						itk::ImageRegionConstIterator<MovingImageType> itImg(
+							scaledMoving, scaledMoving->GetLargestPossibleRegion());
+						itk::ImageRegionConstIterator<MovingImageType> itGrad(
+							gradFilter->GetOutput(),
+							gradFilter->GetOutput()->GetLargestPossibleRegion());
+						size_t cnt = 0;
+						for (; !itImg.IsAtEnd() && mags.size() < maxSamples;
+						     ++itImg, ++itGrad, ++cnt)
+						{
+							if (static_cast<double>(itImg.Get()) > fgThreshold)
+								mags.push_back(static_cast<double>(itGrad.Get()));
+						}
+					}
+
+					double etaM;
+					if (mags.empty()) { etaM = kMinEta; etaMAtFloor = true; }
+					else
+					{
+						std::sort(mags.begin(), mags.end());
+						etaM = mags[static_cast<size_t>(kPercentile * mags.size())];
+						if (etaM < kMinEta) { etaM = kMinEta; etaMAtFloor = true; }
+					}
+					this->SetMovingEta(etaM);
+					std::cout << "  Moving η: "
+					          << std::scientific << std::setprecision(6) << etaM
+					          << std::defaultfloat
+					          << "   (fg voxels: " << mags.size() << "/" << maxSamples
+					          << ", range [" << minVal << ", " << maxVal
+					          << "], fg thr " << fgThreshold << ")"
+					          << (etaMAtFloor ? " [WARNING: floor — degenerate moving image]" : "")
+					          << std::endl;
+				}
+
+				// Safety: precomputing the moving NGF with a degenerate η produces
+				// huge ratios in the gradient buffer that lead to NaN/Inf and
+				// access violations on the first GetDerivative call.  Auto-disable.
+				if (etaMAtFloor && this->m_NGFPrecomputeGradient)
+				{
+					std::cout << "  [SAFETY] Auto-disabling --ngfprecompute because moving η is at floor." << std::endl;
+					this->m_NGFPrecomputeGradient = false;
+				}
+			}
 			// Set downsampled + rescaled images on NGF
 			m_NGF->SetFixedImage(scaledFixed);
 			m_NGF->SetMovingImage(scaledMoving);
@@ -759,6 +750,13 @@ namespace itk
 
 		// Initialize label metric (distance maps) if label maps have been set
 		this->InitializeLabelMetric();
+    // Calibrate mode 2 once per registration level. Subsequent line
+    // searches must evaluate one fixed weighted objective.
+    if(m_DerivativeMode==2){
+        m_Calibrating=true; DerivativeType initial;
+        ParametersType p=this->m_Transform->GetParameters();
+        this->GetDerivative(p,initial); m_Calibrating=false;
+    }
 	}
 	template<class TFixedImage, class TMovingImage>
 	double
@@ -1193,6 +1191,7 @@ namespace itk
 			// so that  V = wA·sA·V_MI + …  , keeping the value/derivative
 			// pair consistent for quasi-Newton line searches.
 
+            if(m_Calibrating){
 			const double normA = this->ComputeDerivativeNorm(a);
 			const double normB = this->ComputeDerivativeNorm(b);
 			const double normC = this->ComputeDerivativeNorm(c);
@@ -1233,6 +1232,7 @@ namespace itk
 				this->m_ScaleGD = this->m_ScaleNC = this->m_ScaleLabel = 1.0;
 				this->m_ScaleNMI = 1.0;
 			}
+            }
 
 			derivative = a;
 #pragma omp parallel for
@@ -1559,6 +1559,7 @@ namespace itk
 		else if (this->m_DerivativeMode == 2)
 		{
 			// Mode 2: main-metric adaptive scaling
+            if(m_Calibrating){
 			const double normA = this->ComputeDerivativeNorm(rawDerA);
 			const double normB = this->ComputeDerivativeNorm(rawDerB);
 			const double normC = this->ComputeDerivativeNorm(rawDerC);
@@ -1591,6 +1592,7 @@ namespace itk
 				this->m_ScaleGD = this->m_ScaleNC = this->m_ScaleLabel = 1.0;
 				this->m_ScaleNMI = 1.0;
 			}
+            }
 
 			Derivative.SetSize(nParams);
 #pragma omp parallel for
@@ -1632,6 +1634,7 @@ namespace itk
 				      + (labelValueAlreadyWeighted ? rawValF : this->m_LabelKappa * rawValF)
 				      + this->m_Sigma * rawValG;
 		}
+        this->m_LastValTotal=Value;
 	}
 
 	template <class TImageType, class TMovingImage>
@@ -1941,116 +1944,9 @@ namespace itk
 	typename Mplus<TFixedImage, TMovingImage>::MeasureType
 	Mplus<TFixedImage, TMovingImage>::GetKappaValue(const ParametersType & parameters) const
 	{
-	    if (m_LabelValues.empty()) return 0.0;
-
-	    // Ensure transform has the current parameters
-	    this->m_Transform->SetParameters(parameters);
-
-	    const unsigned int nLabels = static_cast<unsigned int>(m_LabelValues.size());
-	    const double flatWeight    = 1.0 / static_cast<double>(nLabels);
-
-	    // Stride to hit approximately m_LabelNumberOfSamples sample points
-	    using SizeValueType = itk::SizeValueType;
-	    const SizeValueType totalPix = this->m_FixedImage
-	        ->GetLargestPossibleRegion().GetNumberOfPixels();
-	    const SizeValueType sampleTarget = std::max<SizeValueType>(
-	        1, static_cast<SizeValueType>(m_LabelNumberOfSamples));
-	    const double distNorm = std::max(1e-6, m_LabelDistanceMax);
-	    SizeValueType stride = 1;
-	    if (sampleTarget < totalPix)
-	    {
-	        stride = totalPix / sampleTarget;
-	        if (stride < 1) stride = 1;
-	    }
-
-	    double totalValue = 0.0;
-
-	    for (auto L : m_LabelValues)
-	    {
-	        const double kappaL = (m_LabelKappaWeights.count(L) > 0)
-	            ? m_LabelKappaWeights.at(L) : flatWeight;
-	        if (kappaL == 0.0) continue;
-
-	        const auto & fixedDistMap    = m_FixedDistMaps.at(L);
-	        const auto & movingDistInterp= m_MovingDistInterps.at(L);
-
-	        double sumSqDiff = 0.0;
-	        long long countF = 0, countM = 0, countIntersect = 0;
-	        unsigned int n = 0; SizeValueType pixIdx = 0;
-
-	        // Focus ROI: pre-build a fast mask check if boost < 1.0
-	        const auto* focusMask = this->GetFixedImageMask();
-	        const bool useFocusMask = (focusMask != nullptr);
-	        const double boost = m_FocusROISamplingBoost;
-	        // When boost < 1: accept outside voxels with probability (1-boost)
-	        // using a deterministic modulo pattern (no random state needed).
-	        // insideFraction=boost → accept every 1-in-k outside voxels where
-	        // k = round(boost / (1-boost)).
-	        const unsigned int outsideStride = (useFocusMask && boost < 1.0 - 1e-6 && boost > 1e-6)
-	            ? std::max(1u, static_cast<unsigned int>(std::round(boost / (1.0 - boost))))
-	            : 1u;
-	        unsigned int outsideCount = 0;
-
-	        itk::ImageRegionConstIteratorWithIndex<TFixedImage> it(
-	            fixedDistMap, fixedDistMap->GetLargestPossibleRegion());
-
-	        for (it.GoToBegin(); !it.IsAtEnd(); ++it, ++pixIdx)
-	        {
-	            if (pixIdx % stride != 0) continue;
-
-	            typename TFixedImage::PointType fixedPt;
-	            fixedDistMap->TransformIndexToPhysicalPoint(it.GetIndex(), fixedPt);
-
-	            // Focus ROI sampling: always accept inside-mask voxels;
-	            // accept outside voxels only every outsideStride steps.
-	            if (useFocusMask)
-	            {
-	                if (focusMask->IsInside(fixedPt))
-	                {
-	                    // always accept
-	                }
-	                else
-	                {
-	                    if (boost >= 1.0 - 1e-6) { continue; }  // hard exclude
-	                    if ((++outsideCount % outsideStride) != 0) { continue; }
-	                }
-	            }
-
-	            const auto movingPt = this->m_Transform->TransformPoint(fixedPt);
-
-	            if (!movingDistInterp->IsInsideBuffer(movingPt)) continue;
-
-	            const double dFixedRaw  = static_cast<double>(it.Get());
-	            const double dMovingRaw = movingDistInterp->Evaluate(movingPt);
-	            if (!std::isfinite(dFixedRaw) || !std::isfinite(dMovingRaw)) continue;
-	            if (!this->LabelSampleInBand(dFixedRaw, dMovingRaw)) continue;
-
-	            const double dFixed = this->LabelClampDistance(dFixedRaw);
-	            const double dMoving = this->LabelClampDistance(dMovingRaw);
-	            const double residualNorm = (dFixed - dMoving) / distNorm;
-	            if (!std::isfinite(residualNorm)) continue;
-	            const double loss = this->LabelLoss(residualNorm);
-	            if (!std::isfinite(loss)) continue;
-
-	            sumSqDiff += loss;
-	            ++n;
-
-	            // Accumulate binary Dice stats (dFixed<0 → inside label)
-	            bool inF = (dFixedRaw  <= 0.0);
-	            bool inM = (dMovingRaw <= 0.0);
-	            if (inF) ++countF;
-	            if (inM) ++countM;
-	            if (inF && inM) ++countIntersect;
-	        }
-
-	        // Cache Dice for monitoring
-	        double dice = 0.0;
-	        if (countF + countM > 0)
-	            dice = 2.0 * countIntersect / static_cast<double>(countF + countM);
-	        m_LastDice[L] = dice;
-	    }
-
-	    return static_cast<MeasureType>(m_LabelKappa * totalValue);
+        MeasureType raw=0;
+        EvaluateLabels(parameters,raw,nullptr);
+        return m_LabelKappa*raw;
 	}
 
 	template <class TFixedImage, class TMovingImage>
@@ -2058,127 +1954,8 @@ namespace itk
 	Mplus<TFixedImage, TMovingImage>::GetKappaDerivative(
 	    const ParametersType & parameters, DerivativeType & derivative) const
 	{
-	    const unsigned int nParams = static_cast<unsigned int>(parameters.GetSize());
-	    derivative.SetSize(nParams);
-	    derivative.Fill(0.0);
-
-	    if (m_LabelValues.empty()) return;
-
-	    this->m_Transform->SetParameters(parameters);
-
-	    const unsigned int nLabels   = static_cast<unsigned int>(m_LabelValues.size());
-	    const double       flatWeight= 1.0 / static_cast<double>(nLabels);
-
-	    using SizeValueType = itk::SizeValueType;
-	    const SizeValueType totalPix = this->m_FixedImage
-	        ->GetLargestPossibleRegion().GetNumberOfPixels();
-	    const SizeValueType sampleTarget = std::max<SizeValueType>(
-	        1, static_cast<SizeValueType>(m_LabelNumberOfSamples));
-	    const double distNorm = std::max(1e-6, m_LabelDistanceMax);
-	    const double dmax = std::max(1e-6, m_LabelDistanceMax);
-	    SizeValueType stride = 1;
-	    if (sampleTarget < totalPix)
-	    {
-	        stride = totalPix / sampleTarget;
-	        if (stride < 1) stride = 1;
-	    }
-
-	    for (auto L : m_LabelValues)
-	    {
-	        const double kappaL = (m_LabelKappaDerivWeights.count(L) > 0)
-	            ? m_LabelKappaDerivWeights.at(L) : flatWeight;
-	        if (kappaL == 0.0) continue;
-
-	        const auto & fixedDistMap    = m_FixedDistMaps.at(L);
-	        const auto & movingDistInterp= m_MovingDistInterps.at(L);
-	        const auto & gradInterp      = m_MovingDistGradInterps.at(L);
-
-	        // Accumulate per-label contribution into a temporary vector
-	        std::vector<double> localDeriv(nParams, 0.0);
-	        unsigned int n = 0; SizeValueType pixIdx = 0;
-
-	        // Focus ROI sampling (same logic as GetKappaValue)
-	        const auto* focusMask = this->GetFixedImageMask();
-	        const bool useFocusMask = (focusMask != nullptr);
-	        const double boost = m_FocusROISamplingBoost;
-	        const unsigned int outsideStride = (useFocusMask && boost < 1.0 - 1e-6 && boost > 1e-6)
-	            ? std::max(1u, static_cast<unsigned int>(std::round(boost / (1.0 - boost))))
-	            : 1u;
-	        unsigned int outsideCount = 0;
-
-	        itk::ImageRegionConstIteratorWithIndex<TFixedImage> it(
-	            fixedDistMap, fixedDistMap->GetLargestPossibleRegion());
-
-	        for (it.GoToBegin(); !it.IsAtEnd(); ++it, ++pixIdx)
-	        {
-	            if (pixIdx % stride != 0) continue;
-
-	            typename TFixedImage::PointType fixedPt;
-	            fixedDistMap->TransformIndexToPhysicalPoint(it.GetIndex(), fixedPt);
-
-	            if (useFocusMask)
-	            {
-	                if (focusMask->IsInside(fixedPt))
-	                {
-	                    // always accept
-	                }
-	                else
-	                {
-	                    if (boost >= 1.0 - 1e-6) { continue; }
-	                    if ((++outsideCount % outsideStride) != 0) { continue; }
-	                }
-	            }
-
-	            const auto movingPt = this->m_Transform->TransformPoint(fixedPt);
-
-	            if (!movingDistInterp->IsInsideBuffer(movingPt) ||
-	                !gradInterp->IsInsideBuffer(movingPt)) continue;
-
-	            const double dFixedRaw  = static_cast<double>(it.Get());
-	            const double dMovingRaw = movingDistInterp->Evaluate(movingPt);
-	            if (!std::isfinite(dFixedRaw) || !std::isfinite(dMovingRaw)) continue;
-	            if (!this->LabelSampleInBand(dFixedRaw, dMovingRaw)) continue;
-
-	            const double dFixed = this->LabelClampDistance(dFixedRaw);
-	            const double dMoving = this->LabelClampDistance(dMovingRaw);
-	            const double residualNorm = (dFixed - dMoving) / distNorm;
-	            if (!std::isfinite(residualNorm)) continue;
-	            const double dLossdResidualNorm = this->LabelLossDerivative(residualNorm);
-	            if (!std::isfinite(dLossdResidualNorm)) continue;
-	            const double clampMovingFactor = (std::abs(dMovingRaw) <= dmax) ? 1.0 : 0.0;
-	            if (clampMovingFactor == 0.0) continue;
-
-	            // Gradient of moving distance map at the transformed point
-	            const auto gradVec = gradInterp->Evaluate(movingPt);
-
-	            // Transform Jacobian at the fixed point (dim × nParams)
-	            TransformJacobianType jac(TFixedImage::ImageDimension, nParams);
-	            this->m_Transform->ComputeJacobianWithRespectToParameters(fixedPt, jac);
-
-	            // dE/dθ_j = -2 * residual * (∇dM · J[:,j])
-	            for (unsigned int j = 0; j < nParams; ++j)
-	            {
-	                double dot = 0.0;
-	                for (unsigned int d = 0; d < TFixedImage::ImageDimension; ++d)
-	                    dot += static_cast<double>(gradVec[d]) * jac(d, j);
-	                const double contrib = -(dLossdResidualNorm / distNorm)
-	                                     * clampMovingFactor * dot;
-	                if (std::isfinite(contrib))
-	                    localDeriv[j] += contrib;
-	            }
-	            ++n;
-	        }
-
-	        if (n == 0) continue;
-
-        // Per-label scale only. The global label weight (m_LabelKappaDerivative)
-        // is applied by the caller (GetDerivative / GetValueAndDerivative),
-        // mirroring how every other sub-metric exposes its raw derivative.
-        const double scale = kappaL / static_cast<double>(n);
-        #pragma omp parallel for
-        for (long long j = 0; j < static_cast<long long>(nParams); ++j)
-            derivative[j] += scale * localDeriv[j];
-	    }
+        MeasureType raw=0;
+        EvaluateLabels(parameters,raw,&derivative);
 	}
 
 	template <class TFixedImage, class TMovingImage>
@@ -2187,10 +1964,16 @@ namespace itk
 	    const ParametersType & parameters, MeasureType & value,
 	    DerivativeType & derivative) const
 	{
-	    const unsigned int nParams = static_cast<unsigned int>(parameters.GetSize());
-	    derivative.SetSize(nParams);
-	    derivative.Fill(0.0);
-	    value = 0.0;
+        EvaluateLabels(parameters,value,&derivative);
+    }
+
+    template <class TFixedImage, class TMovingImage>
+    void Mplus<TFixedImage,TMovingImage>::EvaluateLabels(
+        const ParametersType &parameters, MeasureType &value, DerivativeType *output) const
+    {
+        const unsigned int nParams=parameters.GetSize();
+        if(output){output->SetSize(nParams); output->Fill(0.0);}
+        value=0;
 
 	    if (m_LabelValues.empty()) return;
 
@@ -2223,13 +2006,24 @@ namespace itk
 
 	        const auto & fixedDistMap     = m_FixedDistMaps.at(L);
 	        const auto & movingDistInterp = m_MovingDistInterps.at(L);
-	        const auto & gradInterp       = m_MovingDistGradInterps.at(L);
+        typename GradInterpType::Pointer gradInterp; if(output) gradInterp=m_MovingDistGradInterps.at(L);
 
 	        double sumSqDiff = 0.0;
 	        long long countF = 0, countM = 0, countIntersect = 0;
 	        std::vector<double> localDeriv(nParams, 0.0);
 	        unsigned int n = 0; SizeValueType pixIdx = 0;
-
+	        // Focus ROI: pre-build a fast mask check if boost < 1.0
+	        const auto* focusMask = this->GetFixedImageMask();
+	        const bool useFocusMask = (focusMask != nullptr);
+	        const double boost = m_FocusROISamplingBoost;
+	        // When boost < 1: accept outside voxels with probability (1-boost)
+	        // using a deterministic modulo pattern (no random state needed).
+	        // insideFraction=boost → accept every 1-in-k outside voxels where
+	        // k = round(boost / (1-boost)).
+	        const unsigned int outsideStride = (useFocusMask && boost < 1.0 - 1e-6 && boost > 1e-6)
+	            ? std::max(1u, static_cast<unsigned int>(std::round(boost / (1.0 - boost))))
+	            : 1u;
+	        unsigned int outsideCount = 0;
 	        itk::ImageRegionConstIteratorWithIndex<TFixedImage> it(
 	            fixedDistMap, fixedDistMap->GetLargestPossibleRegion());
 
@@ -2239,6 +2033,20 @@ namespace itk
 
 	            typename TFixedImage::PointType fixedPt;
 	            fixedDistMap->TransformIndexToPhysicalPoint(it.GetIndex(), fixedPt);
+	            // Focus ROI sampling: always accept inside-mask voxels;
+	            // accept outside voxels only every outsideStride steps.
+	            if (useFocusMask)
+	            {
+	                if (focusMask->IsInside(fixedPt))
+	                {
+	                    // always accept
+	                }
+	                else
+	                {
+	                    if (boost >= 1.0 - 1e-6) { continue; }  // hard exclude
+	                    if ((++outsideCount % outsideStride) != 0) { continue; }
+	                }
+	            }
 	            const auto movingPt = this->m_Transform->TransformPoint(fixedPt);
 
 	            if (!movingDistInterp->IsInsideBuffer(movingPt)) continue;
@@ -2259,7 +2067,7 @@ namespace itk
 	            sumSqDiff += loss;
 
 	            // Derivative accumulation
-	            if (kappaD != 0.0 && gradInterp->IsInsideBuffer(movingPt)) {
+	            if (output && std::abs(dMovingRaw)<=dmax && kappaD != 0.0 && gradInterp->IsInsideBuffer(movingPt)) {
 	                const double dLossdResidualNorm = this->LabelLossDerivative(residualNorm);
 	                if (!std::isfinite(dLossdResidualNorm)) continue;
 	                const double clampMovingFactor = (std::abs(dMovingRaw) <= dmax) ? 1.0 : 0.0;
@@ -2295,9 +2103,11 @@ namespace itk
         // Per-label scale only. Global m_LabelKappaDerivative is applied by
         // the caller (GetValueAndDerivative), matching every other sub-metric.
         const double scaleD = kappaD / static_cast<double>(n);
+        if(output){
         #pragma omp parallel for
         for (long long j = 0; j < static_cast<long long>(nParams); ++j)
-            derivative[j] += scaleD * localDeriv[j];
+            (*output)[j] += scaleD * localDeriv[j];
+        }
 
         double dice = 0.0;
         if (countF + countM > 0)
@@ -2312,4 +2122,5 @@ namespace itk
 } // end namespace itk
 
 #endif
+
 

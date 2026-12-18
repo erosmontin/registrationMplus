@@ -110,9 +110,9 @@ NMIFromMattesMetric<TFixedImage, TMovingImage>
         itk::ImageRegionConstIterator<typename Superclass::JointPDFType>
             it(jointPDF, jointPDF->GetBufferedRegion());
         it.GoToBegin();
-        for (unsigned int mBin = 0; mBin < nBins; ++mBin)
-            for (unsigned int fBin = 0; fBin < nBins; ++fBin, ++it)
-                movingMarginal[mBin] += static_cast<double>(it.Get());
+        for (unsigned int fBin=0; fBin<nBins; ++fBin)
+            for(unsigned int mBin=0; mBin<nBins; ++mBin,++it)
+                movingMarginal[mBin]+=static_cast<double>(it.Get());
     }
 
     std::vector<double> logMoving(nBins, 0.0);
@@ -211,7 +211,7 @@ NMIFromMattesMetric<TFixedImage, TMovingImage>
     if (HFM < 1e-12)
     {
         value = static_cast<MeasureType>(0.0);
-        derivative.Fill(0.0);
+        derivative.SetSize(parameters.Size()); derivative.Fill(0.0);
         return;
     }
 
@@ -247,3 +247,4 @@ NMIFromMattesMetric<TFixedImage, TMovingImage>
 } // end namespace itk
 
 #endif // __itkNMIFromMattes_hxx
+

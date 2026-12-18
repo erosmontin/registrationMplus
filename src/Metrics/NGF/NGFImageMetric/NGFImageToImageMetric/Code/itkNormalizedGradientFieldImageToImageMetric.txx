@@ -141,6 +141,7 @@ NormalizedGradientFieldImageToImageMetric<TFixedImage,TMovingImage>
 		          << std::endl;
 	}
 
+    m_CachedValueParameters.SetSize(0);
     m_CachedParameters = this->m_Transform->GetParameters();
     m_CachedGradient = this->GetGradient(m_CachedParameters);
 }
@@ -225,17 +226,18 @@ void NormalizedGradientFieldImageToImageMetric<FI,MI>::GetDerivative(
         size_t idx = 0;
         size_t start = 0, end = numPixels;
         #ifdef _OPENMP
-        size_t chunk = (numPixels + numThreads - 1) / numThreads;
+        size_t chunk = (numPixels + omp_get_num_threads() - 1) / omp_get_num_threads();
         start = tid * chunk;
         end = std::min(numPixels, (tid + 1) * chunk);
         #endif
-        for (; idx < start; ++idx, ++ifi) {}
+        TransformJacobianType jacobian(FI::ImageDimension,ParametersDimension);
+        for (; idx < start && !ifi.IsAtEnd(); ++idx, ++ifi) {}
 
         for (; idx < end && !ifi.IsAtEnd(); ++idx, ++ifi) {
             typename FixedImageType::IndexType index = ifi.GetIndex();
             typename FixedImageType::PointType inputPoint;
             this->m_FixedImage->TransformIndexToPhysicalPoint(index, inputPoint);
-            const TransformJacobianType& jacobian = this->m_Transform->GetJacobian(inputPoint);
+            this->m_Transform->ComputeJacobianWithRespectToParameters(inputPoint,jacobian);
             const auto& gradVec = gradientBuffer[idx];
 
             for (unsigned int par = 0; par < ParametersDimension; ++par) {
@@ -264,6 +266,7 @@ void NormalizedGradientFieldImageToImageMetric<FI,MI>::GetDerivative(
     // Reduce
     for (int t = 0; t < numThreads; ++t)
         derivative += threadDerivatives[t];
+    if(numPixels) for(unsigned p=0;p<ParametersDimension;++p) derivative[p]/=double(numPixels);
 }
 
 // GetValue: cache value
@@ -370,3 +373,4 @@ NS_END(itk)
 
 
 #endif
+

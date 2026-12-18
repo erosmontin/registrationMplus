@@ -1,3 +1,5 @@
+#include <set>
+#include "itkImageRegionConstIterator.h"
 // DeformableRegistration6
 #include "itkImageRegistrationMethod.h"
 #include "../../../Metrics/Mplus/itkMplus.h"
@@ -211,106 +213,9 @@ int main(int argc, char *argv[])
 	                        !vm["preset"].as<std::string>().empty());
 
 	// Get base metrics config
-	MetricsConfig::MainMetricsConfig metricsConfig;
-
-	if (!vm["preset"].as<std::string>().empty())
-	{
-	    metricsConfig = MetricsConfig::GetMainPreset(vm["preset"].as<std::string>());
-	    std::cout << "\n[CLI] Using preset: " << vm["preset"].as<std::string>() << std::endl;
-	}
-	else if (!vm["metrics"].as<std::string>().empty())
-	{
-	    metricsConfig = MetricsConfig::ParseMainWeights(vm["metrics"].as<std::string>());
-	    std::cout << "\n[CLI] Parsed weights array" << std::endl;
-	}
-
-	// Apply explicit metric derivatives if provided
-	if (!vm["metric-derivatives"].as<std::string>().empty())
-	{
-	    metricsConfig = MetricsConfig::ParseMainDerivatives(
-	        metricsConfig,
-	        vm["metric-derivatives"].as<std::string>()
-	    );
-	}
-
-	// Warn on conflicts and merge individual parameter overrides.
-	// Use !vm[x].defaulted() to detect parameters explicitly passed on the CLI
-	// (vm.count() is always 1 for params with default_value, which is wrong).
-	MetricsConfig::DetectConflicts(
-	    hasMetricsArray,
-	    !vm["alpha"].defaulted()  ? vm["alpha"].as<double>()  : -1,
-	    !vm["lambda"].defaulted() ? vm["lambda"].as<double>() : -1,
-	    !vm["nu"].defaulted()     ? vm["nu"].as<double>()     : -1,
-	    !vm["rho"].defaulted()    ? vm["rho"].as<double>()    : -1,
-	    !vm["yota"].defaulted()   ? vm["yota"].as<double>()   : -1,
-	    !vm["sigma"].defaulted()  ? vm["sigma"].as<double>()  : -1,
-	    true  // verbose
-	);
-
-	// Apply individual overrides (only when explicitly passed on CLI)
-	metricsConfig = MetricsConfig::MergeIndividual(
-	    metricsConfig,
-	    !vm["alpha"].defaulted()           ? vm["alpha"].as<double>()           : -1,
-	    !vm["alphaderivative"].defaulted()  ? vm["alphaderivative"].as<double>()  : -1,
-	    !vm["lambda"].defaulted()           ? vm["lambda"].as<double>()           : -1,
-	    !vm["lambdaderivative"].defaulted() ? vm["lambdaderivative"].as<double>() : -1,
-	    !vm["nu"].defaulted()               ? vm["nu"].as<double>()               : -1,
-	    !vm["nuderivative"].defaulted()     ? vm["nuderivative"].as<double>()     : -1,
-	    !vm["rho"].defaulted()              ? vm["rho"].as<double>()              : -1,
-	    !vm["rhoderivative"].defaulted()    ? vm["rhoderivative"].as<double>()    : -1,
-	    !vm["yota"].defaulted()             ? vm["yota"].as<double>()             : -1,
-	    !vm["yotaderivative"].defaulted()   ? vm["yotaderivative"].as<double>()   : -1,
-	    !vm["sigma"].defaulted()            ? vm["sigma"].as<double>()            : -1,
-	    !vm["sigmaderivative"].defaulted()  ? vm["sigmaderivative"].as<double>()  : -1
-	);
-
-	// Apply metric-specific sampling overrides
-	if (!vm["metric-sampling"].as<std::string>().empty())
-	{
-	    metricsConfig = MetricsConfig::ParseMainSampling(
-	        metricsConfig,
-	        vm["metric-sampling"].as<std::string>()
-	    );
-	}
-
-	// Print final configuration to user
-	std::cout << "\n[Metrics Configuration]" << std::endl;
-	metricsConfig.Print("  ");
-
-	// Handle label weights (separate from main metrics)
-	LabelWeightsParser::LabelWeights labelWeights;
-
-	std::string labelWeightsStr = vm["label-weights"].as<std::string>();
-	if (!labelWeightsStr.empty())
-	{
-	    labelWeights = LabelWeightsParser::ParseVector(labelWeightsStr);
-	    std::cout << "[Label Weights] Parsed vector from --label-weights" << std::endl;
-	}
-	else if (vm["labelkappa"].as<double>() > 1e-6 || vm["fixedlabelmap"].as<std::string>() != "N")
-	{
-	    labelWeights = LabelWeightsParser::ScalarLabelWeights(
-	        vm["labelkappa"].as<double>(),
-	        vm["labelkappaderiv"].as<double>()
-	    );
-	    
-	    // Auto-expand if labelmap is provided
-	    std::string fixedLabelMapPath = vm["fixedlabelmap"].as<std::string>();
-	    if (fixedLabelMapPath != "N" && !fixedLabelMapPath.empty())
-	    {
-	        unsigned int numLabels = LabelWeightsParser::DetectNumberOfLabels(fixedLabelMapPath);
-	        if (numLabels > 0)
-	        {
-	            labelWeights = LabelWeightsParser::ExpandToVector(labelWeights, numLabels);
-	        }
-	    }
-	}
-	else
-	{
-	    labelWeights = LabelWeightsParser::Disabled();
-	}
-
-	std::cout << "[Label Weights Configuration]" << std::endl;
-	labelWeights.Print("  ");
+    auto metricsConfig = MetricsConfig::Resolve(vm);
+    metricsConfig.Print("  ");
+    const auto labelWeightsStr = vm["label-weights"].as<std::string>();
 
 	// ── Handle --help and --version BEFORE any file I/O ────────────────────────
 	if (vm.count("version")) {
@@ -803,6 +708,12 @@ int main(int argc, char *argv[])
 	transform->SetTransformDomainDirection(meshdirection);
 	transform->SetIdentity();
 
+    TransformType::Pointer bsplineIn;
+    if(TIN!="N") bsplineIn=ReadTransform<TransformType>(TIN);
+    if(bsplineIn){
+        transform=bsplineIn;
+        registration->SetTransform(transform);
+    }
 	const unsigned int numberOfGridNodes = transform->GetNumberOfParameters() / SpaceDimension;
 
 	// metric is negative
@@ -884,8 +795,8 @@ int main(int argc, char *argv[])
 	{
 		metric->SetFixedLabelMap(fixedLabelMap);
 		metric->SetMovingLabelMap(movingLabelMap);
-		metric->SetLabelKappa(labelWeights.IsEnabled() ? labelWeights.GetScalarKappa() : LABELKAPPA);
-		metric->SetLabelKappaDerivative(labelWeights.IsEnabled() ? labelWeights.GetScalarDerivative() : LABELKAPPADERIV);
+        metric->SetLabelKappa(LABELKAPPA);
+        metric->SetLabelKappaDerivative(vm["labelkappaderiv"].defaulted() ? LABELKAPPA : LABELKAPPADERIV);
 		metric->SetLabelNumberOfSamples(numberOfSamplesLabel);
 		metric->SetLabelDistanceMax(LABELDISTMAX);
 		metric->SetLabelUseNarrowBand(LABELNARROWBAND);
@@ -894,6 +805,26 @@ int main(int argc, char *argv[])
 		metric->SetLabelHuberDelta(LABELHUBERDELTA);
 		if (!LABELKAPPAVEC.empty())      metric->SetLabelKappaWeights(LABELKAPPAVEC);
 		if (!LABELKAPPADERIVVEC.empty()) metric->SetLabelKappaDerivativeWeights(LABELKAPPADERIVVEC);
+        else if (!LABELKAPPAVEC.empty()) metric->SetLabelKappaDerivativeWeights(LABELKAPPAVEC);
+        if (!labelWeightsStr.empty()) {
+            const auto w=LabelWeightsParser::ParseVector(labelWeightsStr).kappaValues;
+            auto d=w;
+            const auto ds=vm["label-derivatives"].as<std::string>();
+            if(!ds.empty()) d=LabelWeightsParser::ParseVector(ds).kappaValues;
+            std::set<short> ids;
+            itk::ImageRegionConstIterator<LabelImageType> it(fixedLabelMap, fixedLabelMap->GetLargestPossibleRegion());
+            for(it.GoToBegin();!it.IsAtEnd();++it) if(it.Get()) ids.insert(it.Get());
+            if(ids.size()!=w.size() || d.size()!=w.size())
+                throw std::invalid_argument("Expected one weight per sorted nonzero fixed label");
+            auto values=LABELKAPPAVEC, derivatives=LABELKAPPADERIVVEC;
+            values.clear(); derivatives.clear();
+            size_t k=0;
+            for(auto id:ids){values[id]=w[k]; derivatives[id]=d[k]; ++k;}
+            metric->SetLabelKappa(1.0);
+            metric->SetLabelKappaDerivative(1.0);
+            metric->SetLabelKappaWeights(values);
+            metric->SetLabelKappaDerivativeWeights(derivatives);
+        }
 	}
 
 	const unsigned int numParameters = transform->GetNumberOfParameters();
@@ -947,7 +878,6 @@ int main(int argc, char *argv[])
 	if (TIN != "N")
 	{
 		// Try reading as a B-spline transform first
-		TransformType::Pointer bsplineIn = ReadTransform<TransformType>(TIN);
 		if (bsplineIn)
 		{
 			transform = bsplineIn;
@@ -1198,9 +1128,9 @@ int main(int argc, char *argv[])
 	{
 		DeformationTransformImageType::Pointer td = DeformationTransformImageType::New();
 		if (initialLinearTransform)
-			td = TransformToDeformationField<CompositeTransformType, ImageType, DeformationTransformImageType>(compositeTransform, movingImageReader->GetOutput());
+			td = TransformToDeformationField<CompositeTransformType, ImageType, DeformationTransformImageType>(compositeTransform, fixedImageReader->GetOutput());
 		else
-			td = TransformToDeformationField<TransformType, ImageType, DeformationTransformImageType>(transform, movingImageReader->GetOutput());
+			td = TransformToDeformationField<TransformType, ImageType, DeformationTransformImageType>(transform, fixedImageReader->GetOutput());
 		WriteDeformationField<DeformationTransformImageType>(VOUT, td);
 	};
 
@@ -1228,3 +1158,4 @@ int main(int argc, char *argv[])
 
 	return EXIT_SUCCESS;
 }
+

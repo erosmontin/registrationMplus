@@ -330,6 +330,8 @@ public:
 	MeasureType GetNCValue(const ParametersType & parameters) const;
 	MeasureType GetGDValue(const ParametersType & parameters) const;
 	MeasureType GetNMIValue(const ParametersType & parameters) const;
+    void EvaluateLabels(const ParametersType&, MeasureType&, DerivativeType*) const;
+    bool m_Calibrating=false;
 	MeasureType GetKappaValue(const ParametersType & parameters) const;
 	void        GetKappaDerivative(const ParametersType & parameters,
 	                               DerivativeType & derivative) const;
@@ -589,3 +591,4 @@ private:
 #endif
 
 #endif
+

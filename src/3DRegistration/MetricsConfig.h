@@ -10,6 +10,8 @@
 #include <iostream>
 #include <iomanip>
 
+#include <cmath>
+
 /**
  * @class MetricsConfig
  * @brief Unified configuration for all metrics (main + label).
@@ -413,6 +415,41 @@ public:
         return cfg;
     }
 
+    template<class Options>
+    static MainMetricsConfig Resolve(const Options& vm) {
+        auto str = [&](const char* key){return vm[key].template as<std::string>();};
+        const auto preset = str("preset"), modality = str("modality");
+        MainMetricsConfig cfg;
+        const char* weights[]={"alpha","lambda","nu","rho","yota","sigma"};
+        const char* samples[]={"mattespercentage","ngfpercentage","msepercentage","gdpercentage","ncpercentage","nmipercentage"};
+        if (!str("metrics").empty()) cfg=ParseMainWeights(str("metrics"));
+        else if (!preset.empty()) cfg=GetMainPreset(preset);
+        else if (modality!="custom") cfg=GetMainPreset(modality);
+        else {
+            auto entries=cfg.ToArray();
+            for(unsigned i=0;i<6;++i)
+                entries[i].weight=entries[i].derivative=vm[weights[i]].template as<double>();
+            cfg=MainMetricsConfig::FromArray(entries);
+        }
+        const bool explicitDerivatives=!str("metric-derivatives").empty();
+        if(explicitDerivatives) cfg=ParseMainDerivatives(cfg,str("metric-derivatives"));
+        if(!str("metric-sampling").empty()) cfg=ParseMainSampling(cfg,str("metric-sampling"));
+        auto entries=cfg.ToArray();
+        for(unsigned i=0;i<6;++i){
+            auto& e=entries[i];
+            std::string d=std::string(weights[i])+"derivative";
+            if(!vm[weights[i]].defaulted()){
+                e.weight=vm[weights[i]].template as<double>();
+                if(!explicitDerivatives) e.derivative=e.weight;
+            }
+            if(!vm[d].defaulted()) e.derivative=vm[d].template as<double>();
+            if(!vm[samples[i]].defaulted()) e.samplingPercent=vm[samples[i]].template as<double>();
+            if(!(e.samplingPercent>0 && e.samplingPercent<=1) ||
+               !std::isfinite(e.weight) || !std::isfinite(e.derivative))
+                throw std::invalid_argument("Invalid metric weights or sampling fraction");
+        }
+        return MainMetricsConfig::FromArray(entries);
+    }
 private:
     /**
      * Helper: Parse comma-separated double array.
@@ -460,3 +497,4 @@ private:
 };
 
 #endif  // __MetricsConfig_h
+
