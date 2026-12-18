@@ -858,11 +858,42 @@ namespace itk
 	}
 
 	template<class TFixedImage, class TMovingImage>
+	void
+	Mplus<TFixedImage,TMovingImage>
+	::CacheWeightedDerivativeStats(const std::string & name,
+	                               double scale) const
+	{
+	  // Derive the statistics of scale*der without allocating and traversing a
+	  // second temporary vector.  This cache represents the exact additive
+	  // component that enters the merged optimizer derivative.
+	  DerivativeStatsType stats = this->m_LastDerivativeStats.at(name);
+      // Mode 1 normalizes the raw vector before applying its effective weight.
+      if (m_DerivativeMode == 1 && stats.norm > 1.0e-12)
+          scale /= stats.norm;
+	  const double absScale = std::fabs(scale);
+	  const double oldMinimum = stats.minimum;
+	  const double oldMaximum = stats.maximum;
+
+	  stats.mean       *= scale;
+	  stats.meanAbs    *= absScale;
+	  stats.minimum     = (scale >= 0.0) ? scale * oldMinimum : scale * oldMaximum;
+	  stats.maximum     = (scale >= 0.0) ? scale * oldMaximum : scale * oldMinimum;
+	  stats.range      *= absScale;
+	  stats.minimumAbs *= absScale;
+	  stats.maximumAbs *= absScale;
+	  stats.absRange   *= absScale;
+	  stats.stddev     *= absScale;
+	  stats.norm       *= absScale;
+
+	  this->m_LastWeightedDerivativeStats[name] = stats;
+	}
+
+	template<class TFixedImage, class TMovingImage>
 	std::string
 	Mplus<TFixedImage,TMovingImage>
 	::GetLastDerivativeStatsString() const
 	{
-	  if (this->m_LastDerivativeStats.empty()) return std::string();
+	  if (this->m_LastWeightedDerivativeStats.empty()) return std::string();
 
 	  static const char * names[] = {
 	    "MI", "NGF", "MSE", "GD", "NC", "NMI", "Label"
@@ -871,13 +902,19 @@ namespace itk
 	    static_cast<unsigned int>(sizeof(names) / sizeof(names[0]));
 
 	  std::ostringstream os;
-	  os << "DerivStats:";
+	  double normSum = 0.0;
+	  for (typename DerivativeStatsMapType::const_iterator it =
+	         this->m_LastWeightedDerivativeStats.begin();
+	       it != this->m_LastWeightedDerivativeStats.end(); ++it)
+	    normSum += it->second.norm;
+
+	  os << "DerivStats(weighted):";
 	  bool any = false;
 	  for (unsigned int i = 0; i < nNames; ++i)
 	  {
 	    typename DerivativeStatsMapType::const_iterator it =
-	      this->m_LastDerivativeStats.find(names[i]);
-	    if (it == this->m_LastDerivativeStats.end()) continue;
+	      this->m_LastWeightedDerivativeStats.find(names[i]);
+	    if (it == this->m_LastWeightedDerivativeStats.end()) continue;
 
 	    const DerivativeStatsType & s = it->second;
 	    if (any) os << " |";
@@ -885,7 +922,9 @@ namespace itk
 	       << " mean=" << std::scientific << std::setprecision(3) << s.mean
 	       << " range=[" << s.minimum << "," << s.maximum << "]"
 	       << " absRange=" << s.absRange
-	       << " norm=" << s.norm;
+	       << " norm=" << s.norm
+	       << " normShare=" << std::fixed << std::setprecision(1)
+	       << ((normSum > 0.0) ? (100.0 * s.norm / normSum) : 0.0) << "%";
 	    any = true;
 	  }
 
@@ -923,7 +962,8 @@ namespace itk
 		if (this->m_Sigma != 0.0)
 			g = this->GetNMIValue(parameters);
 
-		// Cache per-sub-metric weighted contributions (pre mode-2 scaling)
+		// Cache per-sub-metric weighted contributions.  Mode 2 applies its
+		// adaptive factors below so these always match the returned objective.
 		this->m_LastValMI    = a;
 		this->m_LastValNGF   = b;
 		this->m_LastValMSE   = c;
@@ -936,13 +976,17 @@ namespace itk
 		{
 			// Mode 2: apply the same per-component scale factors cached by
 			// GetDerivative() so that value and gradient stay consistent.
-			const double total2 = this->m_ScaleMA    * a
-			     + this->m_ScaleNGF   * b
-			     + this->m_ScaleMSE   * c
-			     + this->m_ScaleGD    * d
-			     + this->m_ScaleNC    * e
-			     + this->m_ScaleLabel * f
-			     + this->m_ScaleNMI   * g;
+			this->m_LastValMI    *= this->m_ScaleMA;
+			this->m_LastValNGF   *= this->m_ScaleNGF;
+			this->m_LastValMSE   *= this->m_ScaleMSE;
+			this->m_LastValGD    *= this->m_ScaleGD;
+			this->m_LastValNC    *= this->m_ScaleNC;
+			this->m_LastValLabel *= this->m_ScaleLabel;
+			this->m_LastValNMI   *= this->m_ScaleNMI;
+			const double total2 = this->m_LastValMI + this->m_LastValNGF
+			     + this->m_LastValMSE + this->m_LastValGD
+			     + this->m_LastValNC + this->m_LastValLabel
+			     + this->m_LastValNMI;
 			this->m_LastValTotal = total2;
 			return total2;
 		}
@@ -1089,6 +1133,7 @@ namespace itk
 			g.Fill(0.0);
 
 		this->m_LastDerivativeStats.clear();
+		this->m_LastWeightedDerivativeStats.clear();
 		if (this->m_AlphaDerivative != 0.0)
 			this->CacheDerivativeStats("MI", a);
 		if (this->m_LambdaDerivative != 0.0)
@@ -1158,6 +1203,7 @@ namespace itk
 			}
 
 			// rescale to weighted average of original norms
+			double contributionScale = 1.0;
 			const double wSum = wA + wB + wC + wD + wE + wF + wG;
 			if (wSum > kMinNorm)
 			{
@@ -1168,11 +1214,29 @@ namespace itk
 				if (mergedNorm > kMinNorm)
 				{
 					const double scale = avgNorm / mergedNorm;
+					contributionScale = scale;
 #pragma omp parallel for
 					for (long long p = 0; p < static_cast<long long>(derivative.GetSize()); ++p)
 						derivative[p] *= scale;
 				}
 			}
+
+			// Each displayed component includes normalization, its direction
+			// weight, and the common post-merge rescale used by mode 1.
+			if (this->m_AlphaDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("MI", wA * contributionScale);
+			if (this->m_LambdaDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("NGF", wB * contributionScale);
+			if (this->m_NuDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("MSE", wC * contributionScale);
+			if (this->m_RhoDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("GD", wD * contributionScale);
+			if (this->m_YotaDerivative != 0.0 && !this->m_NCDegenerate)
+				this->CacheWeightedDerivativeStats("NC", wE * contributionScale);
+			if (this->m_LabelKappaDerivative != 0.0 && m_FixedLabelMap && m_MovingLabelMap)
+				this->CacheWeightedDerivativeStats("Label", wF * contributionScale);
+			if (this->m_SigmaDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("NMI", wG * contributionScale);
 		}
 		else if (this->m_DerivativeMode == 2)
 		{
@@ -1247,6 +1311,21 @@ namespace itk
 					+ this->m_LabelKappaDerivative * this->m_ScaleLabel * f[p]
 					+ this->m_SigmaDerivative      * this->m_ScaleNMI   * g[p];
 			}
+
+			if (this->m_AlphaDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("MI", this->m_AlphaDerivative * this->m_ScaleMA);
+			if (this->m_LambdaDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("NGF", this->m_LambdaDerivative * this->m_ScaleNGF);
+			if (this->m_NuDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("MSE", this->m_NuDerivative * this->m_ScaleMSE);
+			if (this->m_RhoDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("GD", this->m_RhoDerivative * this->m_ScaleGD);
+			if (this->m_YotaDerivative != 0.0 && !this->m_NCDegenerate)
+				this->CacheWeightedDerivativeStats("NC", this->m_YotaDerivative * this->m_ScaleNC);
+			if (this->m_LabelKappaDerivative != 0.0 && m_FixedLabelMap && m_MovingLabelMap)
+				this->CacheWeightedDerivativeStats("Label", this->m_LabelKappaDerivative * this->m_ScaleLabel);
+			if (this->m_SigmaDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("NMI", this->m_SigmaDerivative * this->m_ScaleNMI);
 		}
 		else
 		{
@@ -1267,6 +1346,21 @@ namespace itk
 					+ this->m_LabelKappaDerivative * f[p]
 					+ this->m_SigmaDerivative      * g[p];
 			}
+
+			if (this->m_AlphaDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("MI", this->m_AlphaDerivative);
+			if (this->m_LambdaDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("NGF", this->m_LambdaDerivative);
+			if (this->m_NuDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("MSE", this->m_NuDerivative);
+			if (this->m_RhoDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("GD", this->m_RhoDerivative);
+			if (this->m_YotaDerivative != 0.0 && !this->m_NCDegenerate)
+				this->CacheWeightedDerivativeStats("NC", this->m_YotaDerivative);
+			if (this->m_LabelKappaDerivative != 0.0 && m_FixedLabelMap && m_MovingLabelMap)
+				this->CacheWeightedDerivativeStats("Label", this->m_LabelKappaDerivative);
+			if (this->m_SigmaDerivative != 0.0)
+				this->CacheWeightedDerivativeStats("NMI", this->m_SigmaDerivative);
 		}
 	}
 
@@ -1474,6 +1568,7 @@ namespace itk
 		}
 
 		this->m_LastDerivativeStats.clear();
+		this->m_LastWeightedDerivativeStats.clear();
 		if (this->m_AlphaDerivative != 0.0)
 			this->CacheDerivativeStats("MI", rawDerA);
 		if (this->m_LambdaDerivative != 0.0)
@@ -1504,6 +1599,7 @@ namespace itk
 		                     + this->m_LastValNMI;
 
 		// ── Combine derivatives and value ────────────────────────────────
+		double mode1ContributionScale = 1.0;
 		if (this->m_DerivativeMode == 1)
 		{
 			// Mode 1: normalize + merge + rescale (RSGD only)
@@ -1544,6 +1640,7 @@ namespace itk
 				const double mergedNorm = this->ComputeDerivativeNorm(Derivative);
 				if (mergedNorm > kMinNorm) {
 					const double scale = avgNorm / mergedNorm;
+					mode1ContributionScale = scale;
 #pragma omp parallel for
 					for (long long p = 0; p < static_cast<long long>(nParams); ++p)
 						Derivative[p] *= scale;
@@ -1633,6 +1730,58 @@ namespace itk
 				      + this->m_Yota * rawValE
 				      + (labelValueAlreadyWeighted ? rawValF : this->m_LabelKappa * rawValF)
 				      + this->m_Sigma * rawValG;
+		}
+
+		// Cache the exact additive derivative component contributed by every
+		// active metric.  The raw map above remains available to calibration.
+		double factorA = this->m_AlphaDerivative;
+		double factorB = this->m_LambdaDerivative;
+		double factorC = this->m_NuDerivative;
+		double factorD = this->m_RhoDerivative;
+		double factorE = this->m_YotaDerivative;
+		double factorF = this->m_LabelKappaDerivative;
+		double factorG = this->m_SigmaDerivative;
+		if (this->m_DerivativeMode == 1) {
+			factorA = std::abs(factorA) * mode1ContributionScale;
+			factorB = std::abs(factorB) * mode1ContributionScale;
+			factorC = std::abs(factorC) * mode1ContributionScale;
+			factorD = std::abs(factorD) * mode1ContributionScale;
+			factorE = std::abs(factorE) * mode1ContributionScale;
+			factorF = std::abs(factorF) * mode1ContributionScale;
+			factorG = std::abs(factorG) * mode1ContributionScale;
+		} else if (this->m_DerivativeMode == 2) {
+			factorA *= this->m_ScaleMA;
+			factorB *= this->m_ScaleNGF;
+			factorC *= this->m_ScaleMSE;
+			factorD *= this->m_ScaleGD;
+			factorE *= this->m_ScaleNC;
+			factorF *= this->m_ScaleLabel;
+			factorG *= this->m_ScaleNMI;
+		}
+		if (this->m_AlphaDerivative != 0.0)
+			this->CacheWeightedDerivativeStats("MI", factorA);
+		if (this->m_LambdaDerivative != 0.0)
+			this->CacheWeightedDerivativeStats("NGF", factorB);
+		if (this->m_NuDerivative != 0.0)
+			this->CacheWeightedDerivativeStats("MSE", factorC);
+		if (this->m_RhoDerivative != 0.0)
+			this->CacheWeightedDerivativeStats("GD", factorD);
+		if (this->m_YotaDerivative != 0.0 && !this->m_NCDegenerate)
+			this->CacheWeightedDerivativeStats("NC", factorE);
+		if (this->m_LabelKappaDerivative != 0.0 && m_FixedLabelMap && m_MovingLabelMap)
+			this->CacheWeightedDerivativeStats("Label", factorF);
+		if (this->m_SigmaDerivative != 0.0)
+			this->CacheWeightedDerivativeStats("NMI", factorG);
+
+		// Mode 2's adaptive factors are part of the effective objective too.
+		if (this->m_DerivativeMode == 2) {
+			this->m_LastValMI    *= this->m_ScaleMA;
+			this->m_LastValNGF   *= this->m_ScaleNGF;
+			this->m_LastValMSE   *= this->m_ScaleMSE;
+			this->m_LastValGD    *= this->m_ScaleGD;
+			this->m_LastValNC    *= this->m_ScaleNC;
+			this->m_LastValLabel *= this->m_ScaleLabel;
+			this->m_LastValNMI   *= this->m_ScaleNMI;
 		}
         this->m_LastValTotal=Value;
 	}
