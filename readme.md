@@ -220,9 +220,26 @@ Precedence is defaults < preset < config file < command-line flags. The transfor
 defaults to `<output stem>_transform.h5`. Configs follow schema `mplus.config` version 1
 (`src/core/include/mplus/Config.h`); unknown keys are errors. Omitted values take the
 defaults printed by `mplus config`. A term's `derivative` weight defaults to its `weight`.
-Keys reserved for later milestones (`channels`, `fixed_mask`, `moving_mask`, `sampler`,
+Keys reserved for later milestones (`channels`, `fixed_mask`, `moving_mask`,
 `spatial_weight`, `regularization`) are rejected with the planned milestone. Examples are in
 [examples/config](examples/config). The legacy `3DReg*` executables remain available.
+
+Performance options (milestone 07). All are optional, and the defaults reproduce earlier results:
+
+| Key | Values (default first) | Effect |
+|---|---|---|
+| `metric.sampler` | `random`, `stratified`, `gradient` | Fixed MI/NMI sample selection; `gradient` uses `sampler_gradient_fraction` (0.5) of samples weighted by the fixed-image gradient magnitude |
+| `metric.ngf_bspline_cache` | `true`, `false` | Cache B-spline weights per grid point for NGF warping |
+| `metric.ngf_reference_adjoint` | `false`, `true` | Use the slower reference NGF adjoint (validation only) |
+| linear `optimizer.type` | `rsgd`, `lbfgs` | `lbfgs` requires `scales: physical_shift`; options `line_search_accuracy` (0.9) and `default_step_length` (1.0) |
+| linear `optimizer.scales` | `legacy`, `physical_shift` | Parameter scales from the maximum physical voxel shift |
+| `backend` | `cpu`, `cuda` | Label distance maps on the GPU; needs a build with `-DMPLUS_ENABLE_CUDA=ON` |
+
+Per-level reports include `evaluations` (metric evaluations), which separates the cost per
+evaluation from convergence. The `mplus_bench` tool measures the cost per evaluation of each
+term. In milestone 07 tests, `stratified`/`gradient` sampling, `physical_shift` scales, `lbfgs`
+and `cuda` showed no robust accuracy or speed gain over the defaults. They are kept for
+experiments.
 
 ### Python API (`mplus`, nanobind)
 
