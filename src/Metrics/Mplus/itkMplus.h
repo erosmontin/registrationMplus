@@ -216,6 +216,14 @@ public:
 	itkGetMacro( SamplerGradientFraction, double);
 	itkSetMacro( SamplerGradientFraction, double);
 
+	/** Compute label distance maps on the GPU (requires MPLUS_WITH_CUDA). */
+	itkGetMacro( UseCUDA, bool);
+	itkSetMacro( UseCUDA, bool);
+
+	/** Signed Euclidean distance transform: negative inside label, positive outside. */
+	typename TFixedImage::Pointer
+	ComputeSignedDist(const typename TFixedImage::Pointer & binaryImage) const;
+
 	/** Forward an intensity threshold to all active sub-metrics during Initialize(). */
 	void SetFixedImageThreshold(double t) { m_FixedImageThreshold = t; m_UseFixedImageThreshold = true; }
 	double GetFixedImageThreshold() const { return m_FixedImageThreshold; }
@@ -469,6 +477,7 @@ protected:
 	int          m_FixedSampler;
 	mutable SizeValueType m_NumberOfEvaluations;
 	double       m_SamplerGradientFraction;
+	bool         m_UseCUDA;
 	bool   m_UseFixedImageThreshold;
 
 	/** Cached per-metric derivative-norm scale factors (set in GetDerivative mode 2,
@@ -612,9 +621,6 @@ private:
 	    const typename TFixedImage::DirectionType     & refDirection,
 	    LabelPixelType                                  L) const;
 
-	/** Signed Euclidean distance transform: negative inside label, positive outside. */
-	typename TFixedImage::Pointer
-	ComputeSignedDist(const typename TFixedImage::Pointer & binaryImage) const;
 
 	/** Gradient of a scalar float image (via GradientRecursiveGaussianImageFilter). */
 		GradientImagePointer

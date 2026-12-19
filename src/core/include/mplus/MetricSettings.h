@@ -49,6 +49,8 @@ struct MetricSettings
   enum class Sampler { Random = 0, Stratified = 1, Gradient = 2 };
   Sampler sampler = Sampler::Random;
   double samplerGradientFraction = 0.5;
+  // Label distance maps on the GPU (set from Config::backend == "cuda").
+  bool cuda = false;
 
   unsigned int miBins = 64;
   unsigned int nmiBins = 64;
@@ -108,6 +110,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   metric->SetSamplingSeed(s.seed);
   metric->SetFixedSampler(static_cast<int>(s.sampler));
   metric->SetSamplerGradientFraction(s.samplerGradientFraction);
+  metric->SetUseCUDA(s.cuda);
   metric->SetDerivativeMode(s.derivativeMode);
   metric->SetMainMetricIndex(s.mainMetric);
   metric->SetComputeOverlap(s.computeOverlap);

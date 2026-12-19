@@ -21,6 +21,10 @@
 #include "itkSignedMaurerDistanceMapImageFilter.h"
 #include "itkGradientRecursiveGaussianImageFilter.h"
 #include "itkBinaryThresholdImageFilter.h"
+#include "itkBinaryContourImageFilter.h"
+#ifdef MPLUS_WITH_CUDA
+#include "cuda/SeededDistanceTransform.h"
+#endif
 #include "itkCastImageFilter.h"
 #include "itkResampleImageFilter.h"
 #include "itkRescaleIntensityImageFilter.h"
@@ -85,6 +89,7 @@ namespace itk
 		m_OverlapPaddingMM = 0.0;
 		m_FocusROISamplingBoost = 0.8;
 		m_FixedSampler = 0;
+		m_UseCUDA = false;
 		m_NumberOfEvaluations = 0;
 		m_SamplerGradientFraction = 0.5;
 		m_FixedImageThreshold   = 0.0;
@@ -1997,6 +2002,65 @@ namespace itk
 
 	    auto castUC = CastToUC::New();
 	    castUC->SetInput(binaryImage);
+
+	    if (m_UseCUDA)
+	    {
+#ifdef MPLUS_WITH_CUDA
+	        if constexpr (TFixedImage::ImageDimension == 3)
+	        {
+	            // Same contour seeds as SignedMaurerDistanceMapImageFilter; only the
+	            // separable EDT runs on the GPU.
+	            using ThresholdType = itk::BinaryThresholdImageFilter<UCImage, TFixedImage>;
+	            using ContourType   = itk::BinaryContourImageFilter<TFixedImage, TFixedImage>;
+	            const auto big = itk::NumericTraits<typename TFixedImage::PixelType>::max();
+	            castUC->Update();
+	            auto threshold = ThresholdType::New();
+	            threshold->SetInput(castUC->GetOutput());
+	            threshold->SetLowerThreshold(0);
+	            threshold->SetUpperThreshold(0);
+	            threshold->SetInsideValue(big);
+	            threshold->SetOutsideValue(0);
+	            auto contour = ContourType::New();
+	            contour->SetInput(threshold->GetOutput());
+	            contour->SetForegroundValue(0);
+	            contour->SetBackgroundValue(big);
+	            contour->SetFullyConnected(true);
+	            contour->Update();
+
+	            const auto   region = binaryImage->GetLargestPossibleRegion();
+	            const auto   size = region.GetSize();
+	            const auto   spacing = binaryImage->GetSpacing();
+	            const size_t n = region.GetNumberOfPixels();
+	            const typename TFixedImage::PixelType * contourBuffer = contour->GetOutput()->GetBufferPointer();
+	            const unsigned char *                   inputBuffer = castUC->GetOutput()->GetBufferPointer();
+	            std::vector<unsigned char> seeds(n);
+	            for (size_t i = 0; i < n; ++i)
+	                seeds[i] = contourBuffer[i] == 0 ? 1 : 0;
+
+	            typename TFixedImage::Pointer out = TFixedImage::New();
+	            out->CopyInformation(binaryImage);
+	            out->SetRegions(region);
+	            out->Allocate();
+	            std::string error;
+	            if (mplus::cuda::SeededSquaredDistance(seeds.data(), out->GetBufferPointer(),
+	                    int(size[0]), int(size[1]), int(size[2]),
+	                    float(spacing[0]), float(spacing[1]), float(spacing[2]), &error))
+	            {
+	                auto * d = out->GetBufferPointer();
+	                for (size_t i = 0; i < n; ++i)
+	                {
+	                    const auto r = std::sqrt(d[i]);
+	                    d[i] = inputBuffer[i] != 0 ? -r : r;
+	                }
+	                return out;
+	            }
+	            std::cout << "[LabelMetric] WARNING: CUDA distance map failed (" << error
+	                      << "); falling back to CPU" << std::endl;
+	        }
+#else
+	        itkExceptionMacro("UseCUDA requires a build with MPLUS_ENABLE_CUDA=ON");
+#endif
+	    }
 
 	    auto dist = DistFilter::New();
 	    dist->SetInput(castUC->GetOutput());

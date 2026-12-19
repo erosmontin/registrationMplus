@@ -617,8 +617,13 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
 // Final checks and propagation of global settings; call after all overrides.
 inline void ResolveConfig(Config & config)
 {
+#ifdef MPLUS_WITH_CUDA
+  if (config.backend != "cpu" && config.backend != "cuda")
+    throw ConfigError("backend: expected 'cpu' or 'cuda', got '" + config.backend + "'");
+#else
   if (config.backend != "cpu")
-    throw ConfigError("backend: '" + config.backend + "' is not available (only 'cpu'; CUDA planned for milestone 07)");
+    throw ConfigError("backend: '" + config.backend + "' is not available in this build (rebuild with MPLUS_ENABLE_CUDA=ON for 'cuda')");
+#endif
   if (config.stages.empty())
     config.stages = PresetStages(config.preset);
   if (config.threads < 1)
@@ -632,6 +637,7 @@ inline void ResolveConfig(Config & config)
     seenBSpline = seenBSpline || s.kind == TransformKind::BSpline;
     s.metric.threads = config.threads;
     s.metric.seed = config.seed;
+    s.metric.cuda = config.backend == "cuda";
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
                      m.label.kappa;

@@ -16,6 +16,9 @@ install(DIRECTORY include/mplus DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/nlohmann DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/mplus/third_party)
 # Keep the Metrics tree layout: itkMplus.h includes ../NGF/... relatively.
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/Metrics DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/mplus FILES_MATCHING PATTERN "*.h" PATTERN "*.hxx" PATTERN "*.txx")
+if(TARGET mplus_cuda)
+  install(TARGETS mplus_cuda EXPORT MplusTargets)
+endif()
 install(TARGETS mplus_metrics mplus_core EXPORT MplusTargets)
 install(EXPORT MplusTargets NAMESPACE Mplus:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Mplus)
 configure_package_config_file(cmake/MplusConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/MplusConfig.cmake
