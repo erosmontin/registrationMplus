@@ -45,6 +45,11 @@ struct MetricSettings
   MetricTerm nmi;
   LabelSettings label;
 
+  // Fixed sampler of the MI/NMI terms: random (legacy), stratified or gradient.
+  enum class Sampler { Random = 0, Stratified = 1, Gradient = 2 };
+  Sampler sampler = Sampler::Random;
+  double samplerGradientFraction = 0.5;
+
   unsigned int miBins = 64;
   unsigned int nmiBins = 64;
   bool explicitPDFDerivatives = false;
@@ -101,6 +106,8 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   metric->SetUseExplicitPDFDerivatives(s.explicitPDFDerivatives);
   metric->SetNumberOfThreads(s.threads);
   metric->SetSamplingSeed(s.seed);
+  metric->SetFixedSampler(static_cast<int>(s.sampler));
+  metric->SetSamplerGradientFraction(s.samplerGradientFraction);
   metric->SetDerivativeMode(s.derivativeMode);
   metric->SetMainMetricIndex(s.mainMetric);
   metric->SetComputeOverlap(s.computeOverlap);

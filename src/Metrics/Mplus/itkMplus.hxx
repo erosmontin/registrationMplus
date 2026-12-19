@@ -84,6 +84,8 @@ namespace itk
 		m_OverlapPadding   = 0;
 		m_OverlapPaddingMM = 0.0;
 		m_FocusROISamplingBoost = 0.8;
+		m_FixedSampler = 0;
+		m_SamplerGradientFraction = 0.5;
 		m_FixedImageThreshold   = 0.0;
 		m_UseFixedImageThreshold = false;
 
@@ -190,6 +192,107 @@ namespace itk
 		std::cout << "[FocusROI] Biased sampling: " << actualInside << " inside + "
 		          << actualOutside << " outside = " << combined.size()
 		          << " total (boost=" << insideFraction << ")" << std::endl;
+	}
+
+	// ─────────────────────────────────────────────────────────────────────────
+	// BuildSamplerIndexes: stratified or gradient-weighted fixed samples for the
+	// Mattes-based sub-metrics. Two O(N) passes, no per-voxel candidate lists.
+	// ─────────────────────────────────────────────────────────────────────────
+	template <class TFixedImage, class TMovingImage>
+	void
+	Mplus<TFixedImage, TMovingImage>::BuildSamplerIndexes(
+	    MattesBaseType* subMetric,
+	    unsigned int nSamples,
+	    const typename FixedImageType::RegionType & region,
+	    unsigned int stream)
+	{
+		using IndexType = typename TFixedImage::IndexType;
+		constexpr unsigned int D = TFixedImage::ImageDimension;
+		const TFixedImage* fixed = this->m_FixedImage;
+		std::mt19937 rng(static_cast<unsigned int>(this->GetMetricSamplingSeed(stream)));
+		const auto accept = [&](const IndexType & idx) {
+			return !m_UseFixedImageThreshold || fixed->GetPixel(idx) >= m_FixedImageThreshold;
+		};
+		std::vector<IndexType> samples;
+		samples.reserve(nSamples);
+		const auto size = region.GetSize();
+
+		if (m_FixedSampler == 1)
+		{
+			const double cell = std::pow(static_cast<double>(region.GetNumberOfPixels()) /
+			                             std::max(1u, nSamples), 1.0 / D);
+			itk::FixedArray<SizeValueType, D> cells;
+			SizeValueType nCells = 1;
+			for (unsigned int d = 0; d < D; ++d)
+			{
+				cells[d] = std::max<SizeValueType>(1, std::min<SizeValueType>(size[d],
+				           static_cast<SizeValueType>(std::lround(size[d] / cell))));
+				nCells *= cells[d];
+			}
+			for (SizeValueType c = 0; c < nCells; ++c)
+			{
+				IndexType idx;
+				SizeValueType rest = c;
+				for (unsigned int d = 0; d < D; ++d)
+				{
+					const SizeValueType k = rest % cells[d];
+					rest /= cells[d];
+					const SizeValueType lo = k * size[d] / cells[d];
+					const SizeValueType hi = (k + 1) * size[d] / cells[d] - 1;
+					std::uniform_int_distribution<SizeValueType> pick(lo, hi);
+					idx[d] = region.GetIndex()[d] + static_cast<IndexValueType>(pick(rng));
+				}
+				if (accept(idx))
+					samples.push_back(idx);
+			}
+		}
+		else if (m_FixedSampler == 2)
+		{
+			using GradientType = itk::GradientMagnitudeImageFilter<TFixedImage, TFixedImage>;
+			auto gradient = GradientType::New();
+			gradient->SetInput(fixed);
+			gradient->SetUseImageSpacing(true);
+			gradient->Update();
+			const TFixedImage* g = gradient->GetOutput();
+
+			double gradientTotal = 0.0, uniformTotal = 0.0;
+			for (itk::ImageRegionConstIteratorWithIndex<TFixedImage> it(g, region); !it.IsAtEnd(); ++it)
+				if (accept(it.GetIndex()))
+					gradientTotal += std::abs(static_cast<double>(it.Get())), uniformTotal += 1.0;
+
+			const double fraction = std::clamp(m_SamplerGradientFraction, 0.0, 1.0);
+			const unsigned int nGradient = gradientTotal > 0.0
+			    ? static_cast<unsigned int>(std::lround(nSamples * fraction)) : 0u;
+			const auto targets = [&](unsigned int n, double total) {
+				std::uniform_real_distribution<double> u(0.0, total);
+				std::vector<double> t(n);
+				for (auto & v : t) v = u(rng);
+				std::sort(t.begin(), t.end());
+				return t;
+			};
+			const std::vector<double> tg = targets(nGradient, gradientTotal);
+			const std::vector<double> tu = targets(nSamples - nGradient, uniformTotal);
+			std::size_t ig = 0, iu = 0;
+			double cg = 0.0, cu = 0.0;
+			for (itk::ImageRegionConstIteratorWithIndex<TFixedImage> it(g, region);
+			     !it.IsAtEnd() && (ig < tg.size() || iu < tu.size()); ++it)
+			{
+				if (!accept(it.GetIndex()))
+					continue;
+				cg += std::abs(static_cast<double>(it.Get()));
+				cu += 1.0;
+				for (; ig < tg.size() && tg[ig] < cg; ++ig) samples.push_back(it.GetIndex());
+				for (; iu < tu.size() && tu[iu] < cu; ++iu) samples.push_back(it.GetIndex());
+			}
+		}
+		else
+			itkExceptionMacro("BuildSamplerIndexes: unknown sampler " << m_FixedSampler);
+
+		if (samples.empty())
+			itkExceptionMacro("BuildSamplerIndexes: no fixed samples (check threshold/region)");
+		std::shuffle(samples.begin(), samples.end(), rng);
+		subMetric->SetFixedImageIndexes(samples);
+		subMetric->SetUseFixedImageIndexes(true);
 	}
 
 	/**
@@ -307,6 +410,8 @@ namespace itk
 			else
 				this->BuildBiasedSampleList(m_MA.GetPointer(), this->m_MANumberOfSamples, m_FocusROISamplingBoost);
 		}
+		else if (m_FixedSampler != 0)
+			this->BuildSamplerIndexes(m_MA.GetPointer(), this->m_MANumberOfSamples, overlap, 0);
 		m_MA->ReinitializeSeed(this->GetMetricSamplingSeed(0));
 		m_MA->Initialize();
 		}
@@ -458,6 +563,8 @@ namespace itk
 				else
 					this->BuildBiasedSampleList(m_NMI.GetPointer(), this->m_NMINumberOfSamples, m_FocusROISamplingBoost);
 			}
+			else if (m_FixedSampler != 0)
+				this->BuildSamplerIndexes(m_NMI.GetPointer(), this->m_NMINumberOfSamples, overlap, 5);
 			m_NMI->ReinitializeSeed(this->GetMetricSamplingSeed(5));
 			m_NMI->Initialize();
 		}

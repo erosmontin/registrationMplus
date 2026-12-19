@@ -69,7 +69,6 @@ inline const char * ReservedKey(const std::string & key)
     { "moving_mask", "moving image masks (milestone 07 sampling)" },
     { "spatial_weight", "spatial metric weighting (milestone 09)" },
     { "regularization", "spatial regularization (milestone 09)" },
-    { "sampler", "sampling strategies (milestone 07)" },
   };
   const auto it = reserved.find(key);
   return it == reserved.end() ? nullptr : it->second;
@@ -163,6 +162,16 @@ inline const std::vector<std::pair<std::string, Initializer>> & InitializerNames
   return v;
 }
 
+inline const std::vector<std::pair<std::string, MetricSettings::Sampler>> & SamplerNames()
+{
+  static const std::vector<std::pair<std::string, MetricSettings::Sampler>> v{
+    { "random", MetricSettings::Sampler::Random },
+    { "stratified", MetricSettings::Sampler::Stratified },
+    { "gradient", MetricSettings::Sampler::Gradient }
+  };
+  return v;
+}
+
 template <typename T>
 std::string NameOf(T value, const std::vector<std::pair<std::string, T>> & options)
 {
@@ -249,6 +258,11 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   }
   else
     o.Mark("label");
+  std::string sampler = NameOf(m.sampler, SamplerNames());
+  o.Get("sampler", sampler);
+  m.sampler = OneOf(o.Path("sampler"), sampler, SamplerNames());
+  o.Get("sampler_gradient_fraction", m.samplerGradientFraction);
+  RequireFraction(o.Path("sampler_gradient_fraction"), m.samplerGradientFraction);
   o.Get("mi_bins", m.miBins);
   o.Get("nmi_bins", m.nmiBins);
   o.Get("explicit_pdf_derivatives", m.explicitPDFDerivatives);
@@ -296,6 +310,8 @@ inline Json MetricJson(const MetricSettings & m)
                { "nc", TermJson(m.nc) },
                { "nmi", TermJson(m.nmi) },
                { "label", label },
+               { "sampler", NameOf(m.sampler, SamplerNames()) },
+               { "sampler_gradient_fraction", m.samplerGradientFraction },
                { "mi_bins", m.miBins },
                { "nmi_bins", m.nmiBins },
                { "explicit_pdf_derivatives", m.explicitPDFDerivatives },

@@ -3,6 +3,7 @@
 // mplus_bench [-c config.json] [--stage i] [--level j] [-f fixed -m moving]
 //             [--size n] [--spacing mm] [--evals N] [--threads t] [--terms all,mi,ngf,...]
 //             [--ngf-reference-adjoint 0|1] [--ngf-bspline-cache 0|1]
+//             [--sampler config|random|stratified|gradient]
 //
 // Without -f/-m an analytical phantom is used. For each term the metric is configured exactly as
 // Registration::RunLevel does for the chosen stage/level, the transform is set to a fixed
@@ -100,7 +101,8 @@ int main(int argc, char ** argv)
 {
   std::map<std::string, std::string> a{ { "stage", "0" },  { "level", "-1" }, { "size", "96" }, { "spacing", "1.0" },
                                         { "evals", "10" }, { "threads", "" }, { "terms", "all" },
-                                        { "ngf-reference-adjoint", "0" }, { "ngf-bspline-cache", "1" } };
+                                        { "ngf-reference-adjoint", "0" }, { "ngf-bspline-cache", "1" },
+                                        { "sampler", "config" } };
   for (int i = 1; i + 1 < argc; i += 2)
   {
     std::string k = argv[i];
@@ -176,7 +178,9 @@ int main(int argc, char ** argv)
 
     for (const std::string & term : Split(a["terms"]))
     {
-      const mplus::MetricSettings settings = OnlyTerm(stage.metric, term);
+      mplus::MetricSettings settings = OnlyTerm(stage.metric, term);
+      if (a["sampler"] != "config")
+        settings.sampler = mplus::detail::OneOf(a["sampler"], a["sampler"], mplus::detail::SamplerNames());
       const auto t0 = Clock::now();
       auto metric = MetricType::New();
       mplus::ConfigureMetric(metric.GetPointer(), settings, nPixels, ngfSpacing);
@@ -212,6 +216,7 @@ int main(int argc, char ** argv)
                                 { "threads", settings.threads },
                                 { "ngf_reference_adjoint", a["ngf-reference-adjoint"] == "1" },
                                 { "ngf_bspline_cache", a["ngf-bspline-cache"] == "1" },
+                                { "sampler", mplus::detail::NameOf(settings.sampler, mplus::detail::SamplerNames()) },
                                 { "setup_s", setup },
                                 { "value_ms", 1e3 * Median(tv) },
                                 { "value_derivative_ms", 1e3 * Median(tvd) },

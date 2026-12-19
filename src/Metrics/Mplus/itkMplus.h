@@ -204,6 +204,15 @@ public:
 	itkGetMacro( FocusROISamplingBoost, double);
 	itkSetMacro( FocusROISamplingBoost, double);
 
+	/** Fixed-image sampler of the Mattes-based terms (MI, NMI) when no fixed mask is set.
+	 *  0 = random (ITK default), 1 = stratified (one jittered sample per lattice cell),
+	 *  2 = gradient (SamplerGradientFraction of the samples drawn proportional to |grad F|,
+	 *  the rest uniform). Samples are drawn once per Initialize from the sampling seed. */
+	itkGetMacro( FixedSampler, int);
+	itkSetMacro( FixedSampler, int);
+	itkGetMacro( SamplerGradientFraction, double);
+	itkSetMacro( SamplerGradientFraction, double);
+
 	/** Forward an intensity threshold to all active sub-metrics during Initialize(). */
 	void SetFixedImageThreshold(double t) { m_FixedImageThreshold = t; m_UseFixedImageThreshold = true; }
 	double GetFixedImageThreshold() const { return m_FixedImageThreshold; }
@@ -454,6 +463,8 @@ protected:
 	unsigned int m_SamplingSeed;
 	unsigned int m_OverlapPadding;
 	double       m_OverlapPaddingMM;	double       m_FocusROISamplingBoost;	double m_FixedImageThreshold;
+	int          m_FixedSampler;
+	double       m_SamplerGradientFraction;
 	bool   m_UseFixedImageThreshold;
 
 	/** Cached per-metric derivative-norm scale factors (set in GetDerivative mode 2,
@@ -580,6 +591,8 @@ private:
 	 *  the remainder from outside.  Only metrics derived from
 	 *  MattesMutualInformationImageToImageMetric support SetUseFixedImageIndexes(). */
 	typedef MattesMutualInformationImageToImageMetric<FixedImageType, MovingImageType> MattesBaseType;
+	void BuildSamplerIndexes(MattesBaseType* subMetric, unsigned int nSamples,
+	                         const typename FixedImageType::RegionType & region, unsigned int stream);
 	void BuildBiasedSampleList(MattesBaseType* subMetric,
 	                           unsigned int nSamples,
 	                           double insideFraction);
