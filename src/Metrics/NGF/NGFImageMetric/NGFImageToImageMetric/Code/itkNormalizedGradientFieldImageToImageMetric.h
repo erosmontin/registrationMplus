@@ -167,6 +167,14 @@ public:
 	itkSetMacro( PrecomputeGradient, bool);
 	itkBooleanMacro( PrecomputeGradient);
 
+	/** When true, the warp-then-gradient derivative uses the original serial
+	 *  transform/parameter accumulation (validation reference).  The default
+	 *  fast path computes the same discrete derivative with factored B-spline
+	 *  accumulation and a deterministic, thread-count-invariant reduction. */
+	itkGetMacro( ReferenceAdjoint, bool);
+	itkSetMacro( ReferenceAdjoint, bool);
+	itkBooleanMacro( ReferenceAdjoint);
+
 
 protected:
   NormalizedGradientFieldImageToImageMetric();
@@ -203,6 +211,12 @@ private:
 	double m_FixedNoise;
 	double m_MovingNoise;
 	bool m_PrecomputeGradient;
+	bool m_ReferenceAdjoint;
+
+  /** Parallel transform/parameter accumulation of the warp-then-gradient adjoint. */
+  template <class TScalarAdjointImage>
+  void AccumulateWarpThenGradientDerivative(const TScalarAdjointImage * scalarAdjoint,
+                                            DerivativeType & derivative) const;
 
   /** Precomputed NGF of the moving image in its native space. */
   typename MovingNGFType::Pointer m_PrecomputedMovingNGF;

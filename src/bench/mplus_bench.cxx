@@ -2,6 +2,7 @@
 //
 // mplus_bench [-c config.json] [--stage i] [--level j] [-f fixed -m moving]
 //             [--size n] [--spacing mm] [--evals N] [--threads t] [--terms all,mi,ngf,...]
+//             [--ngf-reference-adjoint 0|1]
 //
 // Without -f/-m an analytical phantom is used. For each term the metric is configured exactly as
 // Registration::RunLevel does for the chosen stage/level, the transform is set to a fixed
@@ -98,7 +99,8 @@ std::vector<std::string> Split(const std::string & s)
 int main(int argc, char ** argv)
 {
   std::map<std::string, std::string> a{ { "stage", "0" },  { "level", "-1" }, { "size", "96" }, { "spacing", "1.0" },
-                                        { "evals", "10" }, { "threads", "" }, { "terms", "all" } };
+                                        { "evals", "10" }, { "threads", "" }, { "terms", "all" },
+                                        { "ngf-reference-adjoint", "0" } };
   for (int i = 1; i + 1 < argc; i += 2)
   {
     std::string k = argv[i];
@@ -178,6 +180,7 @@ int main(int argc, char ** argv)
       const auto t0 = Clock::now();
       auto metric = MetricType::New();
       mplus::ConfigureMetric(metric.GetPointer(), settings, nPixels, ngfSpacing);
+      metric->SetNGFReferenceAdjoint(a["ngf-reference-adjoint"] == "1");
       metric->SetFixedImage(fixed);
       metric->SetMovingImage(moving);
       metric->SetTransform(transform);
@@ -206,6 +209,7 @@ int main(int argc, char ** argv)
                                 { "size", { size[0], size[1], size[2] } },
                                 { "parameters", parameters.size() },
                                 { "threads", settings.threads },
+                                { "ngf_reference_adjoint", a["ngf-reference-adjoint"] == "1" },
                                 { "setup_s", setup },
                                 { "value_ms", 1e3 * Median(tv) },
                                 { "value_derivative_ms", 1e3 * Median(tvd) },

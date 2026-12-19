@@ -78,6 +78,7 @@ namespace itk
 		m_AutoEstimateEta = false;
 		m_RangeDerivatives=0.0;
 		m_NGFPrecomputeGradient = false;
+		m_NGFReferenceAdjoint = false;
 		m_ComputeOverlap   = true;    // default: compute overlap
 		m_OverlapPadding   = 0;
 		m_OverlapPaddingMM = 0.0;
@@ -747,6 +748,7 @@ namespace itk
 
 			m_NGF->ReinitializeSeed(this->GetMetricSamplingSeed(1));
 			m_NGF->SetPrecomputeGradient(this->m_NGFPrecomputeGradient);
+			m_NGF->SetReferenceAdjoint(this->m_NGFReferenceAdjoint);
 			m_NGF->Initialize();
 		}
 

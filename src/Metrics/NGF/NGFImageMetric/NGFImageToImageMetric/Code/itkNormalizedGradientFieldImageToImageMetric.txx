@@ -46,6 +46,7 @@ NormalizedGradientFieldImageToImageMetric<TFixedImage,TMovingImage>
 {m_FixedNoise=1;
 	m_MovingNoise=1;
 	m_PrecomputeGradient=false;
+	m_ReferenceAdjoint=false;
 }
 
 
@@ -571,6 +572,15 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::ComputeWarpThenGradientDerivat
         }
     }
 
+    if (!m_ReferenceAdjoint &&
+        dynamic_cast<const LinearInterpolateImageFunction<MovingImageType, double>*>(
+            this->m_Interpolator.GetPointer()))
+    {
+        this->m_Interpolator->SetInputImage(this->m_MovingImage);
+        this->AccumulateWarpThenGradientDerivative(scalarAdjoint.GetPointer(), derivative);
+        return;
+    }
+
     const auto& movingRegion = this->m_MovingImage->GetBufferedRegion();
     const auto movingStart = movingRegion.GetIndex();
     const auto movingSize = movingRegion.GetSize();
@@ -814,6 +824,233 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::ComputeWarpThenGradientDerivat
         }
     }
 
+}
+
+// Fast transform/parameter accumulation of the warp-then-gradient adjoint.
+// Same discrete derivative as the reference loop in
+// ComputeWarpThenGradientDerivative (linear interpolator only):
+//  - cubic B-spline: the knot-pattern choice depends only on sign(w * v_p), so
+//    the directional slope is computed once per physical axis and point and
+//    scaled by each weight (exact up to rounding);
+//  - points are split into a fixed number of chunks that depends only on the
+//    problem size, each accumulated into its own buffer and reduced in chunk
+//    order, so the result is deterministic and independent of the thread count.
+template <class FI, class MI>
+template <class TScalarAdjointImage>
+void
+NormalizedGradientFieldImageToImageMetric<FI,MI>::AccumulateWarpThenGradientDerivative(
+    const TScalarAdjointImage* scalarAdjoint, DerivativeType& derivative) const
+{
+    constexpr unsigned int Dim = MI::ImageDimension;
+    typedef typename MovingImageType::IndexType::IndexValueType IndexValueType;
+    typedef std::array<double, Dim> IndexGradientType;
+    typedef BSplineTransform<double, Dim, 3> BSplineTransformType;
+    const auto* bsplineTransform =
+        dynamic_cast<const BSplineTransformType*>(this->m_Transform.GetPointer());
+
+    const double* adjointBuffer = scalarAdjoint->GetBufferPointer();
+    const std::size_t adjointCount = scalarAdjoint->GetBufferedRegion().GetNumberOfPixels();
+    std::vector<std::size_t> active;
+    for (std::size_t offset = 0; offset < adjointCount; ++offset)
+        if (adjointBuffer[offset] != 0.0)
+            active.push_back(offset);
+    if (active.empty())
+        return;
+
+    const std::size_t numberOfParameters = this->GetNumberOfParameters();
+    const std::size_t maxChunksByMemory = std::max<std::size_t>(
+        1, (std::size_t{64} << 20) / std::max<std::size_t>(1, numberOfParameters * sizeof(double)));
+    const std::size_t chunkCount = std::max<std::size_t>(1, std::min<std::size_t>(
+        {std::size_t{32}, (active.size() + 1023) / 1024, maxChunksByMemory}));
+    std::vector<double> partial(chunkCount * numberOfParameters, 0.0);
+
+    const auto& movingRegion = this->m_MovingImage->GetBufferedRegion();
+    const auto movingStart = movingRegion.GetIndex();
+    const auto movingSize = movingRegion.GetSize();
+    std::array<IndexValueType, Dim> movingEnd;
+    for (unsigned int axis = 0; axis < Dim; ++axis)
+        movingEnd[axis] = movingStart[axis] + static_cast<IndexValueType>(movingSize[axis]) - 1;
+    const auto* movingBuffer = this->m_MovingImage->GetBufferPointer();
+    const auto* movingOffsets = this->m_MovingImage->GetOffsetTable();
+    const auto inverseDirection = this->m_MovingImage->GetInverseDirection();
+    const auto movingSpacing = this->m_MovingImage->GetSpacing();
+
+    // Index-space velocity of a unit physical displacement along each axis.
+    std::array<IndexGradientType, Dim> unitVelocity;
+    for (unsigned int physicalAxis = 0; physicalAxis < Dim; ++physicalAxis)
+        for (unsigned int axis = 0; axis < Dim; ++axis)
+            unitVelocity[physicalAxis][axis] =
+                inverseDirection[axis][physicalAxis] / movingSpacing[axis];
+    const std::size_t parametersPerDimension =
+        bsplineTransform ? bsplineTransform->GetNumberOfParametersPerDimension() : 0;
+    const int threads = std::max<int>(1, static_cast<int>(this->GetNumberOfWorkUnits()));
+
+#pragma omp parallel for schedule(dynamic, 1) num_threads(threads)
+    for (long long chunk = 0; chunk < static_cast<long long>(chunkCount); ++chunk)
+    {
+        double* out = partial.data() + static_cast<std::size_t>(chunk) * numberOfParameters;
+        TransformJacobianType jacobian;
+        typename BSplineTransformType::WeightsType bsplineWeights;
+        typename BSplineTransformType::ParameterIndexArrayType bsplineIndices;
+        std::array<IndexGradientType, std::size_t{1} << Dim> cellGradients;
+        std::array<unsigned int, Dim> knotAxes;
+        const std::size_t begin = active.size() * static_cast<std::size_t>(chunk) / chunkCount;
+        const std::size_t end = active.size() * static_cast<std::size_t>(chunk + 1) / chunkCount;
+        for (std::size_t k = begin; k < end; ++k)
+        {
+            const double imageWeight = adjointBuffer[active[k]];
+            const auto index = scalarAdjoint->ComputeIndex(
+                static_cast<typename TScalarAdjointImage::OffsetValueType>(active[k]));
+            typename FixedImageType::PointType fixedPoint;
+            m_MovingNGF->TransformIndexToPhysicalPoint(index, fixedPoint);
+            typename MovingImageType::PointType mappedPoint;
+            bool insideBSplineDomain = true;
+            if (bsplineTransform)
+            {
+                bsplineTransform->TransformPoint(
+                    fixedPoint, mappedPoint, bsplineWeights, bsplineIndices, insideBSplineDomain);
+                if (!insideBSplineDomain)
+                    continue;
+            }
+            else
+                mappedPoint = this->m_Transform->TransformPoint(fixedPoint);
+
+            ContinuousIndex<double, Dim> continuousIndex;
+            this->m_MovingImage->TransformPhysicalPointToContinuousIndex(mappedPoint, continuousIndex);
+            if (!this->m_Interpolator->IsInsideBuffer(mappedPoint))
+                continue;
+
+            std::array<IndexValueType, Dim> lowerIndex;
+            std::array<bool, Dim> isKnot;
+            std::array<unsigned int, Dim> knotBit;
+            unsigned int knotCount = 0;
+            for (unsigned int axis = 0; axis < Dim; ++axis)
+            {
+                const double coordinate = continuousIndex[axis];
+                const double nearestInteger = std::round(coordinate);
+                const double tolerance = 1e-10 * std::max(1.0, std::abs(coordinate));
+                isKnot[axis] = std::abs(coordinate - nearestInteger) <= tolerance;
+                lowerIndex[axis] = static_cast<IndexValueType>(
+                    isKnot[axis] ? nearestInteger : std::floor(coordinate));
+                if (isKnot[axis])
+                {
+                    knotBit[axis] = knotCount;
+                    knotAxes[knotCount++] = axis;
+                }
+            }
+
+            const std::size_t patternCount = std::size_t{1} << knotCount;
+            for (std::size_t pattern = 0; pattern < patternCount; ++pattern)
+            {
+                std::array<IndexValueType, Dim> cellIndex;
+                std::array<double, Dim> fraction;
+                for (unsigned int axis = 0; axis < Dim; ++axis)
+                {
+                    cellIndex[axis] = lowerIndex[axis];
+                    if (isKnot[axis] && (pattern & (std::size_t{1} << knotBit[axis])) == 0)
+                        --cellIndex[axis];
+                    fraction[axis] = continuousIndex[axis] - static_cast<double>(cellIndex[axis]);
+                }
+                auto& gradient = cellGradients[pattern];
+                gradient.fill(0.0);
+                for (std::size_t corner = 0; corner < (std::size_t{1} << Dim); ++corner)
+                {
+                    std::size_t offset = 0;
+                    for (unsigned int axis = 0; axis < Dim; ++axis)
+                    {
+                        const bool upper = (corner & (std::size_t{1} << axis)) != 0;
+                        const IndexValueType pixel = std::max(movingStart[axis],
+                            std::min(movingEnd[axis], cellIndex[axis] + (upper ? 1 : 0)));
+                        offset += static_cast<std::size_t>(pixel - movingStart[axis]) *
+                            (axis == 0 ? 1 : static_cast<std::size_t>(movingOffsets[axis]));
+                    }
+                    const double pixelValue = static_cast<double>(movingBuffer[offset]);
+                    for (unsigned int derivativeAxis = 0; derivativeAxis < Dim; ++derivativeAxis)
+                    {
+                        double derivativeWeight =
+                            (corner & (std::size_t{1} << derivativeAxis)) != 0 ? 1.0 : -1.0;
+                        for (unsigned int axis = 0; axis < Dim; ++axis)
+                        {
+                            if (axis == derivativeAxis)
+                                continue;
+                            const bool upper = (corner & (std::size_t{1} << axis)) != 0;
+                            derivativeWeight *= upper ? fraction[axis] : 1.0 - fraction[axis];
+                        }
+                        gradient[derivativeAxis] += pixelValue * derivativeWeight;
+                    }
+                }
+            }
+
+            // Symmetric slope of the two adjacent cells chosen by the velocity
+            // sign at knot axes (identical rule to the reference loop).
+            const auto symmetricSlope = [&](const IndexGradientType& velocity, bool negate)
+            {
+                std::size_t plusPattern = 0;
+                std::size_t minusPattern = 0;
+                for (unsigned int j = 0; j < knotCount; ++j)
+                {
+                    const unsigned int axis = knotAxes[j];
+                    const std::size_t bit = std::size_t{1} << knotBit[axis];
+                    const bool nonNegative = negate ? velocity[axis] <= 0.0 : velocity[axis] >= 0.0;
+                    if (nonNegative)
+                        plusPattern |= bit;
+                    else
+                        minusPattern |= bit;
+                }
+                double sum = 0.0;
+                for (unsigned int axis = 0; axis < Dim; ++axis)
+                    sum += (cellGradients[plusPattern][axis] + cellGradients[minusPattern][axis]) *
+                        velocity[axis];
+                return 0.5 * sum;
+            };
+
+            if (bsplineTransform)
+            {
+                std::array<double, Dim> positiveSlope;
+                std::array<double, Dim> negativeSlope;
+                bool negativeReady = false;
+                for (unsigned int physicalAxis = 0; physicalAxis < Dim; ++physicalAxis)
+                    positiveSlope[physicalAxis] =
+                        imageWeight * symmetricSlope(unitVelocity[physicalAxis], false);
+                for (unsigned int weightIndex = 0; weightIndex < bsplineWeights.Size(); ++weightIndex)
+                {
+                    const double weight = bsplineWeights[weightIndex];
+                    if (weight < 0.0 && !negativeReady)
+                    {
+                        for (unsigned int physicalAxis = 0; physicalAxis < Dim; ++physicalAxis)
+                            negativeSlope[physicalAxis] =
+                                imageWeight * symmetricSlope(unitVelocity[physicalAxis], true);
+                        negativeReady = true;
+                    }
+                    const auto& slope = weight < 0.0 ? negativeSlope : positiveSlope;
+                    const std::size_t base = static_cast<std::size_t>(bsplineIndices[weightIndex]);
+                    for (unsigned int physicalAxis = 0; physicalAxis < Dim; ++physicalAxis)
+                        out[base + physicalAxis * parametersPerDimension] +=
+                            weight * slope[physicalAxis];
+                }
+            }
+            else
+            {
+                this->m_Transform->ComputeJacobianWithRespectToParameters(fixedPoint, jacobian);
+                for (std::size_t parameter = 0; parameter < numberOfParameters; ++parameter)
+                {
+                    IndexGradientType indexVelocity{};
+                    for (unsigned int axis = 0; axis < Dim; ++axis)
+                        for (unsigned int physicalAxis = 0; physicalAxis < Dim; ++physicalAxis)
+                            indexVelocity[axis] += inverseDirection[axis][physicalAxis] *
+                                jacobian(physicalAxis, parameter) / movingSpacing[axis];
+                    out[parameter] += imageWeight * symmetricSlope(indexVelocity, false);
+                }
+            }
+        }
+    }
+
+    for (std::size_t chunk = 0; chunk < chunkCount; ++chunk)
+    {
+        const double* in = partial.data() + chunk * numberOfParameters;
+        for (std::size_t parameter = 0; parameter < numberOfParameters; ++parameter)
+            derivative[parameter] += in[parameter];
+    }
 }
 
 // GetValue: cache value
