@@ -1,0 +1,612 @@
+#pragma once
+
+// Versioned JSON configuration for mplus::Registration (schema "mplus.config", version 1).
+//
+// Resolution order: built-in defaults -> preset stages -> config file -> command-line overrides.
+// Unknown keys are rejected. Reserved extension keys are accepted by the schema but rejected with
+// the milestone that implements them, so configs stay forward compatible without silent no-ops.
+
+#include "mplus/Registration.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace mplus
+{
+
+using Json = nlohmann::ordered_json;
+
+constexpr int kConfigVersion = 1;
+constexpr const char * kConfigSchema = "mplus.config";
+
+struct ConfigError : std::runtime_error
+{
+  using std::runtime_error::runtime_error;
+};
+
+struct Inputs
+{
+  std::string fixed, moving, fixedLabels, movingLabels, initialTransform;
+};
+
+struct Outputs
+{
+  std::string image, transform, labels, displacement;
+};
+
+struct Config
+{
+  std::string preset = "similarity+bspline";
+  std::string backend = "cpu";
+  Inputs inputs;
+  Outputs outputs;
+  unsigned int threads = 4;
+  unsigned int seed = 42;
+  std::vector<Stage> stages;
+};
+
+inline const std::vector<std::string> & PresetNames()
+{
+  static const std::vector<std::string> names{ "rigid", "similarity", "affine", "bspline", "similarity+bspline",
+                                               "affine+bspline" };
+  return names;
+}
+
+namespace detail
+{
+
+// Reserved for later milestones; present in the schema so configs can be validated today.
+inline const char * ReservedKey(const std::string & key)
+{
+  static const std::map<std::string, const char *> reserved{
+    { "channels", "multichannel/multimodal channel pairs (milestone 13)" },
+    { "fixed_mask", "fixed image masks (milestone 07 sampling)" },
+    { "moving_mask", "moving image masks (milestone 07 sampling)" },
+    { "spatial_weight", "spatial metric weighting (milestone 09)" },
+    { "regularization", "spatial regularization (milestone 09)" },
+    { "sampler", "sampling strategies (milestone 07)" },
+  };
+  const auto it = reserved.find(key);
+  return it == reserved.end() ? nullptr : it->second;
+}
+
+// Reads keys from a JSON object and rejects anything not read.
+class Object
+{
+public:
+  Object(const Json & json, std::string path)
+    : m_Json(json)
+    , m_Path(std::move(path))
+  {
+    if (!json.is_object())
+      throw ConfigError(m_Path + ": expected an object");
+  }
+
+  bool Has(const char * key) const { return m_Json.contains(key) && !m_Json.at(key).is_null(); }
+
+  void Mark(const char * key) { m_Used.insert(key); }
+
+  const Json & At(const char * key)
+  {
+    m_Used.insert(key);
+    return m_Json.at(key);
+  }
+
+  template <typename T>
+  void Get(const char * key, T & value)
+  {
+    m_Used.insert(key);
+    if (!Has(key))
+      return;
+    try
+    {
+      value = m_Json.at(key).get<T>();
+    }
+    catch (const nlohmann::json::exception &)
+    {
+      throw ConfigError(Path(key) + ": invalid value " + m_Json.at(key).dump());
+    }
+  }
+
+  std::string Path(const std::string & key) const { return m_Path + "." + key; }
+
+  void Finish() const
+  {
+    for (const auto & item : m_Json.items())
+    {
+      if (m_Used.count(item.key()))
+        continue;
+      if (const char * what = ReservedKey(item.key()))
+        throw ConfigError(Path(item.key()) + ": reserved for " + what + ", not implemented yet");
+      throw ConfigError(Path(item.key()) + ": unknown key");
+    }
+  }
+
+private:
+  const Json & m_Json;
+  std::string m_Path;
+  std::set<std::string> m_Used;
+};
+
+template <typename T>
+T OneOf(const std::string & path, const std::string & value, const std::vector<std::pair<std::string, T>> & options)
+{
+  std::string names;
+  for (const auto & [name, v] : options)
+  {
+    if (name == value)
+      return v;
+    names += (names.empty() ? "" : ", ") + name;
+  }
+  throw ConfigError(path + ": '" + value + "' is not one of " + names);
+}
+
+inline const std::vector<std::pair<std::string, TransformKind>> & TransformNames()
+{
+  static const std::vector<std::pair<std::string, TransformKind>> v{ { "rigid", TransformKind::Rigid },
+                                                                     { "similarity", TransformKind::Similarity },
+                                                                     { "affine", TransformKind::Affine },
+                                                                     { "bspline", TransformKind::BSpline } };
+  return v;
+}
+
+inline const std::vector<std::pair<std::string, Initializer>> & InitializerNames()
+{
+  static const std::vector<std::pair<std::string, Initializer>> v{ { "moments", Initializer::Moments },
+                                                                   { "geometry", Initializer::Geometry },
+                                                                   { "identity", Initializer::Identity } };
+  return v;
+}
+
+template <typename T>
+std::string NameOf(T value, const std::vector<std::pair<std::string, T>> & options)
+{
+  for (const auto & [name, v] : options)
+    if (v == value)
+      return name;
+  return "unknown";
+}
+
+inline void RequireFraction(const std::string & path, double value)
+{
+  if (!(value >= 0.0 && value <= 1.0))
+    throw ConfigError(path + ": sampling fraction must be in [0, 1]");
+}
+
+// A term's derivative weight defaults to its value weight (consistent objective). A different
+// derivative weight is a legacy experimental mode and must be given explicitly.
+inline void ReadTerm(Object & parent, const char * key, MetricTerm & term)
+{
+  if (!parent.Has(key))
+  {
+    parent.Mark(key);
+    return;
+  }
+  Object o(parent.At(key), parent.Path(key));
+  o.Get("weight", term.weight);
+  term.derivative = term.weight;
+  o.Get("derivative", term.derivative);
+  o.Get("sampling", term.sampling);
+  o.Finish();
+  RequireFraction(o.Path("sampling"), term.sampling);
+}
+
+inline Json TermJson(const MetricTerm & t)
+{
+  return Json{ { "weight", t.weight }, { "derivative", t.derivative }, { "sampling", t.sampling } };
+}
+
+inline void ReadMetric(Object & parent, MetricSettings & m)
+{
+  parent.Mark("metric");
+  if (!parent.Has("metric"))
+    return;
+  Object o(parent.At("metric"), parent.Path("metric"));
+  // Terms not listed keep their stage defaults; list a term with weight 0 to disable it.
+  ReadTerm(o, "mi", m.mi);
+  ReadTerm(o, "ngf", m.ngf);
+  ReadTerm(o, "mse", m.mse);
+  ReadTerm(o, "gd", m.gd);
+  ReadTerm(o, "nc", m.nc);
+  ReadTerm(o, "nmi", m.nmi);
+  if (o.Has("label"))
+  {
+    Object l(o.At("label"), o.Path("label"));
+    LabelSettings & s = m.label;
+    l.Get("weight", s.kappa);
+    s.kappaDerivative = s.kappa;
+    l.Get("derivative", s.kappaDerivative);
+    l.Get("sampling", s.sampling);
+    l.Get("distance_max_mm", s.distanceMax);
+    l.Get("narrow_band", s.narrowBand);
+    l.Get("band_width_mm", s.bandWidth);
+    l.Get("huber", s.huber);
+    l.Get("huber_delta", s.huberDelta);
+    if (l.Has("label_weights"))
+    {
+      Object w(l.At("label_weights"), l.Path("label_weights"));
+      for (const auto & item : l.At("label_weights").items())
+      {
+        double value = 0.0;
+        w.Get(item.key().c_str(), value);
+        try
+        {
+          s.kappaWeights[static_cast<short>(std::stoi(item.key()))] = value;
+        }
+        catch (const std::exception &)
+        {
+          throw ConfigError(w.Path(item.key()) + ": label keys must be integers");
+        }
+      }
+      w.Finish();
+    }
+    l.Finish();
+  }
+  else
+    o.Mark("label");
+  o.Get("mi_bins", m.miBins);
+  o.Get("nmi_bins", m.nmiBins);
+  o.Get("explicit_pdf_derivatives", m.explicitPDFDerivatives);
+  o.Get("fixed_eta", m.fixedEta);
+  o.Get("moving_eta", m.movingEta);
+  o.Get("ngf_spacing_mm", m.ngfSpacing);
+  o.Get("ngf_precompute", m.ngfPrecompute);
+  o.Get("normalize_mse", m.normalizeMSE);
+  o.Get("normalize_gd", m.normalizeGD);
+  o.Get("derivative_mode", m.derivativeMode);
+  o.Get("overlap_padding_voxels", m.overlapPaddingVoxels);
+  o.Get("overlap_padding_mm", m.overlapPaddingMM);
+  o.Finish();
+  if (m.ngfSpacing.size() != 3)
+    throw ConfigError(o.Path("ngf_spacing_mm") + ": expected 3 values");
+  if (m.derivativeMode < 0 || m.derivativeMode > 2)
+    throw ConfigError(o.Path("derivative_mode") + ": must be 0 (consistent), 1 or 2 (legacy experimental)");
+  if (m.miBins < 2 || m.nmiBins < 2)
+    throw ConfigError(o.Path("mi_bins") + ": histogram bins must be >= 2");
+}
+
+inline Json MetricJson(const MetricSettings & m)
+{
+  Json label{ { "weight", m.label.kappa },
+              { "derivative", m.label.kappaDerivative },
+              { "sampling", m.label.sampling },
+              { "distance_max_mm", m.label.distanceMax },
+              { "narrow_band", m.label.narrowBand },
+              { "band_width_mm", m.label.bandWidth },
+              { "huber", m.label.huber },
+              { "huber_delta", m.label.huberDelta } };
+  if (!m.label.kappaWeights.empty())
+  {
+    Json w = Json::object();
+    for (const auto & [k, v] : m.label.kappaWeights)
+      w[std::to_string(k)] = v;
+    label["label_weights"] = w;
+  }
+  return Json{ { "mi", TermJson(m.mi) },
+               { "ngf", TermJson(m.ngf) },
+               { "mse", TermJson(m.mse) },
+               { "gd", TermJson(m.gd) },
+               { "nc", TermJson(m.nc) },
+               { "nmi", TermJson(m.nmi) },
+               { "label", label },
+               { "mi_bins", m.miBins },
+               { "nmi_bins", m.nmiBins },
+               { "explicit_pdf_derivatives", m.explicitPDFDerivatives },
+               { "fixed_eta", m.fixedEta },
+               { "moving_eta", m.movingEta },
+               { "ngf_spacing_mm", m.ngfSpacing },
+               { "ngf_precompute", m.ngfPrecompute },
+               { "normalize_mse", m.normalizeMSE },
+               { "normalize_gd", m.normalizeGD },
+               { "derivative_mode", m.derivativeMode },
+               { "overlap_padding_voxels", m.overlapPaddingVoxels },
+               { "overlap_padding_mm", m.overlapPaddingMM } };
+}
+
+inline void ReadOptimizer(Object & parent, Stage & s)
+{
+  const bool bspline = s.kind == TransformKind::BSpline;
+  parent.Mark("optimizer");
+  if (!parent.Has("optimizer"))
+    return;
+  Object o(parent.At("optimizer"), parent.Path("optimizer"));
+  std::string type = bspline ? "lbfgsb" : "rsgd";
+  o.Get("type", type);
+  if (type != (bspline ? "lbfgsb" : "rsgd"))
+    throw ConfigError(o.Path("type") + ": '" + type + "' is not available for " + ToString(s.kind) + " (use " +
+                      (bspline ? "lbfgsb" : "rsgd") + "; optimizer registry planned for milestone 07)");
+  if (bspline)
+  {
+    BSplineSettings & b = s.bspline;
+    o.Get("iterations", b.iterations);
+    o.Get("evaluations", b.evaluations);
+    o.Get("corrections", b.corrections);
+    o.Get("cost_convergence_factor", b.costFunctionConvergenceFactor);
+    o.Get("projected_gradient_tolerance", b.projectedGradientTolerance);
+    if (o.Has("bounds_mm"))
+    {
+      const Json & v = o.At("bounds_mm");
+      if (!v.is_array() || v.size() != 2 || !v[0].is_number() || !v[1].is_number() || v[0] >= v[1])
+        throw ConfigError(o.Path("bounds_mm") + ": expected [lower, upper] with lower < upper");
+      b.bound = 2, b.lowerBound = v[0].get<double>(), b.upperBound = v[1].get<double>();
+    }
+    else
+      o.Mark("bounds_mm");
+  }
+  else
+  {
+    LinearOptimizerSettings & l = s.linear;
+    o.Get("iterations", l.iterations);
+    o.Get("minimum_step", l.minimumStep);
+    o.Get("maximum_step", l.maximumStep);
+    o.Get("relaxation", l.relaxation);
+    o.Get("gradient_tolerance", l.gradientTolerance);
+    o.Get("translation_scale", l.translationScale);
+    if (!(l.minimumStep > 0 && l.maximumStep >= l.minimumStep))
+      throw ConfigError(o.Path("maximum_step") + ": need 0 < minimum_step <= maximum_step");
+    if (!(l.relaxation > 0 && l.relaxation < 1))
+      throw ConfigError(o.Path("relaxation") + ": must be in (0, 1)");
+  }
+  o.Finish();
+}
+
+inline Json OptimizerJson(const Stage & s)
+{
+  if (s.kind == TransformKind::BSpline)
+  {
+    const BSplineSettings & b = s.bspline;
+    Json j{ { "type", "lbfgsb" },
+            { "iterations", b.iterations },
+            { "evaluations", b.evaluations },
+            { "corrections", b.corrections },
+            { "cost_convergence_factor", b.costFunctionConvergenceFactor },
+            { "projected_gradient_tolerance", b.projectedGradientTolerance } };
+    j["bounds_mm"] = b.bound == 2 ? Json{ b.lowerBound, b.upperBound } : Json();
+    return j;
+  }
+  const LinearOptimizerSettings & l = s.linear;
+  return Json{ { "type", "rsgd" },
+               { "iterations", l.iterations },
+               { "minimum_step", l.minimumStep },
+               { "maximum_step", l.maximumStep },
+               { "relaxation", l.relaxation },
+               { "gradient_tolerance", l.gradientTolerance },
+               { "translation_scale", l.translationScale } };
+}
+
+} // namespace detail
+
+// Defaults of the simplified CLI: MetricSettings defaults (MI, 10% sampling), a 3-level pyramid
+// for linear stages and a 2-level, 50 mm grid for B-spline stages, with bounded iteration budgets.
+inline Stage DefaultStage(TransformKind kind)
+{
+  Stage s;
+  s.name = ToString(kind);
+  s.kind = kind;
+  if (kind == TransformKind::BSpline)
+  {
+    s.levels = { { 2, 0.0 }, { 1, 0.0 } };
+    s.bspline.iterations = 200;
+    s.bspline.evaluations = 400;
+  }
+  else
+  {
+    s.levels = { { 4, 2.0 }, { 2, 1.0 }, { 1, 0.0 } };
+    s.linear.iterations = 200;
+    s.linear.minimumStep = 0.01;
+  }
+  return s;
+}
+
+inline std::vector<Stage> PresetStages(const std::string & preset)
+{
+  const auto names = PresetNames();
+  if (std::find(names.begin(), names.end(), preset) == names.end())
+  {
+    std::string all;
+    for (const auto & n : names)
+      all += (all.empty() ? "" : ", ") + n;
+    throw ConfigError("preset: '" + preset + "' is not one of " + all);
+  }
+  std::vector<Stage> stages;
+  const auto plus = preset.find('+');
+  const std::string first = preset.substr(0, plus);
+  stages.push_back(DefaultStage(detail::OneOf("preset", first, detail::TransformNames())));
+  if (plus != std::string::npos)
+    stages.push_back(DefaultStage(TransformKind::BSpline));
+  return stages;
+}
+
+inline Stage ParseStage(const Json & json, const std::string & path)
+{
+  detail::Object o(json, path);
+  std::string transform;
+  o.Get("transform", transform);
+  if (transform.empty())
+    throw ConfigError(path + ".transform: required");
+  Stage s = DefaultStage(detail::OneOf(o.Path("transform"), transform, detail::TransformNames()));
+  o.Get("name", s.name);
+  if (s.kind != TransformKind::BSpline)
+  {
+    std::string initializer = detail::NameOf(s.initializer, detail::InitializerNames());
+    o.Get("initializer", initializer);
+    s.initializer = detail::OneOf(o.Path("initializer"), initializer, detail::InitializerNames());
+  }
+  if (o.Has("levels"))
+  {
+    const Json & levels = o.At("levels");
+    if (!levels.is_array() || levels.empty())
+      throw ConfigError(o.Path("levels") + ": expected a non-empty array");
+    s.levels.clear();
+    for (std::size_t i = 0; i < levels.size(); ++i)
+    {
+      detail::Object l(levels[i], o.Path("levels") + "[" + std::to_string(i) + "]");
+      Level level;
+      l.Get("shrink", level.shrinkFactor);
+      l.Get("smoothing_mm", level.smoothingSigmaMM);
+      l.Finish();
+      if (level.shrinkFactor < 1 || level.smoothingSigmaMM < 0)
+        throw ConfigError(l.Path("shrink") + ": need shrink >= 1 and smoothing_mm >= 0");
+      s.levels.push_back(level);
+    }
+  }
+  else
+    o.Mark("levels");
+  if (s.kind == TransformKind::BSpline && o.Has("grid"))
+  {
+    detail::Object g(o.At("grid"), o.Path("grid"));
+    g.Get("spacing_mm", s.bspline.gridSpacingMM);
+    g.Get("border_knots", s.bspline.borderKnots);
+    g.Get("margin_mm", s.bspline.marginMM);
+    g.Finish();
+    if (!(s.bspline.gridSpacingMM > 0))
+      throw ConfigError(g.Path("spacing_mm") + ": must be positive");
+  }
+  detail::ReadMetric(o, s.metric);
+  detail::ReadOptimizer(o, s);
+  o.Get("default_pixel_value", s.defaultPixelValue);
+  o.Finish();
+  return s;
+}
+
+inline Json StageJson(const Stage & s)
+{
+  Json j{ { "name", s.name }, { "transform", ToString(s.kind) } };
+  if (s.kind != TransformKind::BSpline)
+    j["initializer"] = detail::NameOf(s.initializer, detail::InitializerNames());
+  Json levels = Json::array();
+  for (const auto & l : s.levels)
+    levels.push_back(Json{ { "shrink", l.shrinkFactor }, { "smoothing_mm", l.smoothingSigmaMM } });
+  j["levels"] = levels;
+  if (s.kind == TransformKind::BSpline)
+    j["grid"] = Json{ { "spacing_mm", s.bspline.gridSpacingMM },
+                      { "border_knots", s.bspline.borderKnots },
+                      { "margin_mm", s.bspline.marginMM } };
+  j["metric"] = detail::MetricJson(s.metric);
+  j["optimizer"] = detail::OptimizerJson(s);
+  j["default_pixel_value"] = s.defaultPixelValue;
+  return j;
+}
+
+// Parses a config document. Stages come from "stages" when present, otherwise from "preset".
+inline Config ParseConfig(const Json & json, Config config = Config{})
+{
+  detail::Object o(json, "config");
+  std::string schema = kConfigSchema;
+  int version = kConfigVersion;
+  o.Get("schema", schema);
+  o.Get("version", version);
+  if (schema != kConfigSchema || version != kConfigVersion)
+    throw ConfigError("config: unsupported schema '" + schema + "' version " + std::to_string(version) +
+                      " (expected '" + kConfigSchema + "' version " + std::to_string(kConfigVersion) + ")");
+  o.Get("preset", config.preset);
+  o.Get("backend", config.backend);
+  o.Get("threads", config.threads);
+  o.Get("seed", config.seed);
+  if (o.Has("inputs"))
+  {
+    detail::Object i(o.At("inputs"), o.Path("inputs"));
+    i.Get("fixed", config.inputs.fixed);
+    i.Get("moving", config.inputs.moving);
+    i.Get("fixed_labels", config.inputs.fixedLabels);
+    i.Get("moving_labels", config.inputs.movingLabels);
+    i.Get("initial_transform", config.inputs.initialTransform);
+    i.Finish();
+  }
+  else
+    o.Mark("inputs");
+  if (o.Has("outputs"))
+  {
+    detail::Object out(o.At("outputs"), o.Path("outputs"));
+    out.Get("image", config.outputs.image);
+    out.Get("transform", config.outputs.transform);
+    out.Get("labels", config.outputs.labels);
+    out.Get("displacement", config.outputs.displacement);
+    out.Finish();
+  }
+  else
+    o.Mark("outputs");
+  if (o.Has("stages"))
+  {
+    const Json & stages = o.At("stages");
+    if (!stages.is_array() || stages.empty())
+      throw ConfigError("config.stages: expected a non-empty array");
+    config.stages.clear();
+    for (std::size_t i = 0; i < stages.size(); ++i)
+      config.stages.push_back(ParseStage(stages[i], "config.stages[" + std::to_string(i) + "]"));
+    config.preset = "custom";
+  }
+  else
+  {
+    o.Mark("stages");
+    config.stages.clear();
+  }
+  o.Finish();
+  return config;
+}
+
+// Final checks and propagation of global settings; call after all overrides.
+inline void ResolveConfig(Config & config)
+{
+  if (config.backend != "cpu")
+    throw ConfigError("backend: '" + config.backend + "' is not available (only 'cpu'; CUDA planned for milestone 07)");
+  if (config.stages.empty())
+    config.stages = PresetStages(config.preset);
+  if (config.threads < 1)
+    throw ConfigError("threads: must be >= 1");
+  bool seenBSpline = false;
+  for (std::size_t i = 0; i < config.stages.size(); ++i)
+  {
+    Stage & s = config.stages[i];
+    if (seenBSpline && s.kind != TransformKind::BSpline)
+      throw ConfigError("config.stages[" + std::to_string(i) + "]: linear stage after a B-spline stage");
+    seenBSpline = seenBSpline || s.kind == TransformKind::BSpline;
+    s.metric.threads = config.threads;
+    s.metric.seed = config.seed;
+    const MetricSettings & m = s.metric;
+    const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
+                     m.label.kappa;
+    if (!any)
+      throw ConfigError("config.stages[" + std::to_string(i) + "].metric: all metric weights are zero");
+    if (m.label.kappa && (config.inputs.fixedLabels.empty() || config.inputs.movingLabels.empty()))
+      throw ConfigError("config.stages[" + std::to_string(i) +
+                        "].metric.label: label weight needs inputs.fixed_labels and inputs.moving_labels");
+  }
+  if ((config.inputs.fixedLabels.empty()) != (config.inputs.movingLabels.empty()))
+    throw ConfigError("inputs: fixed_labels and moving_labels must be given together");
+  if (!config.outputs.labels.empty() && config.inputs.movingLabels.empty())
+    throw ConfigError("outputs.labels: needs inputs.moving_labels");
+}
+
+inline Json ConfigJson(const Config & c)
+{
+  Json stages = Json::array();
+  for (const auto & s : c.stages)
+    stages.push_back(StageJson(s));
+  const auto str = [](const std::string & s) { return s.empty() ? Json() : Json(s); };
+  return Json{ { "schema", kConfigSchema },
+               { "version", kConfigVersion },
+               { "preset", c.preset },
+               { "backend", c.backend },
+               { "threads", c.threads },
+               { "seed", c.seed },
+               { "inputs",
+                 { { "fixed", str(c.inputs.fixed) },
+                   { "moving", str(c.inputs.moving) },
+                   { "fixed_labels", str(c.inputs.fixedLabels) },
+                   { "moving_labels", str(c.inputs.movingLabels) },
+                   { "initial_transform", str(c.inputs.initialTransform) } } },
+               { "outputs",
+                 { { "image", str(c.outputs.image) },
+                   { "transform", str(c.outputs.transform) },
+                   { "labels", str(c.outputs.labels) },
+                   { "displacement", str(c.outputs.displacement) } } },
+               { "stages", stages } };
+}
+
+} // namespace mplus

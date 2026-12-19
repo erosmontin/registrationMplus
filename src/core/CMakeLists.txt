@@ -3,7 +3,9 @@ add_library(mplus_core INTERFACE)
 add_library(Mplus::core ALIAS mplus_core)
 target_include_directories(mplus_core INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>)
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party>
+  $<INSTALL_INTERFACE:include>
+  $<INSTALL_INTERFACE:include/mplus/third_party>)
 target_link_libraries(mplus_core INTERFACE mplus_metrics)
 set_target_properties(mplus_metrics PROPERTIES EXPORT_NAME metrics)
 set_target_properties(mplus_core PROPERTIES EXPORT_NAME core)
@@ -11,6 +13,7 @@ set_target_properties(mplus_core PROPERTIES EXPORT_NAME core)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 install(DIRECTORY include/mplus DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/nlohmann DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/mplus/third_party)
 # Keep the Metrics tree layout: itkMplus.h includes ../NGF/... relatively.
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/Metrics DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/mplus FILES_MATCHING PATTERN "*.h" PATTERN "*.hxx" PATTERN "*.txx")
 install(TARGETS mplus_metrics mplus_core EXPORT MplusTargets)

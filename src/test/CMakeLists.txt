@@ -23,3 +23,10 @@ add_test(NAME package_consumer
          COMMAND ${CMAKE_COMMAND} -DBUILD=${CMAKE_BINARY_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/package_consumer
                  -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/package_consumer -DITK_DIR=${ITK_DIR}
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/package_consumer/verify.cmake)
+
+# JSON schema and the simplified mplus CLI (register/apply parity with the core API).
+add_executable(config_cli_regression config_cli_regression.cxx)
+target_link_libraries(config_cli_regression PRIVATE Mplus::core)
+set_target_properties(config_cli_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME config_cli_regression
+         COMMAND config_cli_regression $<TARGET_FILE:mplus> ${CMAKE_CURRENT_BINARY_DIR}/config_cli)

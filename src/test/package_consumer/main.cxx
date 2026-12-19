@@ -1,3 +1,4 @@
+#include "mplus/Config.h"
 #include "mplus/Outputs.h"
 #include "mplus/Registration.h"
 
@@ -17,5 +18,7 @@ int main()
   const auto warped = mplus::WarpImage(image.GetPointer(), identity, image);
   std::cout << "consumer ok, stages " << registration.GetStages().size() << ", voxels "
             << warped->GetBufferedRegion().GetNumberOfPixels() << std::endl;
-  return warped->GetBufferedRegion().GetNumberOfPixels() == 512 ? 0 : 1;
+  mplus::Config config;
+  mplus::ResolveConfig(config);
+  return warped->GetBufferedRegion().GetNumberOfPixels() == 512 && config.stages.size() == 2 ? 0 : 1;
 }

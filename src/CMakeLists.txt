@@ -26,6 +26,7 @@ else()
 endif()
 
 add_subdirectory(core)
+add_subdirectory(cli)
 add_subdirectory(3DRegistration)
 
 include(CTest)

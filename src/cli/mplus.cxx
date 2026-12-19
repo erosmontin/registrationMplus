@@ -1,0 +1,347 @@
+// mplus: simplified command-line interface to the Mplus registration core.
+//
+//   mplus register fixed.nii.gz moving.nii.gz -o registered.nii.gz
+//   mplus apply moving.nii.gz -r fixed.nii.gz -t transform.h5 -o warped.nii.gz
+//   mplus config --preset similarity+bspline > plan.json
+//
+// The legacy 3DReg* executables remain available during the migration.
+
+#include "mplus/Config.h"
+#include "mplus/Outputs.h"
+#include "mplus/Registration.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace
+{
+
+using ImageType = itk::Image<float, 3>;
+using RegistrationType = mplus::Registration<ImageType>;
+using LabelImageType = RegistrationType::LabelImageType;
+
+constexpr const char * kVersion = "2.0.0-dev";
+
+struct UsageError : std::runtime_error
+{
+  using std::runtime_error::runtime_error;
+};
+
+const char * kHelp = R"(mplus - multi-metric image registration (Mplus v2)
+
+Usage:
+  mplus register FIXED MOVING -o OUTPUT [options]
+  mplus apply MOVING -r REFERENCE -t TRANSFORM -o OUTPUT [--interpolation linear|bspline|nearest] [--labels]
+  mplus config [--config FILE] [--preset NAME]     print the resolved configuration
+  mplus presets                                    list presets
+  mplus --help | --version
+
+register options:
+  -o, --output FILE           warped moving image on the fixed grid
+  -t, --transform FILE        output transform (.h5 or .tfm; default OUTPUT stem + _transform.h5)
+  -c, --config FILE           JSON configuration (schema mplus.config, version 1)
+  -p, --preset NAME           stage plan when the config has no stages (default similarity+bspline)
+      --threads N             worker threads (default 4)
+      --seed N                sampling seed (default 42)
+      --backend NAME          compute backend (cpu)
+      --fixed-labels FILE     fixed label map
+      --moving-labels FILE    moving label map
+      --warped-labels FILE    moving labels resampled with nearest neighbour
+      --displacement FILE     displacement field T(x) - x on the fixed grid (mm)
+      --initial-transform F   initial linear transform (fixed -> moving)
+      --dry-run               validate, print the resolved configuration and exit
+      --save-config FILE      write the resolved configuration
+  -q, --quiet                 no per-level report
+
+Precedence: defaults < preset < config file < command line.
+Transforms map fixed to moving points (ITK convention).
+)";
+
+// Minimal option parser: options with one value, boolean switches and positionals.
+struct Args
+{
+  std::vector<std::string> positional;
+  std::map<std::string, std::string> values;
+  std::map<std::string, bool> switches;
+
+  Args(int argc, char ** argv, const std::map<std::string, std::string> & aliases,
+       const std::vector<std::string> & withValue, const std::vector<std::string> & booleans)
+  {
+    for (int i = 2; i < argc; ++i)
+    {
+      std::string a = argv[i];
+      if (aliases.count(a))
+        a = aliases.at(a);
+      if (a.rfind("--", 0) != 0)
+      {
+        positional.push_back(a);
+        continue;
+      }
+      const std::string name = a.substr(2);
+      if (std::find(booleans.begin(), booleans.end(), name) != booleans.end())
+        switches[name] = true;
+      else if (std::find(withValue.begin(), withValue.end(), name) != withValue.end())
+      {
+        if (i + 1 >= argc)
+          throw UsageError("option " + a + " needs a value");
+        values[name] = argv[++i];
+      }
+      else
+        throw UsageError("unknown option " + std::string(argv[i]));
+    }
+  }
+
+  bool Has(const std::string & name) const { return values.count(name) > 0; }
+  bool Switch(const std::string & name) const { return switches.count(name) > 0; }
+  std::string Get(const std::string & name, const std::string & fallback = "") const
+  {
+    return Has(name) ? values.at(name) : fallback;
+  }
+  unsigned int GetUnsigned(const std::string & name, unsigned int fallback) const
+  {
+    if (!Has(name))
+      return fallback;
+    std::size_t end = 0;
+    long v = -1;
+    try
+    {
+      v = std::stol(values.at(name), &end);
+    }
+    catch (const std::exception &)
+    {
+    }
+    if (v < 0 || end != values.at(name).size())
+      throw UsageError("--" + name + " needs a non-negative integer");
+    return static_cast<unsigned int>(v);
+  }
+};
+
+mplus::Json ReadJson(const std::string & path)
+{
+  std::ifstream in(path);
+  if (!in)
+    throw UsageError("cannot read config " + path);
+  try
+  {
+    return mplus::Json::parse(in);
+  }
+  catch (const nlohmann::json::parse_error & e)
+  {
+    throw mplus::ConfigError(path + ": " + e.what());
+  }
+}
+
+std::string DefaultTransformPath(std::string stem)
+{
+  for (const std::string ext : { ".nii.gz", ".nii", ".nrrd", ".mha", ".mhd" })
+    if (stem.size() > ext.size() && stem.compare(stem.size() - ext.size(), ext.size(), ext) == 0)
+    {
+      stem.resize(stem.size() - ext.size());
+      break;
+    }
+  return stem + "_transform.h5";
+}
+
+mplus::Config ResolveFromArgs(const Args & args, bool forRegistration)
+{
+  mplus::Config config;
+  if (args.Has("config"))
+  {
+    config = mplus::ParseConfig(ReadJson(args.Get("config")));
+    if (args.Has("preset") && !config.stages.empty())
+      throw UsageError("--preset conflicts with the stages defined in " + args.Get("config"));
+  }
+  if (args.Has("preset"))
+    config.preset = args.Get("preset");
+  if (args.positional.size() == 2)
+    config.inputs.fixed = args.positional[0], config.inputs.moving = args.positional[1];
+  else if (!args.positional.empty())
+    throw UsageError("expected FIXED MOVING");
+  config.threads = args.GetUnsigned("threads", config.threads);
+  config.seed = args.GetUnsigned("seed", config.seed);
+  config.backend = args.Get("backend", config.backend);
+  config.inputs.fixedLabels = args.Get("fixed-labels", config.inputs.fixedLabels);
+  config.inputs.movingLabels = args.Get("moving-labels", config.inputs.movingLabels);
+  config.inputs.initialTransform = args.Get("initial-transform", config.inputs.initialTransform);
+  config.outputs.image = args.Get("output", config.outputs.image);
+  config.outputs.transform = args.Get("transform", config.outputs.transform);
+  config.outputs.labels = args.Get("warped-labels", config.outputs.labels);
+  config.outputs.displacement = args.Get("displacement", config.outputs.displacement);
+  if (forRegistration)
+  {
+    if (config.outputs.transform.empty() && !config.outputs.image.empty())
+      config.outputs.transform = DefaultTransformPath(config.outputs.image);
+    if (config.inputs.fixed.empty() || config.inputs.moving.empty())
+      throw UsageError("register needs FIXED and MOVING images (positionals or config inputs)");
+    if (config.outputs.transform.empty())
+      throw UsageError("register needs -o OUTPUT or -t TRANSFORM");
+  }
+  mplus::ResolveConfig(config);
+  return config;
+}
+
+int Register(int argc, char ** argv)
+{
+  const Args args(argc, argv,
+                  { { "-o", "--output" }, { "-t", "--transform" }, { "-c", "--config" }, { "-p", "--preset" },
+                    { "-q", "--quiet" } },
+                  { "output", "transform", "config", "preset", "threads", "seed", "backend", "fixed-labels",
+                    "moving-labels", "warped-labels", "displacement", "initial-transform", "save-config" },
+                  { "dry-run", "quiet" });
+  const mplus::Config config = ResolveFromArgs(args, true);
+  const std::string resolved = mplus::ConfigJson(config).dump(2);
+  if (args.Has("save-config"))
+    std::ofstream(args.Get("save-config")) << resolved << std::endl;
+  if (args.Switch("dry-run"))
+  {
+    std::cout << resolved << std::endl;
+    return EXIT_SUCCESS;
+  }
+
+  const auto fixed = mplus::ReadImage<ImageType>(config.inputs.fixed);
+  const auto moving = mplus::ReadImage<ImageType>(config.inputs.moving);
+  RegistrationType registration;
+  registration.SetFixedImage(fixed);
+  registration.SetMovingImage(moving);
+  LabelImageType::Pointer fixedLabels, movingLabels;
+  if (!config.inputs.fixedLabels.empty())
+  {
+    fixedLabels = mplus::ReadImage<LabelImageType>(config.inputs.fixedLabels);
+    movingLabels = mplus::ReadImage<LabelImageType>(config.inputs.movingLabels);
+    registration.SetFixedLabels(fixedLabels);
+    registration.SetMovingLabels(movingLabels);
+  }
+  mplus::TransformType::Pointer initial;
+  if (!config.inputs.initialTransform.empty())
+  {
+    initial = mplus::ReadTransform(config.inputs.initialTransform);
+    const auto * linear = dynamic_cast<const mplus::LinearTransform *>(initial.GetPointer());
+    if (!linear)
+      throw mplus::ConfigError("inputs.initial_transform: " + std::string(initial->GetNameOfClass()) +
+                               " is not a linear transform");
+    registration.SetInitialLinearTransform(linear);
+  }
+  for (const auto & stage : config.stages)
+    registration.AddStage(stage);
+
+  const bool quiet = args.Switch("quiet");
+  if (!quiet)
+    std::cout << "mplus register: " << config.stages.size() << " stage(s), preset " << config.preset << ", "
+              << config.threads << " threads" << std::endl;
+  const auto result = registration.Run();
+  if (!quiet)
+    for (const auto & r : result.reports)
+      std::cout << "  " << r.stage << " level " << r.level << "  spacing " << r.spacing[0] << " mm  iterations "
+                << r.iterations << "  value " << r.value << "  " << r.seconds << " s  stop: " << r.stopCondition
+                << std::endl;
+
+  mplus::WriteTransform(config.outputs.transform, result.transform);
+  if (!config.outputs.image.empty())
+    mplus::WriteImage(config.outputs.image, mplus::WarpImage(moving.GetPointer(), result.transform, fixed).GetPointer());
+  if (!config.outputs.labels.empty())
+    mplus::WriteImage(config.outputs.labels,
+                      mplus::WarpLabels(movingLabels.GetPointer(), result.transform, fixed).GetPointer());
+  if (!config.outputs.displacement.empty())
+    mplus::WriteImage(config.outputs.displacement, mplus::DisplacementField(result.transform, fixed).GetPointer());
+  if (!quiet)
+    std::cout << "  wrote transform " << config.outputs.transform << std::endl;
+  return EXIT_SUCCESS;
+}
+
+int Apply(int argc, char ** argv)
+{
+  const Args args(argc, argv, { { "-o", "--output" }, { "-t", "--transform" }, { "-r", "--reference" } },
+                  { "output", "transform", "reference", "interpolation", "default-value" }, { "labels" });
+  if (args.positional.size() != 1 || !args.Has("output") || !args.Has("transform") || !args.Has("reference"))
+    throw UsageError("apply needs MOVING -r REFERENCE -t TRANSFORM -o OUTPUT");
+  const bool labels = args.Switch("labels");
+  const auto kind = mplus::detail::OneOf<mplus::Interpolation>(
+    "--interpolation", args.Get("interpolation", labels ? "nearest" : "linear"),
+    { { "linear", mplus::Interpolation::Linear },
+      { "bspline", mplus::Interpolation::BSpline },
+      { "nearest", mplus::Interpolation::NearestNeighbor } });
+  const auto transform = mplus::ReadTransform(args.Get("transform"));
+  const auto reference = mplus::ReadImage<ImageType>(args.Get("reference"));
+  if (labels)
+  {
+    if (kind != mplus::Interpolation::NearestNeighbor)
+      throw UsageError("--labels requires nearest-neighbour interpolation");
+    const auto image = mplus::ReadImage<LabelImageType>(args.positional[0]);
+    mplus::WriteImage(args.Get("output"), mplus::WarpLabels(image.GetPointer(), transform, reference).GetPointer());
+  }
+  else
+  {
+    const auto image = mplus::ReadImage<ImageType>(args.positional[0]);
+    const double background = std::stod(args.Get("default-value", "0"));
+    mplus::WriteImage(args.Get("output"),
+                      mplus::WarpImage(image.GetPointer(), transform, reference, kind, background).GetPointer());
+  }
+  return EXIT_SUCCESS;
+}
+
+int PrintConfig(int argc, char ** argv)
+{
+  const Args args(argc, argv, { { "-c", "--config" }, { "-p", "--preset" } },
+                  { "config", "preset", "threads", "seed", "backend" }, {});
+  std::cout << mplus::ConfigJson(ResolveFromArgs(args, false)).dump(2) << std::endl;
+  return EXIT_SUCCESS;
+}
+
+} // namespace
+
+int main(int argc, char ** argv)
+{
+  const std::string command = argc > 1 ? argv[1] : "";
+  try
+  {
+    if (command.empty())
+    {
+      std::cerr << kHelp;
+      return 2;
+    }
+    if (command == "--help" || command == "-h" || command == "help")
+    {
+      std::cout << kHelp;
+      return EXIT_SUCCESS;
+    }
+    if (command == "--version")
+    {
+      std::cout << "mplus " << kVersion << " (ITK " << ITK_VERSION_MAJOR << "." << ITK_VERSION_MINOR << "." << ITK_VERSION_PATCH << ", config schema "
+                << mplus::kConfigSchema << " v" << mplus::kConfigVersion << ")" << std::endl;
+      return EXIT_SUCCESS;
+    }
+    if (command == "presets")
+    {
+      for (const auto & name : mplus::PresetNames())
+        std::cout << name << std::endl;
+      return EXIT_SUCCESS;
+    }
+    if (command == "register")
+      return Register(argc, argv);
+    if (command == "apply")
+      return Apply(argc, argv);
+    if (command == "config")
+      return PrintConfig(argc, argv);
+    throw UsageError("unknown command '" + command + "'");
+  }
+  catch (const UsageError & e)
+  {
+    std::cerr << "mplus: " << e.what() << "\nRun 'mplus --help' for usage." << std::endl;
+    return 2;
+  }
+  catch (const mplus::ConfigError & e)
+  {
+    std::cerr << "mplus: invalid configuration: " << e.what() << std::endl;
+    return 2;
+  }
+  catch (const std::exception & e)
+  {
+    std::cerr << "mplus: error: " << e.what() << std::endl;
+    return 1;
+  }
+}

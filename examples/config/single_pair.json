@@ -1,0 +1,9 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "inputs": { "fixed": "fixed.nii.gz", "moving": "moving.nii.gz" },
+  "outputs": { "image": "registered.nii.gz", "transform": "registered_transform.h5" },
+  "preset": "similarity+bspline",
+  "threads": 4,
+  "seed": 42
+}

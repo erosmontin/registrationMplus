@@ -201,6 +201,29 @@ composed on top (`x_m = L(B1(B2(x_f)))`). Metric settings (`mplus::MetricSetting
 the CLI options and defaults. With identical settings, `registration_core_cli_parity` shows
 bit-identical results to `3DRegSimilarity` and `3DRegBsplines -W`.
 
+`mplus/Outputs.h` provides `WarpImage`, `WarpLabels` (nearest neighbour), `DisplacementField`
+and `ReadTransform`/`WriteTransform` (`.h5` / `.tfm`, composite-aware).
+
+### Simplified CLI (`mplus`) and JSON configuration
+
+```bash
+mplus register fixed.nii.gz moving.nii.gz -o registered.nii.gz          # similarity+bspline preset
+mplus register fixed.nii.gz moving.nii.gz -o reg.nii.gz -p affine --threads 8
+mplus register -c examples/config/multistage_labels.json                # full JSON plan
+mplus register -c plan.json --dry-run                                   # validate and print the plan
+mplus apply moving_labels.nii.gz -r fixed.nii.gz -t reg_transform.h5 -o labels.nii.gz --labels
+mplus config -p affine+bspline > plan.json                              # editable resolved plan
+mplus presets
+```
+
+Precedence is defaults < preset < config file < command-line flags. The transform output
+defaults to `<output stem>_transform.h5`. Configs follow schema `mplus.config` version 1
+(`src/core/include/mplus/Config.h`); unknown keys are errors. Omitted values take the
+defaults printed by `mplus config`. A term's `derivative` weight defaults to its `weight`.
+Keys reserved for later milestones (`channels`, `fixed_mask`, `moving_mask`, `sampler`,
+`spatial_weight`, `regularization`) are rejected with the planned milestone. Examples are in
+[examples/config](examples/config). The legacy `3DReg*` executables remain available.
+
 ---
 
 ## Registration Executables
