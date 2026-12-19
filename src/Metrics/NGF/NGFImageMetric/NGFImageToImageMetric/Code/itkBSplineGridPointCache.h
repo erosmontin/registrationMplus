@@ -88,9 +88,37 @@ public:
     return m_Points[k];
   }
 
-  /** Same contract as BSplineTransform::TransformPoint(point, out, weights, indices, inside). */
+  /** Raw coefficient buffers of a transform; bind once per evaluation, not per
+   *  point (GetCoefficientImages() copies smart pointers, which serializes threads). */
+  struct Coefficients
+  {
+    const double *       data[VDimension];
+    const OffsetValueType * offsets;
+    typename TransformType::IndexType start;
+  };
+
+  static Coefficients
+  Bind(const TransformType * transform)
+  {
+    Coefficients c;
+    const auto & images = transform->GetCoefficientImages();
+    for (unsigned int j = 0; j < VDimension; ++j)
+      c.data[j] = images[j]->GetBufferPointer();
+    c.offsets = images[0]->GetOffsetTable();
+    c.start = images[0]->GetBufferedRegion().GetIndex();
+    return c;
+  }
+
   void
   TransformPoint(const TransformType * transform, std::size_t k, PointType & out, WeightsType & weights,
+                 ParameterIndexArrayType & indices, bool & inside) const
+  {
+    TransformPoint(Bind(transform), k, out, weights, indices, inside);
+  }
+
+  /** Same contract as BSplineTransform::TransformPoint(point, out, weights, indices, inside). */
+  void
+  TransformPoint(const Coefficients & c, std::size_t k, PointType & out, WeightsType & weights,
                  ParameterIndexArrayType & indices, bool & inside) const
   {
     inside = m_Inside[k] != 0;
@@ -100,12 +128,9 @@ public:
       return;
     }
     const auto & cindex = m_Indices[k];
-    const auto & images = transform->GetCoefficientImages();
-    const auto * offsets = images[0]->GetOffsetTable();
-    const auto   start = images[0]->GetBufferedRegion().GetIndex();
-    const double * coefficient[VDimension];
-    for (unsigned int j = 0; j < VDimension; ++j)
-      coefficient[j] = images[j]->GetBufferPointer();
+    const auto * offsets = c.offsets;
+    const auto & start = c.start;
+    const double * const * coefficient = c.data;
 
     IndexValueType supportIndex[VDimension];
     double         weights1D[VDimension][Support];

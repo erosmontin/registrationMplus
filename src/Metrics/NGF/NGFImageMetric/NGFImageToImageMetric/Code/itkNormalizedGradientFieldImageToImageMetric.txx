@@ -257,6 +257,7 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::WarpMovingWithBSplineGridCache
 	const auto* interpolator = this->m_Interpolator.GetPointer();
 	const auto* moving = this->m_MovingImage.GetPointer();
 	const long long count = static_cast<long long>(m_BSplineGridCache.Size());
+	const auto coefficients = m_BSplineGridCache.Bind(bspline);
 #pragma omp parallel for schedule(static) num_threads(threads)
 	for (long long k = 0; k < count; ++k)
 	{
@@ -264,7 +265,7 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::WarpMovingWithBSplineGridCache
 	    typename BSplineTransformType::WeightsType weights;
 	    typename BSplineTransformType::ParameterIndexArrayType indices;
 	    bool inside;
-	    m_BSplineGridCache.TransformPoint(bspline, static_cast<std::size_t>(k), mapped, weights, indices, inside);
+	    m_BSplineGridCache.TransformPoint(coefficients, static_cast<std::size_t>(k), mapped, weights, indices, inside);
 	    const auto cindex = moving->template TransformPhysicalPointToContinuousIndex<double, double>(mapped);
 	    if (interpolator->IsInsideBuffer(cindex))
 	    {
@@ -961,6 +962,9 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::AccumulateWarpThenGradientDeri
     const int threads = std::max<int>(1, static_cast<int>(this->GetNumberOfWorkUnits()));
     const bool useGridCache = bsplineTransform && m_BSplineGridCacheActive &&
         m_BSplineGridCache.Size() == adjointCount;
+    typename BSplineGridPointCache<Dim>::Coefficients coefficients{};
+    if (useGridCache)
+        coefficients = m_BSplineGridCache.Bind(bsplineTransform);
 
 #pragma omp parallel for schedule(dynamic, 1) num_threads(threads)
     for (long long chunk = 0; chunk < static_cast<long long>(chunkCount); ++chunk)
@@ -984,7 +988,7 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::AccumulateWarpThenGradientDeri
             if (useGridCache)
             {
                 fixedPoint = m_BSplineGridCache.Point(active[k]);
-                m_BSplineGridCache.TransformPoint(bsplineTransform, active[k], mappedPoint,
+                m_BSplineGridCache.TransformPoint(coefficients, active[k], mappedPoint,
                                                   bsplineWeights, bsplineIndices, insideBSplineDomain);
                 if (!insideBSplineDomain)
                     continue;
