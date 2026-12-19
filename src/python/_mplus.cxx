@@ -1,0 +1,318 @@
+// nanobind bindings of the Mplus registration core (mplus._mplus).
+//
+// Images cross the boundary as C-contiguous NumPy arrays indexed [z, y, x] with separate
+// physical geometry (spacing, origin, direction) in ITK x, y, z order. Arrays are copied into
+// ITK images, so no NumPy buffer is referenced after a call returns. Transforms map fixed to
+// moving points (ITK convention).
+#include "mplus/Config.h"
+#include "mplus/Outputs.h"
+#include "mplus/Registration.h"
+
+#include <nanobind/nanobind.h>
+#include <nanobind/ndarray.h>
+#include <nanobind/stl/array.h>
+#include <nanobind/stl/optional.h>
+#include <nanobind/stl/string.h>
+#include <nanobind/stl/tuple.h>
+#include <nanobind/stl/vector.h>
+
+#include <algorithm>
+#include <cstring>
+
+namespace nb = nanobind;
+using namespace nb::literals;
+
+namespace
+{
+using ImageType = itk::Image<float, 3>;
+using RegistrationType = mplus::Registration<ImageType>;
+using LabelImageType = RegistrationType::LabelImageType;
+using LabelPixel = LabelImageType::PixelType;
+using Geometry = std::tuple<std::array<double, 3>, std::array<double, 3>, std::array<double, 9>>;
+using Shape = std::array<std::size_t, 3>; // z, y, x
+
+template <typename T>
+using InArray = nb::ndarray<const T, nb::ndim<3>, nb::c_contig, nb::device::cpu>;
+template <typename T>
+using OutArray = nb::ndarray<nb::numpy, T>;
+
+template <typename TImage>
+void SetGeometry(TImage * image, const Geometry & g)
+{
+  const auto & [spacing, origin, direction] = g;
+  typename TImage::SpacingType sp;
+  typename TImage::PointType o;
+  typename TImage::DirectionType d;
+  for (unsigned int i = 0; i < 3; ++i)
+  {
+    if (!(spacing[i] > 0.0))
+      throw std::invalid_argument("spacing must be positive");
+    sp[i] = spacing[i], o[i] = origin[i];
+    for (unsigned int j = 0; j < 3; ++j)
+      d[i][j] = direction[3 * i + j];
+  }
+  if (std::abs(vnl_determinant(d.GetVnlMatrix().as_matrix())) < 1e-6)
+    throw std::invalid_argument("direction matrix is singular");
+  image->SetSpacing(sp);
+  image->SetOrigin(o);
+  image->SetDirection(d);
+}
+
+template <typename TImage>
+typename TImage::Pointer Allocate(const Shape & shape, const Geometry & g)
+{
+  auto image = TImage::New();
+  typename TImage::SizeType size{ { shape[2], shape[1], shape[0] } };
+  if (size[0] == 0 || size[1] == 0 || size[2] == 0)
+    throw std::invalid_argument("image must not be empty");
+  image->SetRegions(size);
+  SetGeometry(image.GetPointer(), g);
+  image->Allocate();
+  return image;
+}
+
+template <typename TImage>
+typename TImage::Pointer ToItk(const InArray<typename TImage::PixelType> & a, const Geometry & g)
+{
+  auto image = Allocate<TImage>({ a.shape(0), a.shape(1), a.shape(2) }, g);
+  std::memcpy(image->GetBufferPointer(), a.data(), a.size() * sizeof(typename TImage::PixelType));
+  return image;
+}
+
+template <typename TImage>
+OutArray<typename TImage::PixelType> ToNumpy(const TImage * image)
+{
+  using T = typename TImage::PixelType;
+  const auto size = image->GetBufferedRegion().GetSize();
+  const std::size_t n = image->GetBufferedRegion().GetNumberOfPixels();
+  T * data = new T[n];
+  std::memcpy(data, image->GetBufferPointer(), n * sizeof(T));
+  nb::capsule owner(data, [](void * p) noexcept { delete[] static_cast<T *>(p); });
+  return OutArray<T>(data, { size[2], size[1], size[0] }, owner);
+}
+
+// Reference grid without pixel data (only geometry and size are used by resampling).
+ImageType::Pointer Reference(const Shape & shape, const Geometry & g)
+{
+  auto image = ImageType::New();
+  ImageType::SizeType size{ { shape[2], shape[1], shape[0] } };
+  image->SetRegions(size);
+  SetGeometry(image.GetPointer(), g);
+  return image;
+}
+
+mplus::Interpolation ParseInterpolation(const std::string & name)
+{
+  return mplus::detail::OneOf<mplus::Interpolation>("interpolation", name,
+                                                    { { "linear", mplus::Interpolation::Linear },
+                                                      { "bspline", mplus::Interpolation::BSpline },
+                                                      { "nearest", mplus::Interpolation::NearestNeighbor } });
+}
+
+struct Transform
+{
+  mplus::TransformType::Pointer t;
+
+  static Transform Read(const std::string & path) { return { mplus::ReadTransform(path) }; }
+  void Write(const std::string & path) const { mplus::WriteTransform(path, t); }
+
+  OutArray<double> TransformPoints(nb::ndarray<const double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu> p) const
+  {
+    const std::size_t n = p.shape(0);
+    double * out = new double[3 * n];
+    nb::capsule owner(out, [](void * q) noexcept { delete[] static_cast<double *>(q); });
+    for (std::size_t i = 0; i < n; ++i)
+    {
+      mplus::TransformType::InputPointType x;
+      for (unsigned int j = 0; j < 3; ++j)
+        x[j] = p(i, j);
+      const auto y = t->TransformPoint(x);
+      for (unsigned int j = 0; j < 3; ++j)
+        out[3 * i + j] = y[j];
+    }
+    return OutArray<double>(out, { n, 3 }, owner);
+  }
+
+  // Flattened components in ITK composite order (the last component is applied first).
+  nb::list Components() const
+  {
+    std::vector<const itk::TransformBase *> parts;
+    if (const auto * c = dynamic_cast<const itk::CompositeTransform<double, 3> *>(t.GetPointer()))
+      for (unsigned int i = 0; i < c->GetNumberOfTransforms(); ++i)
+        parts.push_back(c->GetNthTransform(i).GetPointer());
+    else
+      parts.push_back(t.GetPointer());
+    nb::list out;
+    for (const auto * part : parts)
+    {
+      nb::dict d;
+      d["type"] = std::string(part->GetNameOfClass());
+      const auto & p = part->GetParameters();
+      const auto & f = part->GetFixedParameters();
+      d["parameters"] = std::vector<double>(p.begin(), p.end());
+      d["fixed_parameters"] = std::vector<double>(f.begin(), f.end());
+      if (const auto * l = dynamic_cast<const mplus::LinearTransform *>(part))
+      {
+        std::array<double, 9> m;
+        for (unsigned int i = 0; i < 3; ++i)
+          for (unsigned int j = 0; j < 3; ++j)
+            m[3 * i + j] = l->GetMatrix()[i][j];
+        d["matrix"] = m;
+        d["translation"] = std::array<double, 3>{ l->GetTranslation()[0], l->GetTranslation()[1], l->GetTranslation()[2] };
+        d["center"] = std::array<double, 3>{ l->GetCenter()[0], l->GetCenter()[1], l->GetCenter()[2] };
+      }
+      out.append(d);
+    }
+    return out;
+  }
+
+  OutArray<float> Warp(InArray<float> image, const Geometry & g, const Shape & shape, const Geometry & rg,
+                       const std::string & interpolation, double defaultValue) const
+  {
+    const auto moving = ToItk<ImageType>(image, g);
+    const auto reference = Reference(shape, rg);
+    const auto kind = ParseInterpolation(interpolation);
+    ImageType::Pointer out;
+    {
+      nb::gil_scoped_release release;
+      out = mplus::WarpImage<ImageType>(moving, t, reference, kind, defaultValue);
+    }
+    return ToNumpy(out.GetPointer());
+  }
+
+  OutArray<LabelPixel> WarpLabels(InArray<LabelPixel> labels, const Geometry & g, const Shape & shape,
+                                  const Geometry & rg) const
+  {
+    const auto moving = ToItk<LabelImageType>(labels, g);
+    const auto reference = Reference(shape, rg);
+    LabelImageType::Pointer out;
+    {
+      nb::gil_scoped_release release;
+      out = mplus::WarpLabels<LabelImageType>(moving, t, reference);
+    }
+    return ToNumpy(out.GetPointer());
+  }
+
+  // u(x) = T(x) - x on the reference grid, shape (z, y, x, 3), components in x, y, z (mm).
+  OutArray<double> Displacement(const Shape & shape, const Geometry & rg) const
+  {
+    const auto reference = Reference(shape, rg);
+    mplus::DisplacementFieldType::Pointer field;
+    {
+      nb::gil_scoped_release release;
+      field = mplus::DisplacementField(t, reference);
+    }
+    const std::size_t n = field->GetBufferedRegion().GetNumberOfPixels();
+    double * out = new double[3 * n];
+    nb::capsule owner(out, [](void * q) noexcept { delete[] static_cast<double *>(q); });
+    const auto * src = field->GetBufferPointer();
+    for (std::size_t i = 0; i < n; ++i)
+      for (unsigned int j = 0; j < 3; ++j)
+        out[3 * i + j] = src[i][j];
+    return OutArray<double>(out, { shape[0], shape[1], shape[2], 3 }, owner);
+  }
+};
+
+// Parses and validates a JSON config; label inputs are arrays, so file paths are not required.
+mplus::Config Resolve(const std::string & json, bool hasLabels)
+{
+  mplus::Config config = mplus::ParseConfig(mplus::Json::parse(json));
+  if (hasLabels)
+    config.inputs.fixedLabels = config.inputs.movingLabels = "<array>";
+  else if (!config.inputs.fixedLabels.empty() || !config.inputs.movingLabels.empty())
+    throw mplus::ConfigError("inputs: label files are not read by the Python API; pass label arrays");
+  mplus::ResolveConfig(config);
+  if (hasLabels)
+    config.inputs.fixedLabels.clear(), config.inputs.movingLabels.clear();
+  return config;
+}
+
+std::string ResolveConfig(const std::string & json, bool hasLabels)
+{
+  return mplus::ConfigJson(Resolve(json, hasLabels)).dump();
+}
+
+nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> moving, const Geometry & mg,
+                   const std::string & json, std::optional<InArray<LabelPixel>> fixedLabels,
+                   std::optional<Geometry> flg, std::optional<InArray<LabelPixel>> movingLabels,
+                   std::optional<Geometry> mlg, const Transform * initial)
+{
+  if (fixedLabels.has_value() != movingLabels.has_value())
+    throw std::invalid_argument("fixed_labels and moving_labels must be given together");
+  const mplus::Config config = Resolve(json, fixedLabels.has_value());
+
+  RegistrationType registration;
+  const auto f = ToItk<ImageType>(fixed, fg);
+  const auto m = ToItk<ImageType>(moving, mg);
+  registration.SetFixedImage(f);
+  registration.SetMovingImage(m);
+  LabelImageType::Pointer fl, ml;
+  if (fixedLabels)
+  {
+    fl = ToItk<LabelImageType>(*fixedLabels, flg.value_or(fg));
+    ml = ToItk<LabelImageType>(*movingLabels, mlg.value_or(mg));
+    registration.SetFixedLabels(fl);
+    registration.SetMovingLabels(ml);
+  }
+  mplus::TransformType::Pointer init = initial ? initial->t : nullptr;
+  if (!init && !config.inputs.initialTransform.empty())
+    init = mplus::ReadTransform(config.inputs.initialTransform);
+  if (init)
+  {
+    const auto * linear = dynamic_cast<const mplus::LinearTransform *>(init.GetPointer());
+    if (!linear)
+      throw std::invalid_argument(std::string("initial transform must be linear, got ") + init->GetNameOfClass());
+    registration.SetInitialLinearTransform(linear);
+  }
+  for (const auto & stage : config.stages)
+    registration.AddStage(stage);
+
+  RegistrationType::Result result;
+  {
+    nb::gil_scoped_release release;
+    result = registration.Run();
+  }
+  nb::list reports;
+  for (const auto & r : result.reports)
+  {
+    nb::dict d;
+    d["stage"] = r.stage;
+    d["level"] = r.level;
+    d["spacing"] = std::array<double, 3>{ r.spacing[0], r.spacing[1], r.spacing[2] };
+    d["size"] = std::array<std::size_t, 3>{ r.size[0], r.size[1], r.size[2] };
+    d["iterations"] = r.iterations;
+    d["value"] = r.value;
+    d["stop"] = r.stopCondition;
+    d["seconds"] = r.seconds;
+    reports.append(d);
+  }
+  return nb::make_tuple(Transform{ result.transform.GetPointer() }, reports, mplus::ConfigJson(config).dump());
+}
+} // namespace
+
+NB_MODULE(_mplus, m)
+{
+  m.doc() = "Native Mplus registration core";
+  m.attr("__version__") = "2.0.0.dev0";
+  m.attr("CONFIG_SCHEMA") = mplus::kConfigSchema;
+  m.attr("CONFIG_VERSION") = mplus::kConfigVersion;
+  nb::exception<mplus::ConfigError>(m, "ConfigError", PyExc_ValueError);
+
+  nb::class_<Transform>(m, "Transform", "Fixed-to-moving ITK transform (possibly composite).")
+    .def_static("read", &Transform::Read, "path"_a)
+    .def("write", &Transform::Write, "path"_a)
+    .def("transform_points", &Transform::TransformPoints, "points"_a, "Map (N, 3) fixed points (x, y, z mm).")
+    .def("components", &Transform::Components)
+    .def("warp", &Transform::Warp, "image"_a, "geometry"_a, "reference_shape"_a, "reference_geometry"_a,
+         "interpolation"_a = "linear", "default_value"_a = 0.0)
+    .def("warp_labels", &Transform::WarpLabels, "labels"_a, "geometry"_a, "reference_shape"_a, "reference_geometry"_a)
+    .def("displacement", &Transform::Displacement, "reference_shape"_a, "reference_geometry"_a)
+    .def_prop_ro("name", [](const Transform & t) { return std::string(t.t->GetNameOfClass()); })
+    .def("__repr__", [](const Transform & t) { return "<mplus.Transform " + std::string(t.t->GetNameOfClass()) + ">"; });
+
+  m.def("preset_names", &mplus::PresetNames);
+  m.def("resolve_config", &ResolveConfig, "json"_a, "has_labels"_a = false);
+  m.def("register", &Register, "fixed"_a, "fixed_geometry"_a, "moving"_a, "moving_geometry"_a, "config"_a,
+        "fixed_labels"_a = nb::none(), "fixed_labels_geometry"_a = nb::none(), "moving_labels"_a = nb::none(),
+        "moving_labels_geometry"_a = nb::none(), "initial"_a = nb::none());
+}

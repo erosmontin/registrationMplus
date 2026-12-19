@@ -1,0 +1,33 @@
+# Native Python package `mplus` (nanobind bindings of the Mplus C++ core).
+#   ITK_DIR=/path/to/ITK-5.4-build pip install .
+# Build-time requirements: ITK >= 5.4 (CMake package) and a C++17 compiler.
+[build-system]
+requires = ["scikit-build-core>=0.10", "nanobind>=2.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "mplus"
+version = "2.0.0.dev0"
+description = "Mplus multi-metric image registration: native Python API"
+readme = "readme.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.8"
+dependencies = ["numpy"]
+
+[project.optional-dependencies]
+sitk = ["SimpleITK"]
+test = ["SimpleITK"]
+
+[tool.scikit-build]
+cmake.source-dir = "src"
+cmake.build-type = "Release"
+build.targets = ["_mplus"]
+install.components = ["python"]
+wheel.packages = []
+sdist.include = ["src"]
+
+[tool.scikit-build.cmake.define]
+MPLUS_BUILD_PYTHON = "ON"
+MPLUS_BUILD_LEGACY = "OFF"
+BUILD_TESTING = "OFF"
+ITK_DIR = { env = "ITK_DIR" }

@@ -1,0 +1,19 @@
+# nanobind module mplus._mplus; the pure-Python package lives in python/mplus.
+find_package(Python 3.8 REQUIRED COMPONENTS Interpreter Development.Module)
+execute_process(COMMAND ${Python_EXECUTABLE} -m nanobind --cmake_dir
+                OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)
+find_package(nanobind CONFIG REQUIRED)
+
+nanobind_add_module(_mplus NB_STATIC _mplus.cxx)
+target_link_libraries(_mplus PRIVATE Mplus::core)
+# Build-tree package: build/python/mplus/{__init__.py,_mplus*.so}
+set(MPLUS_PY_DIR ${CMAKE_BINARY_DIR}/python/mplus)
+set_target_properties(_mplus PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${MPLUS_PY_DIR})
+configure_file(mplus/__init__.py ${MPLUS_PY_DIR}/__init__.py COPYONLY)
+install(TARGETS _mplus LIBRARY DESTINATION mplus COMPONENT python)
+install(FILES mplus/__init__.py DESTINATION mplus COMPONENT python)
+
+if(BUILD_TESTING)
+  add_test(NAME python_api COMMAND ${Python_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests -v)
+  set_tests_properties(python_api PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_BINARY_DIR}/python;MPLUS_CLI=$<TARGET_FILE:mplus>")
+endif()

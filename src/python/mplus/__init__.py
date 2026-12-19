@@ -1,0 +1,199 @@
+"""Mplus multi-metric image registration (native nanobind API).
+
+Images are NumPy arrays indexed ``[z, y, x]`` with physical geometry in ITK ``x, y, z`` order,
+or ``SimpleITK.Image`` objects. Transforms map fixed to moving points (ITK convention), so
+``warp(moving, transform, fixed)`` resamples the moving image onto the fixed grid.
+
+>>> import mplus
+>>> result = mplus.register(fixed, moving, preset="similarity+bspline")
+>>> registered = mplus.warp(moving, result.transform, fixed)
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from typing import Optional
+
+import numpy as np
+
+from ._mplus import CONFIG_SCHEMA, CONFIG_VERSION, ConfigError, Transform, __version__, preset_names
+from . import _mplus
+
+__all__ = ["Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
+           "displacement_field", "read_transform", "to_sitk_transform", "preset_names", "__version__"]
+
+_IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+_LABEL_DTYPE = np.int16
+
+
+@dataclass
+class Image:
+    """A 3-D array ``[z, y, x]`` with spacing, origin and row-major direction in x, y, z order."""
+
+    array: np.ndarray
+    spacing: tuple = (1.0, 1.0, 1.0)
+    origin: tuple = (0.0, 0.0, 0.0)
+    direction: tuple = _IDENTITY
+
+    def __post_init__(self):
+        self.array = np.asarray(self.array)
+        if self.array.ndim != 3:
+            raise ValueError(f"expected a 3-D [z, y, x] array, got shape {self.array.shape}")
+        self.spacing = tuple(float(v) for v in self.spacing)
+        self.origin = tuple(float(v) for v in self.origin)
+        self.direction = tuple(float(v) for v in np.asarray(self.direction, dtype=float).ravel())
+        if len(self.spacing) != 3 or len(self.origin) != 3 or len(self.direction) != 9:
+            raise ValueError("spacing and origin need 3 values and direction 9 values")
+
+    @property
+    def geometry(self):
+        return (self.spacing, self.origin, self.direction)
+
+    @classmethod
+    def from_sitk(cls, image) -> "Image":
+        import SimpleITK as sitk
+
+        if image.GetDimension() != 3 or image.GetNumberOfComponentsPerPixel() != 1:
+            raise ValueError("expected a scalar 3-D SimpleITK image")
+        return cls(sitk.GetArrayFromImage(image), image.GetSpacing(), image.GetOrigin(), image.GetDirection())
+
+    def to_sitk(self):
+        import SimpleITK as sitk
+
+        image = sitk.GetImageFromArray(self.array)
+        image.SetSpacing(self.spacing)
+        image.SetOrigin(self.origin)
+        image.SetDirection(self.direction)
+        return image
+
+
+@dataclass
+class Result:
+    transform: Transform
+    reports: list = field(default_factory=list)  # one dict per stage level (history)
+    config: dict = field(default_factory=dict)  # resolved configuration
+
+
+def _image(value) -> Image:
+    if isinstance(value, Image):
+        return value
+    if isinstance(value, np.ndarray):
+        return Image(value)
+    if hasattr(value, "GetSpacing") and hasattr(value, "GetDirection"):
+        return Image.from_sitk(value)
+    raise TypeError(f"expected mplus.Image, numpy.ndarray or SimpleITK.Image, got {type(value).__name__}")
+
+
+def _intensity(image: Image) -> np.ndarray:
+    return np.ascontiguousarray(image.array, dtype=np.float32)
+
+
+def _labels(image: Image) -> np.ndarray:
+    a = np.asarray(image.array)
+    if not np.issubdtype(a.dtype, np.integer):
+        if not np.array_equal(a, np.round(a)):
+            raise ValueError("label arrays must contain integer values")
+    info = np.iinfo(_LABEL_DTYPE)
+    if a.size and (a.min() < info.min or a.max() > info.max):
+        raise ValueError(f"label values must be within [{info.min}, {info.max}]")
+    return np.ascontiguousarray(a, dtype=_LABEL_DTYPE)
+
+
+def _config_dict(config) -> dict:
+    if config is None:
+        return {}
+    if isinstance(config, dict):
+        return json.loads(json.dumps(config))  # deep copy; never mutate the caller's dict
+    if isinstance(config, (str, os.PathLike)):
+        with open(config) as f:
+            return json.load(f)
+    raise TypeError("config must be a dict, a JSON file path or None")
+
+
+def _merge(config, preset, threads, seed) -> dict:
+    """Precedence: defaults < preset < config < keyword arguments (as in the CLI)."""
+    c = _config_dict(config)
+    if preset is not None:
+        if "stages" in c:
+            raise ConfigError("preset conflicts with the stages defined in the config")
+        c["preset"] = preset
+    if threads is not None:
+        c["threads"] = int(threads)
+    if seed is not None:
+        c["seed"] = int(seed)
+    return c
+
+
+def resolve_config(config=None, *, preset: Optional[str] = None, threads: Optional[int] = None,
+                   seed: Optional[int] = None, labels: bool = False) -> dict:
+    """Validate a configuration and return it with all defaults filled in."""
+    return json.loads(_mplus.resolve_config(json.dumps(_merge(config, preset, threads, seed)), labels))
+
+
+def register(fixed, moving, config=None, *, preset: Optional[str] = None, threads: Optional[int] = None,
+             seed: Optional[int] = None, fixed_labels=None, moving_labels=None,
+             initial: Optional[Transform] = None) -> Result:
+    """Register ``moving`` to ``fixed``; the returned transform maps fixed to moving points.
+
+    ``config`` is an ``mplus.config`` v1 dict or JSON file (as used by ``mplus register -c``);
+    its input/output file entries are ignored except ``inputs.initial_transform``.
+    """
+    f, m = _image(fixed), _image(moving)
+    if (fixed_labels is None) != (moving_labels is None):
+        raise ValueError("fixed_labels and moving_labels must be given together")
+    c = _merge(config, preset, threads, seed)
+    c.pop("outputs", None)
+    inputs = {k: v for k, v in c.pop("inputs", {}).items() if k == "initial_transform" and v}
+    if inputs:
+        c["inputs"] = inputs
+    kwargs = {}
+    if fixed_labels is not None:
+        fl, ml = _image(fixed_labels), _image(moving_labels)
+        kwargs = dict(fixed_labels=_labels(fl), fixed_labels_geometry=fl.geometry,
+                      moving_labels=_labels(ml), moving_labels_geometry=ml.geometry)
+    transform, reports, resolved = _mplus.register(_intensity(f), f.geometry, _intensity(m), m.geometry,
+                                                   json.dumps(c), initial=initial, **kwargs)
+    return Result(transform, reports, json.loads(resolved))
+
+
+def warp(image, transform: Transform, reference, interpolation: str = "linear", default_value: float = 0.0) -> Image:
+    """Resample ``image`` onto the ``reference`` grid: out(x) = image(T(x)). Returns float32."""
+    src, ref = _image(image), _image(reference)
+    out = transform.warp(_intensity(src), src.geometry, ref.array.shape, ref.geometry, interpolation, default_value)
+    return Image(out, ref.spacing, ref.origin, ref.direction)
+
+
+def warp_labels(labels, transform: Transform, reference) -> Image:
+    """Nearest-neighbour label resampling onto the ``reference`` grid (int16, background 0)."""
+    src, ref = _image(labels), _image(reference)
+    out = transform.warp_labels(_labels(src), src.geometry, ref.array.shape, ref.geometry)
+    return Image(out, ref.spacing, ref.origin, ref.direction)
+
+
+def displacement_field(transform: Transform, reference) -> np.ndarray:
+    """T(x) - x on the reference grid, shape (z, y, x, 3), vector components x, y, z in mm."""
+    ref = _image(reference)
+    return transform.displacement(ref.array.shape, ref.geometry)
+
+
+def read_transform(path) -> Transform:
+    return Transform.read(os.fspath(path))
+
+
+def to_sitk_transform(transform: Transform):
+    """Equivalent SimpleITK transform (AffineTransform, BSplineTransform or CompositeTransform)."""
+    import SimpleITK as sitk
+
+    parts = []
+    for c in transform.components():
+        if "matrix" in c:
+            parts.append(sitk.AffineTransform(c["matrix"], c["translation"], c["center"]))
+        elif c["type"].startswith("BSplineTransform"):
+            t = sitk.BSplineTransform(3, 3)
+            t.SetFixedParameters(c["fixed_parameters"])
+            t.SetParameters(c["parameters"])
+            parts.append(t)
+        else:
+            raise ValueError(f"no SimpleITK equivalent for {c['type']}")
+    return parts[0] if len(parts) == 1 else sitk.CompositeTransform(parts)
