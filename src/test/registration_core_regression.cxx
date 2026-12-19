@@ -1,6 +1,14 @@
 // Native tests of the modular registration core (mplus::Registration).
 #include "core_phantom.h"
+#include "mplus/Outputs.h"
 #include "mplus/Registration.h"
+
+#include "itkIdentityTransform.h"
+#include "itkImageRegionConstIteratorWithIndex.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <set>
 
 #include <cstdlib>
 #include <iostream>
@@ -198,6 +206,64 @@ void TestMultiresolutionSimilarity(const ImageType * moving)
   Check(worst < 0.5, "two-level similarity recovers the known transform within 0.5 mm");
 }
 
+// Warped outputs, displacement field and transform round trip on a registration result.
+void TestOutputs(const itk::Transform<double, 3, 3> * T, const ImageType * fixed, const ImageType * moving,
+                 const LabelType * movingLabels)
+{
+  const auto meanAbs = [&](const ImageType * a) {
+    double sum = 0;
+    itk::ImageRegionConstIterator<ImageType> ia(a, a->GetBufferedRegion()), ib(fixed, fixed->GetBufferedRegion());
+    for (; !ia.IsAtEnd(); ++ia, ++ib)
+      sum += std::abs(ia.Get() - ib.Get());
+    return sum / a->GetBufferedRegion().GetNumberOfPixels();
+  };
+  auto identity = itk::IdentityTransform<double, 3>::New();
+  const auto before = mplus::WarpImage(moving, identity, fixed);
+  const auto after = mplus::WarpImage(moving, T, fixed);
+  const auto afterCubic = mplus::WarpImage(moving, T, fixed, mplus::Interpolation::BSpline);
+  std::cout << "  mean |fixed - warped|: identity " << meanAbs(before) << " registered " << meanAbs(after)
+            << " cubic " << meanAbs(afterCubic) << std::endl;
+  Check(after->GetSpacing() == fixed->GetSpacing() && after->GetOrigin() == fixed->GetOrigin() &&
+          after->GetDirection() == fixed->GetDirection(),
+        "warped image is on the fixed grid");
+  Check(meanAbs(after) < 0.5 * meanAbs(before), "warped image is closer to the fixed image");
+
+  std::set<short> in, out;
+  for (itk::ImageRegionConstIterator<LabelType> it(movingLabels, movingLabels->GetBufferedRegion()); !it.IsAtEnd(); ++it)
+    in.insert(it.Get());
+  const auto warpedLabels = mplus::WarpLabels(movingLabels, T, fixed);
+  for (itk::ImageRegionConstIterator<LabelType> it(warpedLabels, warpedLabels->GetBufferedRegion()); !it.IsAtEnd(); ++it)
+    out.insert(it.Get());
+  Check(std::includes(in.begin(), in.end(), out.begin(), out.end()), "warped labels contain only input label values");
+
+  const auto field = mplus::DisplacementField(T, fixed);
+  double worst = 0;
+  for (itk::ImageRegionConstIteratorWithIndex<mplus::DisplacementFieldType> it(field, field->GetBufferedRegion());
+       !it.IsAtEnd(); ++it)
+  {
+    Point p;
+    field->TransformIndexToPhysicalPoint(it.GetIndex(), p);
+    const auto q = T->TransformPoint(p);
+    for (unsigned int i = 0; i < 3; ++i)
+      worst = std::max(worst, std::abs(q[i] - p[i] - it.Get()[i]));
+  }
+  Check(worst < 1e-4, "displacement field equals T(x) - x");
+
+  const std::string path = "registration_core_outputs.h5";
+  mplus::WriteTransform(path, T);
+  const auto read = mplus::ReadTransform(path);
+  std::remove(path.c_str());
+  double roundTrip = 0;
+  for (double x = -20; x <= 20; x += 5)
+    for (double y = -20; y <= 20; y += 5)
+    {
+      Point p;
+      p[0] = x, p[1] = y, p[2] = 0.5 * x;
+      roundTrip = std::max(roundTrip, T->TransformPoint(p).EuclideanDistanceTo(read->TransformPoint(p)));
+    }
+  Check(roundTrip < 1e-9, "composite transform survives an HDF5 write/read round trip");
+}
+
 void TestMultistage(const ImageType * moving, const LabelType * movingLabels)
 {
   auto fixed = phantom::Sample<ImageType, double>(32, 2.0, Deformed, phantom::Intensity);
@@ -228,6 +294,7 @@ void TestMultistage(const ImageType * moving, const LabelType * movingLabels)
   std::cout << "  bump region error: linear only mean " << linMean << " max " << linMax
             << " mm; linear+bspline mean " << defMean << " max " << defMax << " mm" << std::endl;
   Check(defMean < 0.6 * linMean, "B-spline stage reduces the local deformation error (x_m = L(B(x_f)))");
+  TestOutputs(result.transform, fixed, moving, movingLabels);
 }
 } // namespace
 

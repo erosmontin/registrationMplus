@@ -17,3 +17,9 @@ set_target_properties(registration_core_cli_parity PROPERTIES RUNTIME_OUTPUT_DIR
 add_test(NAME registration_core_cli_parity
          COMMAND registration_core_cli_parity $<TARGET_FILE:3DRegSimilarity> $<TARGET_FILE:3DRegBsplines>
                  ${CMAKE_CURRENT_BINARY_DIR}/parity)
+
+# Installed package: find_package(Mplus) from a separate project.
+add_test(NAME package_consumer
+         COMMAND ${CMAKE_COMMAND} -DBUILD=${CMAKE_BINARY_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/package_consumer
+                 -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/package_consumer -DITK_DIR=${ITK_DIR}
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/package_consumer/verify.cmake)
