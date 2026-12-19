@@ -208,6 +208,9 @@ public:
 	 *  0 = random (ITK default), 1 = stratified (one jittered sample per lattice cell),
 	 *  2 = gradient (SamplerGradientFraction of the samples drawn proportional to |grad F|,
 	 *  the rest uniform). Samples are drawn once per Initialize from the sampling seed. */
+	/** Objective evaluations (GetValue, GetDerivative or GetValueAndDerivative) since Initialize. */
+	SizeValueType GetNumberOfEvaluations() const { return m_NumberOfEvaluations; }
+
 	itkGetMacro( FixedSampler, int);
 	itkSetMacro( FixedSampler, int);
 	itkGetMacro( SamplerGradientFraction, double);
@@ -464,6 +467,7 @@ protected:
 	unsigned int m_OverlapPadding;
 	double       m_OverlapPaddingMM;	double       m_FocusROISamplingBoost;	double m_FixedImageThreshold;
 	int          m_FixedSampler;
+	mutable SizeValueType m_NumberOfEvaluations;
 	double       m_SamplerGradientFraction;
 	bool   m_UseFixedImageThreshold;
 

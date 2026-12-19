@@ -85,6 +85,7 @@ namespace itk
 		m_OverlapPaddingMM = 0.0;
 		m_FocusROISamplingBoost = 0.8;
 		m_FixedSampler = 0;
+		m_NumberOfEvaluations = 0;
 		m_SamplerGradientFraction = 0.5;
 		m_FixedImageThreshold   = 0.0;
 		m_UseFixedImageThreshold = false;
@@ -305,6 +306,7 @@ namespace itk
 	{
 
 		Superclass::Initialize();
+		m_NumberOfEvaluations = 0;
     m_NCDegenerate=false;
 
 
@@ -1048,6 +1050,7 @@ namespace itk
 	typename Mplus<TFixedImage, TMovingImage>::MeasureType
 	Mplus<TFixedImage, TMovingImage>::GetValue(const ParametersType &parameters) const
 	{
+		++m_NumberOfEvaluations;
 		double a, b, c, d, e;
 
 		a = 0.0;
@@ -1175,6 +1178,7 @@ namespace itk
 	void
 	Mplus<TFixedImage, TMovingImage>::GetDerivative(const ParametersType &parameters, DerivativeType &derivative) const
 	{
+		++m_NumberOfEvaluations;
 		// ── Collect raw derivatives and merge ────────────────────────────────
 		//
 		// Three modes, controlled by m_DerivativeMode:
@@ -1578,6 +1582,7 @@ namespace itk
 	void
 	Mplus<TFixedImage, TMovingImage>::GetValueAndDerivative(const ParametersType &parameters, MeasureType &Value, DerivativeType &Derivative) const
 	{
+		++m_NumberOfEvaluations;
 		// Optimized: call each sub-metric's GetValueAndDerivative once instead of
 		// calling GetValue and GetDerivative separately (which each iterate samples twice).
 		constexpr double kMinNorm = 1.0e-12;

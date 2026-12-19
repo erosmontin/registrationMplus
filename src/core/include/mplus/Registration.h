@@ -9,6 +9,7 @@
 #include "itkCompositeTransform.h"
 #include "itkImageRegistrationMethod.h"
 #include "itkLBFGSBOptimizer.h"
+#include "itkLBFGSOptimizer.h"
 #include "itkLinearInterpolateImageFunction.h"
 #include "itkNearestNeighborInterpolateImageFunction.h"
 #include "itkRegularStepGradientDescentOptimizer.h"
@@ -18,14 +19,29 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace mplus
 {
 
+enum class LinearOptimizer
+{
+  RSGD, // itk::RegularStepGradientDescentOptimizer (legacy CLIs)
+  LBFGS // itk::LBFGSOptimizer (unbounded quasi-Newton)
+};
+
+enum class ParameterScales
+{
+  Legacy,       // LinearScales: 1 for rotation/scale/matrix, translationScale for translations
+  PhysicalShift // PhysicalShiftScales: equal physical displacement per scaled unit
+};
+
 // RegularStepGradientDescent settings of the linear CLIs (3DRegSimilarity / 3DRegAffine).
 struct LinearOptimizerSettings
 {
+  LinearOptimizer type = LinearOptimizer::RSGD;
+  ParameterScales scales = ParameterScales::Legacy;
   unsigned int iterations = 1000;
   double minimumStep = 0.1;
   double maximumStep = 1.0;
@@ -33,6 +49,10 @@ struct LinearOptimizerSettings
   double gradientTolerance = 1e-4;
   // The CLIs reuse -G as the translation scale; kept separate here.
   double translationScale = 1e-4;
+  // LBFGS only (iterations caps function evaluations; gradientTolerance is the
+  // gradient convergence tolerance in scaled units).
+  double lineSearchAccuracy = 0.9;
+  double defaultStepLength = 1.0;
 };
 
 // Mesh and L-BFGS-B settings of 3DRegBsplines.
@@ -72,6 +92,7 @@ struct LevelReport
   itk::Vector<double, 3> spacing;
   itk::Size<3> size;
   unsigned int iterations = 0;
+  unsigned long evaluations = 0; // metric evaluations (value and/or derivative)
   double value = 0.0;
   std::string stopCondition;
   double seconds = 0.0;
@@ -228,7 +249,12 @@ private:
     report.level = levelIndex;
     report.spacing = fixed->GetSpacing();
     report.size = fixed->GetLargestPossibleRegion().GetSize();
-    report.iterations = optimizer->GetCurrentIteration();
+    // vnl_lbfgs reports one iteration per function evaluation.
+    if constexpr (std::is_same_v<TOptimizer, itk::LBFGSOptimizer>)
+      report.iterations = optimizer->GetOptimizer() ? optimizer->GetOptimizer()->get_num_iterations() : 0;
+    else
+      report.iterations = optimizer->GetCurrentIteration();
+    report.evaluations = metric->GetNumberOfEvaluations();
     report.value = optimizer->GetValue();
     report.stopCondition = optimizer->GetStopConditionDescription();
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -245,17 +271,39 @@ private:
     else
       InitializeLinearTransform(transform.GetPointer(), stage.initializer, m_Fixed.GetPointer(), m_Moving.GetPointer());
 
-    auto optimizer = itk::RegularStepGradientDescentOptimizer::New();
-    optimizer->SetScales(LinearScales(transform, stage.linear.translationScale));
-    optimizer->SetNumberOfIterations(stage.linear.iterations);
-    optimizer->SetMinimumStepLength(stage.linear.minimumStep);
-    optimizer->SetRelaxationFactor(stage.linear.relaxation);
-    optimizer->SetGradientMagnitudeTolerance(stage.linear.gradientTolerance);
-    optimizer->SetMaximumStepLength(stage.linear.maximumStep);
-
-    for (unsigned int l = 0; l < stage.levels.size(); ++l)
-      RunLevel(stage, l, transform.GetPointer(), optimizer.GetPointer(), m_Moving.GetPointer(),
-               m_MovingLabels.GetPointer(), result);
+    const LinearOptimizerSettings & s = stage.linear;
+    const bool lbfgs = s.type == LinearOptimizer::LBFGS;
+    if (lbfgs && s.scales == ParameterScales::Legacy)
+      throw std::invalid_argument("Registration: lbfgs needs physical_shift scales");
+    const auto scales = s.scales == ParameterScales::PhysicalShift
+                          ? PhysicalShiftScales(transform.GetPointer(), m_Fixed.GetPointer(), lbfgs ? 1 : 2)
+                          : LinearScales(transform, s.translationScale);
+    const auto runLevels = [&](auto * optimizer) {
+      for (unsigned int l = 0; l < stage.levels.size(); ++l)
+        RunLevel(stage, l, transform.GetPointer(), optimizer, m_Moving.GetPointer(), m_MovingLabels.GetPointer(),
+                 result);
+    };
+    if (lbfgs)
+    {
+      auto optimizer = itk::LBFGSOptimizer::New();
+      optimizer->SetScales(scales);
+      optimizer->SetMaximumNumberOfFunctionEvaluations(s.iterations);
+      optimizer->SetGradientConvergenceTolerance(s.gradientTolerance);
+      optimizer->SetLineSearchAccuracy(s.lineSearchAccuracy);
+      optimizer->SetDefaultStepLength(s.defaultStepLength);
+      runLevels(optimizer.GetPointer());
+    }
+    else
+    {
+      auto optimizer = itk::RegularStepGradientDescentOptimizer::New();
+      optimizer->SetScales(scales);
+      optimizer->SetNumberOfIterations(s.iterations);
+      optimizer->SetMinimumStepLength(s.minimumStep);
+      optimizer->SetRelaxationFactor(s.relaxation);
+      optimizer->SetGradientMagnitudeTolerance(s.gradientTolerance);
+      optimizer->SetMaximumStepLength(s.maximumStep);
+      runLevels(optimizer.GetPointer());
+    }
     result.linear = transform;
   }
 

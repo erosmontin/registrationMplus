@@ -281,6 +281,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["spacing"] = std::array<double, 3>{ r.spacing[0], r.spacing[1], r.spacing[2] };
     d["size"] = std::array<std::size_t, 3>{ r.size[0], r.size[1], r.size[2] };
     d["iterations"] = r.iterations;
+    d["evaluations"] = r.evaluations;
     d["value"] = r.value;
     d["stop"] = r.stopCondition;
     d["seconds"] = r.seconds;

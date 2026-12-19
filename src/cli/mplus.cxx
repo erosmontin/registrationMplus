@@ -237,7 +237,7 @@ int Register(int argc, char ** argv)
   if (!quiet)
     for (const auto & r : result.reports)
       std::cout << "  " << r.stage << " level " << r.level << "  spacing " << r.spacing[0] << " mm  iterations "
-                << r.iterations << "  value " << r.value << "  " << r.seconds << " s  stop: " << r.stopCondition
+                << r.iterations << "  evaluations " << r.evaluations << "  value " << r.value << "  " << r.seconds << " s  stop: " << r.stopCondition
                 << std::endl;
 
   mplus::WriteTransform(config.outputs.transform, result.transform);

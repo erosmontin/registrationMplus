@@ -162,6 +162,21 @@ inline const std::vector<std::pair<std::string, Initializer>> & InitializerNames
   return v;
 }
 
+inline const std::vector<std::pair<std::string, LinearOptimizer>> & LinearOptimizerNames()
+{
+  static const std::vector<std::pair<std::string, LinearOptimizer>> v{ { "rsgd", LinearOptimizer::RSGD },
+                                                                       { "lbfgs", LinearOptimizer::LBFGS } };
+  return v;
+}
+
+inline const std::vector<std::pair<std::string, ParameterScales>> & ScalesNames()
+{
+  static const std::vector<std::pair<std::string, ParameterScales>> v{
+    { "legacy", ParameterScales::Legacy }, { "physical_shift", ParameterScales::PhysicalShift }
+  };
+  return v;
+}
+
 inline const std::vector<std::pair<std::string, MetricSettings::Sampler>> & SamplerNames()
 {
   static const std::vector<std::pair<std::string, MetricSettings::Sampler>> v{
@@ -335,11 +350,10 @@ inline void ReadOptimizer(Object & parent, Stage & s)
   if (!parent.Has("optimizer"))
     return;
   Object o(parent.At("optimizer"), parent.Path("optimizer"));
-  std::string type = bspline ? "lbfgsb" : "rsgd";
+  std::string type = bspline ? "lbfgsb" : NameOf(s.linear.type, LinearOptimizerNames());
   o.Get("type", type);
-  if (type != (bspline ? "lbfgsb" : "rsgd"))
-    throw ConfigError(o.Path("type") + ": '" + type + "' is not available for " + ToString(s.kind) + " (use " +
-                      (bspline ? "lbfgsb" : "rsgd") + "; optimizer registry planned for milestone 07)");
+  if (bspline && type != "lbfgsb")
+    throw ConfigError(o.Path("type") + ": '" + type + "' is not available for bspline (use lbfgsb)");
   if (bspline)
   {
     BSplineSettings & b = s.bspline;
@@ -361,16 +375,37 @@ inline void ReadOptimizer(Object & parent, Stage & s)
   else
   {
     LinearOptimizerSettings & l = s.linear;
+    l.type = OneOf(o.Path("type"), type, LinearOptimizerNames());
+    const bool lbfgs = l.type == LinearOptimizer::LBFGS;
+    // lbfgs ignores the legacy translation scale and needs physical-shift scales.
+    std::string scales = NameOf(lbfgs ? ParameterScales::PhysicalShift : l.scales, ScalesNames());
+    o.Get("scales", scales);
+    l.scales = OneOf(o.Path("scales"), scales, ScalesNames());
+    if (lbfgs && l.scales != ParameterScales::PhysicalShift)
+      throw ConfigError(o.Path("scales") + ": lbfgs requires physical_shift");
     o.Get("iterations", l.iterations);
-    o.Get("minimum_step", l.minimumStep);
-    o.Get("maximum_step", l.maximumStep);
-    o.Get("relaxation", l.relaxation);
     o.Get("gradient_tolerance", l.gradientTolerance);
-    o.Get("translation_scale", l.translationScale);
-    if (!(l.minimumStep > 0 && l.maximumStep >= l.minimumStep))
-      throw ConfigError(o.Path("maximum_step") + ": need 0 < minimum_step <= maximum_step");
-    if (!(l.relaxation > 0 && l.relaxation < 1))
-      throw ConfigError(o.Path("relaxation") + ": must be in (0, 1)");
+    if (lbfgs)
+    {
+      o.Get("line_search_accuracy", l.lineSearchAccuracy);
+      o.Get("default_step_length", l.defaultStepLength);
+      if (!(l.lineSearchAccuracy > 0 && l.lineSearchAccuracy < 1))
+        throw ConfigError(o.Path("line_search_accuracy") + ": must be in (0, 1)");
+      if (!(l.defaultStepLength > 0))
+        throw ConfigError(o.Path("default_step_length") + ": must be > 0");
+    }
+    else
+    {
+      o.Get("minimum_step", l.minimumStep);
+      o.Get("maximum_step", l.maximumStep);
+      o.Get("relaxation", l.relaxation);
+      if (l.scales == ParameterScales::Legacy)
+        o.Get("translation_scale", l.translationScale);
+      if (!(l.minimumStep > 0 && l.maximumStep >= l.minimumStep))
+        throw ConfigError(o.Path("maximum_step") + ": need 0 < minimum_step <= maximum_step");
+      if (!(l.relaxation > 0 && l.relaxation < 1))
+        throw ConfigError(o.Path("relaxation") + ": must be in (0, 1)");
+    }
   }
   o.Finish();
 }
@@ -390,13 +425,22 @@ inline Json OptimizerJson(const Stage & s)
     return j;
   }
   const LinearOptimizerSettings & l = s.linear;
-  return Json{ { "type", "rsgd" },
-               { "iterations", l.iterations },
-               { "minimum_step", l.minimumStep },
-               { "maximum_step", l.maximumStep },
-               { "relaxation", l.relaxation },
-               { "gradient_tolerance", l.gradientTolerance },
-               { "translation_scale", l.translationScale } };
+  Json j{ { "type", NameOf(l.type, LinearOptimizerNames()) },
+          { "scales", NameOf(l.scales, ScalesNames()) },
+          { "iterations", l.iterations },
+          { "gradient_tolerance", l.gradientTolerance } };
+  if (l.type == LinearOptimizer::LBFGS)
+  {
+    j["line_search_accuracy"] = l.lineSearchAccuracy;
+    j["default_step_length"] = l.defaultStepLength;
+    return j;
+  }
+  j["minimum_step"] = l.minimumStep;
+  j["maximum_step"] = l.maximumStep;
+  j["relaxation"] = l.relaxation;
+  if (l.scales == ParameterScales::Legacy)
+    j["translation_scale"] = l.translationScale;
+  return j;
 }
 
 } // namespace detail

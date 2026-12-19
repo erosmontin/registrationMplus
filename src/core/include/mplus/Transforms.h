@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 namespace mplus
 {
@@ -112,6 +113,45 @@ inline itk::OptimizerParameters<double> LinearScales(const LinearTransform * tra
   const unsigned int first = dynamic_cast<const itk::Similarity3DTransform<double> *>(transform) ? 3 : n - 3;
   for (unsigned int i = first; i < first + 3; ++i)
     scales[i] = translationScale;
+  return scales;
+}
+
+// Max physical displacement (mm) over the fixed-image corners and centre per unit change of each
+// parameter, raised to `power` (2 for RSGD, which divides the gradient by the scale; 1 for
+// vnl optimizers, which optimize parameter * scale). Same idea as ITK v4
+// RegistrationParameterScalesFromPhysicalShift.
+template <typename TImage>
+itk::OptimizerParameters<double> PhysicalShiftScales(const LinearTransform * transform, const TImage * fixed,
+                                                     unsigned int power)
+{
+  const auto region = fixed->GetLargestPossibleRegion();
+  std::vector<itk::Point<double, 3>> points;
+  for (unsigned int corner = 0; corner <= 8; ++corner)
+  {
+    itk::ContinuousIndex<double, 3> index;
+    for (unsigned int d = 0; d < 3; ++d)
+      index[d] = region.GetIndex()[d] + (corner == 8 ? 0.5 * (region.GetSize()[d] - 1)
+                                                      : ((corner >> d) & 1u) * (region.GetSize()[d] - 1.0));
+    itk::Point<double, 3> p;
+    fixed->TransformContinuousIndexToPhysicalPoint(index, p);
+    points.push_back(p);
+  }
+  const auto base = transform->GetParameters();
+  const double delta = 1e-3;
+  itk::OptimizerParameters<double> scales(base.size());
+  auto moved = transform->Clone();
+  for (unsigned int i = 0; i < base.size(); ++i)
+  {
+    auto p = base;
+    p[i] += delta;
+    moved->SetParameters(p);
+    double shift = 0.0;
+    for (const auto & x : points)
+      shift = std::max(shift, (moved->TransformPoint(x) - transform->TransformPoint(x)).GetNorm() / delta);
+    if (!(shift > 0.0))
+      throw std::runtime_error("PhysicalShiftScales: parameter " + std::to_string(i) + " has no effect");
+    scales[i] = std::pow(shift, static_cast<double>(power));
+  }
   return scales;
 }
 
