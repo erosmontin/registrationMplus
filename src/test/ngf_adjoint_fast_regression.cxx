@@ -82,7 +82,8 @@ BSpline::Pointer MakeBSpline(const Image *fixed)
 
 NGFMetric::DerivativeType Derivative(const Image *fixed, const Image *moving,
                                      itk::Transform<double, 3, 3> *transform,
-                                     bool reference, unsigned int threads)
+                                     bool reference, unsigned int threads,
+                                     double *valueOut = nullptr)
 {
     auto metric = NGFMetric::New();
     metric->SetFixedImage(fixed);
@@ -94,21 +95,28 @@ NGFMetric::DerivativeType Derivative(const Image *fixed, const Image *moving,
     metric->SetMovingNoise(0.5);
     metric->SetNumberOfWorkUnits(threads);
     metric->SetReferenceAdjoint(reference);
+    metric->SetUseBSplineGridCache(!reference);
     metric->Initialize();
     NGFMetric::MeasureType value;
     NGFMetric::DerivativeType derivative;
     metric->GetValueAndDerivative(transform->GetParameters(), value, derivative);
     if (!std::isfinite(value))
         throw std::runtime_error("non-finite NGF value");
+    if (valueOut)
+        *valueOut = value;
     return derivative;
 }
 
 void Check(const std::string &name, const Image *fixed, const Image *moving,
            itk::Transform<double, 3, 3> *transform)
 {
-    const auto reference = Derivative(fixed, moving, transform, true, 1);
-    const auto fast1 = Derivative(fixed, moving, transform, false, 1);
+    double referenceValue = 0.0, fastValue = 0.0;
+    const auto reference = Derivative(fixed, moving, transform, true, 1, &referenceValue);
+    const auto fast1 = Derivative(fixed, moving, transform, false, 1, &fastValue);
     const auto fast4 = Derivative(fixed, moving, transform, false, 4);
+    // Cached B-spline warp is bitwise identical to ResampleImageFilter.
+    if (referenceValue != fastValue)
+        throw std::runtime_error(name + ": value differs from ITK resampler path");
     double maxReference = 0.0, maxError = 0.0;
     for (unsigned int i = 0; i < reference.Size(); ++i)
     {
@@ -125,6 +133,32 @@ void Check(const std::string &name, const Image *fixed, const Image *moving,
               << " max relative diff=" << relative << std::endl;
     if (!(maxReference > 0.0) || relative > 1e-10)
         throw std::runtime_error(name + ": fast adjoint differs from reference");
+}
+// Grid cache reproduces BSplineTransform::TransformPoint bitwise at every grid voxel.
+void CheckGridCache(const Image *grid, BSpline *transform)
+{
+    itk::BSplineGridPointCache<3> cache;
+    cache.Update(transform, grid, 4);
+    std::size_t inside = 0;
+    for (std::size_t k = 0; k < cache.Size(); ++k)
+    {
+        BSpline::OutputPointType a, b;
+        BSpline::WeightsType wa, wb;
+        BSpline::ParameterIndexArrayType ia, ib;
+        bool insideA, insideB;
+        Image::PointType point;
+        grid->TransformIndexToPhysicalPoint(grid->ComputeIndex(static_cast<Image::OffsetValueType>(k)), point);
+        if (point != cache.Point(k))
+            throw std::runtime_error("grid cache point mismatch");
+        transform->TransformPoint(point, a, wa, ia, insideA);
+        cache.TransformPoint(transform, k, b, wb, ib, insideB);
+        if (insideA != insideB || a != b || (insideA && (wa != wb || ia != ib)))
+            throw std::runtime_error("grid cache TransformPoint mismatch at " + std::to_string(k));
+        inside += insideA;
+    }
+    if (inside == 0)
+        throw std::runtime_error("grid cache test has no inside points");
+    std::cout << "grid cache: " << inside << "/" << cache.Size() << " inside points bitwise equal" << std::endl;
 }
 } // namespace
 
@@ -173,6 +207,8 @@ int main()
         }
         Check("affine oblique", fixed, moving, affine);
         auto bspline = MakeBSpline(fixed);
+        CheckGridCache(fixed, bspline);
+        CheckGridCache(moving, bspline); // partly outside the B-spline domain
         Check("bspline oblique", fixed, moving, bspline);
     }
     catch (const std::exception &e)

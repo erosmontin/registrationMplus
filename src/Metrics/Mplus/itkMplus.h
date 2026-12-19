@@ -235,6 +235,9 @@ public:
 	/** Use the serial reference NGF adjoint accumulation (validation/fallback). */
 	itkGetMacro( NGFReferenceAdjoint, bool);
 	itkSetMacro( NGFReferenceAdjoint, bool);
+	/** Cached B-spline evaluation on the NGF grid (default on; off = ITK resampler). */
+	itkGetMacro( NGFUseBSplineGridCache, bool);
+	itkSetMacro( NGFUseBSplineGridCache, bool);
 
 	// ── Label-map / ROI metric (kappa term) ──────────────────────────────────
 	/** Integer label pixel type.  Short accommodates up to 32767 structures. */
@@ -447,6 +450,7 @@ protected:
 	bool m_ComputeOverlap;
 	bool m_NGFPrecomputeGradient;
 	bool m_NGFReferenceAdjoint;
+	bool m_NGFUseBSplineGridCache;
 	unsigned int m_SamplingSeed;
 	unsigned int m_OverlapPadding;
 	double       m_OverlapPaddingMM;	double       m_FocusROISamplingBoost;	double m_FixedImageThreshold;

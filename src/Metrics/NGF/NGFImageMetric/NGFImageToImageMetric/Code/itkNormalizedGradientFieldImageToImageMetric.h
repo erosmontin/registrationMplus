@@ -29,6 +29,7 @@
 #include "itkMyDefines.h"
 #include "itkImageToNGFFilter.h" 
 #include "itkNGFMetricKernel.h" 
+#include "itkBSplineGridPointCache.h"
 
 NS_BEGIN(itk)
 
@@ -175,6 +176,14 @@ public:
 	itkSetMacro( ReferenceAdjoint, bool);
 	itkBooleanMacro( ReferenceAdjoint);
 
+	/** Warp-then-gradient mode with a cubic BSplineTransform and a linear
+	 *  interpolator: evaluate the transform at the NGF grid through a cached
+	 *  per-point continuous index (bitwise identical to ITK) instead of
+	 *  ResampleImageFilter, and reuse it in the adjoint. Default on. */
+	itkGetMacro( UseBSplineGridCache, bool);
+	itkSetMacro( UseBSplineGridCache, bool);
+	itkBooleanMacro( UseBSplineGridCache);
+
 
 protected:
   NormalizedGradientFieldImageToImageMetric();
@@ -212,6 +221,14 @@ private:
 	double m_MovingNoise;
 	bool m_PrecomputeGradient;
 	bool m_ReferenceAdjoint;
+	bool m_UseBSplineGridCache;
+	mutable bool m_BSplineGridCacheActive;
+	mutable BSplineGridPointCache<TFixedImage::ImageDimension> m_BSplineGridCache;
+	mutable typename TransformedMovingImageType::Pointer m_WarpedMovingImage;
+
+  /** Warp the moving image onto the NGF grid with the B-spline grid cache.
+   *  Returns false when the cache does not apply (caller uses the resampler). */
+  bool WarpMovingWithBSplineGridCache() const;
 
   /** Parallel transform/parameter accumulation of the warp-then-gradient adjoint. */
   template <class TScalarAdjointImage>

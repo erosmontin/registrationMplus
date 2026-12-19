@@ -47,6 +47,8 @@ NormalizedGradientFieldImageToImageMetric<TFixedImage,TMovingImage>
 	m_MovingNoise=1;
 	m_PrecomputeGradient=false;
 	m_ReferenceAdjoint=false;
+	m_UseBSplineGridCache=true;
+	m_BSplineGridCacheActive=false;
 }
 
 
@@ -148,6 +150,9 @@ NormalizedGradientFieldImageToImageMetric<TFixedImage,TMovingImage>
 
     m_CachedMovingFieldParameters = this->m_Transform->GetParameters();
     m_CachedValueParameters.SetSize(0);
+    m_WarpedMovingImage = nullptr;
+    m_BSplineGridCache.Invalidate();
+    m_BSplineGridCacheActive = false;
 }
 
 template <class TFixedImage, class TMovingImage> 
@@ -198,11 +203,81 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::UpdateMovingField(
 	    UpdatePrecomputedMovingNGF();
 	else
 	{
-	    m_TransformMovingImageFilter->Modified();
+	    if (WarpMovingWithBSplineGridCache())
+	    {
+	        if (m_MovingNGFEvaluator->GetInput() != m_WarpedMovingImage.GetPointer())
+	            m_MovingNGFEvaluator->SetInput(m_WarpedMovingImage);
+	    }
+	    else
+	    {
+	        if (m_MovingNGFEvaluator->GetInput() != m_TransformMovingImageFilter->GetOutput())
+	            m_MovingNGFEvaluator->SetInput(m_TransformMovingImageFilter->GetOutput());
+	        m_TransformMovingImageFilter->Modified();
+	    }
 	    m_MovingNGFEvaluator->Modified();
 	    m_MovingNGFEvaluator->Update();
 	}
 	m_CachedMovingFieldParameters = parameters;
+}
+
+template <class FI, class MI>
+bool
+NormalizedGradientFieldImageToImageMetric<FI,MI>::WarpMovingWithBSplineGridCache() const
+{
+	typedef typename BSplineGridPointCache<FI::ImageDimension>::TransformType BSplineTransformType;
+	const auto* bspline = dynamic_cast<const BSplineTransformType*>(this->m_Transform.GetPointer());
+	m_BSplineGridCacheActive = m_UseBSplineGridCache && !m_PrecomputeGradient && bspline &&
+	    dynamic_cast<const LinearInterpolateImageFunction<MovingImageType, double>*>(
+	        this->m_Interpolator.GetPointer());
+	if (!m_BSplineGridCacheActive)
+	    return false;
+
+	if (!m_WarpedMovingImage)
+	{
+	    // Same output geometry as m_TransformMovingImageFilter.
+	    m_WarpedMovingImage = TransformedMovingImageType::New();
+	    typename TransformedMovingImageType::RegionType region;
+	    region.SetSize(this->m_FixedImage->GetLargestPossibleRegion().GetSize());
+	    m_WarpedMovingImage->SetRegions(region);
+	    m_WarpedMovingImage->SetOrigin(this->m_FixedImage->GetOrigin());
+	    m_WarpedMovingImage->SetSpacing(this->m_FixedImage->GetSpacing());
+	    m_WarpedMovingImage->SetDirection(this->m_FixedImage->GetDirection());
+	    m_WarpedMovingImage->Allocate();
+	}
+	const int threads = std::max<int>(1, static_cast<int>(this->GetNumberOfWorkUnits()));
+	m_BSplineGridCache.Update(bspline, m_WarpedMovingImage.GetPointer(), threads);
+
+	// Mirrors ResampleImageFilter's nonlinear path (default value 0, bounds-checked cast).
+	typedef typename TransformedMovingImageType::PixelType OutputPixelType;
+	const double lowest = static_cast<double>(NumericTraits<OutputPixelType>::NonpositiveMin());
+	const double highest = static_cast<double>(NumericTraits<OutputPixelType>::max());
+	OutputPixelType* output = m_WarpedMovingImage->GetBufferPointer();
+	// The interpolator may be shared (Mplus); bind it as ResampleImageFilter does.
+	this->m_Interpolator->SetInputImage(this->m_MovingImage);
+	const auto* interpolator = this->m_Interpolator.GetPointer();
+	const auto* moving = this->m_MovingImage.GetPointer();
+	const long long count = static_cast<long long>(m_BSplineGridCache.Size());
+#pragma omp parallel for schedule(static) num_threads(threads)
+	for (long long k = 0; k < count; ++k)
+	{
+	    typename BSplineTransformType::OutputPointType mapped;
+	    typename BSplineTransformType::WeightsType weights;
+	    typename BSplineTransformType::ParameterIndexArrayType indices;
+	    bool inside;
+	    m_BSplineGridCache.TransformPoint(bspline, static_cast<std::size_t>(k), mapped, weights, indices, inside);
+	    const auto cindex = moving->template TransformPhysicalPointToContinuousIndex<double, double>(mapped);
+	    if (interpolator->IsInsideBuffer(cindex))
+	    {
+	        const double value = interpolator->EvaluateAtContinuousIndex(cindex);
+	        output[k] = value < lowest ? static_cast<OutputPixelType>(lowest)
+	                  : value > highest ? static_cast<OutputPixelType>(highest)
+	                  : static_cast<OutputPixelType>(value);
+	    }
+	    else
+	        output[k] = OutputPixelType{};
+	}
+	m_WarpedMovingImage->Modified();
+	return true;
 }
 
 /**
@@ -884,6 +959,8 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::AccumulateWarpThenGradientDeri
     const std::size_t parametersPerDimension =
         bsplineTransform ? bsplineTransform->GetNumberOfParametersPerDimension() : 0;
     const int threads = std::max<int>(1, static_cast<int>(this->GetNumberOfWorkUnits()));
+    const bool useGridCache = bsplineTransform && m_BSplineGridCacheActive &&
+        m_BSplineGridCache.Size() == adjointCount;
 
 #pragma omp parallel for schedule(dynamic, 1) num_threads(threads)
     for (long long chunk = 0; chunk < static_cast<long long>(chunkCount); ++chunk)
@@ -902,18 +979,29 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::AccumulateWarpThenGradientDeri
             const auto index = scalarAdjoint->ComputeIndex(
                 static_cast<typename TScalarAdjointImage::OffsetValueType>(active[k]));
             typename FixedImageType::PointType fixedPoint;
-            m_MovingNGF->TransformIndexToPhysicalPoint(index, fixedPoint);
             typename MovingImageType::PointType mappedPoint;
             bool insideBSplineDomain = true;
-            if (bsplineTransform)
+            if (useGridCache)
             {
+                fixedPoint = m_BSplineGridCache.Point(active[k]);
+                m_BSplineGridCache.TransformPoint(bsplineTransform, active[k], mappedPoint,
+                                                  bsplineWeights, bsplineIndices, insideBSplineDomain);
+                if (!insideBSplineDomain)
+                    continue;
+            }
+            else if (bsplineTransform)
+            {
+                m_MovingNGF->TransformIndexToPhysicalPoint(index, fixedPoint);
                 bsplineTransform->TransformPoint(
                     fixedPoint, mappedPoint, bsplineWeights, bsplineIndices, insideBSplineDomain);
                 if (!insideBSplineDomain)
                     continue;
             }
             else
+            {
+                m_MovingNGF->TransformIndexToPhysicalPoint(index, fixedPoint);
                 mappedPoint = this->m_Transform->TransformPoint(fixedPoint);
+            }
 
             ContinuousIndex<double, Dim> continuousIndex;
             this->m_MovingImage->TransformPhysicalPointToContinuousIndex(mappedPoint, continuousIndex);
