@@ -256,6 +256,8 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   o.Get("moving_eta", m.movingEta);
   o.Get("ngf_spacing_mm", m.ngfSpacing);
   o.Get("ngf_precompute", m.ngfPrecompute);
+  o.Get("ngf_reference_adjoint", m.ngfReferenceAdjoint);
+  o.Get("ngf_bspline_cache", m.ngfBSplineGridCache);
   o.Get("normalize_mse", m.normalizeMSE);
   o.Get("normalize_gd", m.normalizeGD);
   o.Get("derivative_mode", m.derivativeMode);
@@ -301,6 +303,8 @@ inline Json MetricJson(const MetricSettings & m)
                { "moving_eta", m.movingEta },
                { "ngf_spacing_mm", m.ngfSpacing },
                { "ngf_precompute", m.ngfPrecompute },
+               { "ngf_reference_adjoint", m.ngfReferenceAdjoint },
+               { "ngf_bspline_cache", m.ngfBSplineGridCache },
                { "normalize_mse", m.normalizeMSE },
                { "normalize_gd", m.normalizeGD },
                { "derivative_mode", m.derivativeMode },

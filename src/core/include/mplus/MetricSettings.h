@@ -54,6 +54,8 @@ struct MetricSettings
   // NGF grid spacing (mm). Never finer than the working image spacing (see Registration).
   std::vector<double> ngfSpacing{ 4.0, 4.0, 4.0 };
   bool ngfPrecompute = false; // optional approximation, see ROADMAP known limitations
+  bool ngfReferenceAdjoint = false; // serial reference derivative (validation only)
+  bool ngfBSplineGridCache = true;  // cached B-spline grid points (bitwise identical)
   bool normalizeMSE = false;
   bool normalizeGD = false;
   int derivativeMode = 0;
@@ -118,6 +120,8 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   metric->SetNGFNumberOfSamples(SampleCount(s.ngf.sampling, numberOfPixels));
   metric->SetNGFSpacing(ngfSpacing);
   metric->SetNGFPrecomputeGradient(s.ngfPrecompute);
+  metric->SetNGFReferenceAdjoint(s.ngfReferenceAdjoint);
+  metric->SetNGFUseBSplineGridCache(s.ngfBSplineGridCache);
   if ((s.ngf.weight != 0.0 || s.ngf.derivative != 0.0) && (s.fixedEta == -1.0 || s.movingEta == -1.0))
     metric->SetAutoEstimateEta(true);
 
