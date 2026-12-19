@@ -10,11 +10,14 @@ Eta is defined as the Habe rdefinition of NGF, different by the itk implemntatio
 #include "itkLinearInterpolateImageFunction.h"
 #include "itkVectorLinearInterpolateImageFunction.h"
 #include "itkMeanSquaresImageToImageMetric.h"
+#include "itkMplusMeanSquaresImageToImageMetric.h"
 #include "itkMutualInformationHistogramImageToImageMetric.h"
 #include "itkNormalizedCorrelationImageToImageMetric.h"
 #include "itkGradientDifferenceImageToImageMetric.h"
 #include "itkNMIFromMattes.h"
 #include <map>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -139,6 +142,9 @@ public:
 
 	itkGetMacro( NumberOfThreads, unsigned int);
 	itkSetMacro( NumberOfThreads, unsigned int);
+
+	itkGetMacro( SamplingSeed, unsigned int);
+	itkSetMacro( SamplingSeed, unsigned int);
 	
 	
 	itkGetMacro( Evaluator, char);
@@ -437,6 +443,7 @@ protected:
 	bool   m_AutoEstimateEta;
 	bool m_ComputeOverlap;
 	bool m_NGFPrecomputeGradient;
+	unsigned int m_SamplingSeed;
 	unsigned int m_OverlapPadding;
 	double       m_OverlapPaddingMM;	double       m_FocusROISamplingBoost;	double m_FixedImageThreshold;
 	bool   m_UseFixedImageThreshold;
@@ -493,10 +500,15 @@ protected:
 	Mplus();
 	virtual ~Mplus();
 	void PrintSelf(std::ostream & os, Indent indent) const;
+	int GetMetricSamplingSeed(unsigned int stream) const
+	{
+		const std::uint64_t seed = static_cast<std::uint64_t>(m_SamplingSeed) + stream;
+		return static_cast<int>(seed % static_cast<std::uint64_t>(std::numeric_limits<int>::max()));
+	}
 	typedef MattesMutualInformationImageToImageMetric<FixedImageType,MovingImageType> MattesType;
 	typedef NormalizedGradientFieldImageToImageMetric<FixedImageType,MovingImageType> NGFType;
 	typedef LinearInterpolateImageFunction<FixedImageType,double > LFType;
-	typedef MeanSquaresImageToImageMetric<FixedImageType,MovingImageType> MSEType;
+	typedef MplusMeanSquaresImageToImageMetric<FixedImageType,MovingImageType> MSEType;
 	typedef NormalizedCorrelationImageToImageMetric<FixedImageType,MovingImageType>    NCType;
 	typedef GradientDifferenceImageToImageMetric<FixedImageType,MovingImageType>       GDType;
 	typedef NMIFromMattesMetric<FixedImageType,MovingImageType> NMIType;
@@ -599,4 +611,3 @@ private:
 #endif
 
 #endif
-

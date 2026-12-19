@@ -19,11 +19,33 @@
 #define itkNGFMetricKernel_txx
 
 #include <iostream>
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #ifdef HAVE_BOOST
 #include <boost/static_assert.hpp>
 #endif
 
 NS_BEGIN(itk)
+
+template <class MovingGF, class FixedGF>
+void NGFKernel<MovingGF,FixedGF>::MovingDerivative(
+    MV& result, const MV& moving, const FV& fixed) const
+{
+	const Real epsilonScale =
+	    static_cast<Real>(std::cbrt(std::numeric_limits<Real>::epsilon()));
+	for (unsigned long component = 0; component < result.Size(); ++component)
+	{
+		const Real step = epsilonScale *
+		    static_cast<Real>(std::max(1.0, std::abs(static_cast<double>(moving[component]))));
+		MV plus = moving;
+		MV minus = moving;
+		plus[component] += step;
+		minus[component] -= step;
+		result[component] =
+		    (Value(plus, fixed) - Value(minus, fixed)) / (2.0 * step);
+	}
+}
 
 //
 // Implementation of scalar product based evaluator 
@@ -50,6 +72,15 @@ NGFScalarKernel<MovingGF,FixedGF>::Gradient(MV& result,
 		result[i] = - 2.0 * v * (gradmoving[i].Value() * fixed); 
 	
 	return -v * v; 
+}
+
+template <class MovingGF, class FixedGF>
+void NGFScalarKernel<MovingGF,FixedGF>::MovingDerivative(
+    MV& result, const MV& moving, const FV& fixed) const
+{
+	const Real dot = moving * fixed;
+	for (unsigned long component = 0; component < result.Size(); ++component)
+		result[component] = -2.0 * dot * fixed[component];
 }
 
 #if defined(_MSC_VER) && _MSC_VER < 1310 
@@ -156,6 +187,18 @@ NGFCrossKernel<MovingGF,FixedGF>::Gradient(MV& result,
 	return x * x; 
 }
 
+template <class MovingGF, class FixedGF>
+void NGFCrossKernel<MovingGF,FixedGF>::MovingDerivative(
+    MV& result, const MV& moving, const FV& fixed) const
+{
+	const Real dotMovingFixed = moving * fixed;
+	const Real dotFixedFixed = fixed * fixed;
+	for (unsigned long component = 0; component < result.Size(); ++component)
+		result[component] =
+		    2.0 * (dotFixedFixed * moving[component] -
+		           dotMovingFixed * fixed[component]);
+}
+
 
 //
 // Implementation of scaled difference based evaluator 
@@ -199,6 +242,23 @@ NGFScaledDeltaKernel<MovingGF,FixedGF>::Gradient(MV& result,
 	return 0.5 * helper0 * helper0; 
 }
 
+template <class MovingGF, class FixedGF>
+void NGFScaledDeltaKernel<MovingGF,FixedGF>::MovingDerivative(
+    MV& result, const MV& moving, const FV& fixed) const
+{
+	const Real dot_mf = moving * fixed;
+	const Real dot_mm = moving * moving;
+	const Real dot_ff = fixed * fixed;
+	const Real f = dot_mm * dot_ff;
+	const Real cxy = f != 0.0 ? dot_mf / std::sqrt(f) : 0.0;
+	const Real dotrsbymm = dot_mm != 0.0 ? dot_mf / dot_mm : 0.0;
+	const Real helper0 = dot_ff - dot_mf * cxy;
+	const Real helper = -helper0 * cxy;
+	for (unsigned long component = 0; component < result.Size(); ++component)
+		result[component] =
+		    helper * (2.0 * fixed[component] - dotrsbymm * moving[component]);
+}
+
 //
 // Implementation of the delta cost evalator 
 // Considers gradients only similar if they point in the same direction 
@@ -210,6 +270,15 @@ NGFDeltaKernel<MovingGF,FixedGF>::Value(const MV& moving, const FV& fixed)const
 {
 	Real v = (moving - fixed) * fixed; 
 	return v * v; 
+}
+
+template <class MovingGF, class FixedGF>
+void NGFDeltaKernel<MovingGF,FixedGF>::MovingDerivative(
+    MV& result, const MV& moving, const FV& fixed) const
+{
+	const Real value = (moving - fixed) * fixed;
+	for (unsigned long component = 0; component < result.Size(); ++component)
+		result[component] = 2.0 * value * fixed[component];
 }
 
 template <class MovingGF, class FixedGF> 
@@ -251,6 +320,15 @@ NGFDelta2Kernel<MovingGF,FixedGF>::Gradient(MV& result,
 	for (unsigned long i = 0; i < result.Size(); ++i) 
 		result[i] = 4.0 * v * (gradmoving[i].Value() * moving); 
 	return v * v; 
+}
+
+template <class MovingGF, class FixedGF>
+void NGFDelta2Kernel<MovingGF,FixedGF>::MovingDerivative(
+    MV& result, const MV& moving, const FV& fixed) const
+{
+	const Real value = (moving - fixed) * (moving + fixed);
+	for (unsigned long component = 0; component < result.Size(); ++component)
+		result[component] = 4.0 * value * moving[component];
 }
 
 NS_END(itk)

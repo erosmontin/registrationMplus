@@ -120,50 +120,63 @@ NMIFromMattesMetric<TFixedImage, TMovingImage>
         if (movingMarginal[mBin] > kEps)
             logMoving[mBin] = std::log(movingMarginal[mBin]);
 
-    // Joint PDF log table
-    // Access via index type: [param, moving, fixed]
-    typename Superclass::JointPDFDerivativesType::IndexType idx;
-
-    for (unsigned int p = 0; p < nParams; ++p)
+    // Precompute entropy weights once; the parameter axis is contiguous in
+    // ITK's [parameter, moving-bin, fixed-bin] derivative image.
+    std::vector<double> jointEntropyWeights(
+        static_cast<std::size_t>(nBins) * nBins, 1.0);
+    typename Superclass::JointPDFType::IndexType jointIndex;
+    for (unsigned int fBin = 0; fBin < nBins; ++fBin)
     {
-        idx[0] = static_cast<long>(p);
-        double dHFM = 0.0;
-        double dHM  = 0.0;
-
+        jointIndex[1] = static_cast<long>(fBin);
         for (unsigned int mBin = 0; mBin < nBins; ++mBin)
         {
-            idx[1] = static_cast<long>(mBin);
-            double sumOverFixed = 0.0;  // sum_f d/dp p(f,m)
+            jointIndex[0] = static_cast<long>(mBin);
+            const double pjoint = static_cast<double>(jointPDF->GetPixel(jointIndex));
+            if (pjoint > kEps)
+                jointEntropyWeights[static_cast<std::size_t>(mBin) * nBins + fBin] =
+                    1.0 + std::log(pjoint);
+        }
+    }
 
-            for (unsigned int fBin = 0; fBin < nBins; ++fBin)
+    const auto derivativeRegion = jointPDFDeriv->GetBufferedRegion();
+    const auto derivativeStart = derivativeRegion.GetIndex();
+    const auto * derivativeBuffer = jointPDFDeriv->GetBufferPointer();
+    std::vector<double> movingMarginalDerivatives(
+        static_cast<std::size_t>(nBins) * nParams, 0.0);
+    typename Superclass::JointPDFDerivativesType::IndexType derivativeIndex =
+        derivativeStart;
+
+    for (unsigned int mBin = 0; mBin < nBins; ++mBin)
+    {
+        derivativeIndex[1] = derivativeStart[1] + static_cast<long>(mBin);
+        for (unsigned int fBin = 0; fBin < nBins; ++fBin)
+        {
+            derivativeIndex[0] = derivativeStart[0];
+            derivativeIndex[2] = derivativeStart[2] + static_cast<long>(fBin);
+            const auto parameterOffset = jointPDFDeriv->ComputeOffset(derivativeIndex);
+            const double entropyWeight =
+                jointEntropyWeights[static_cast<std::size_t>(mBin) * nBins + fBin];
+            double * marginalDerivatives =
+                movingMarginalDerivatives.data() + static_cast<std::size_t>(mBin) * nParams;
+
+            for (unsigned int p = 0; p < nParams; ++p)
             {
-                idx[2] = static_cast<long>(fBin);
-                const double dpjoint = static_cast<double>(
-                    jointPDFDeriv->GetPixel(idx));
-                if (dpjoint == 0.0) continue;
+                const double dpjoint =
+                    static_cast<double>(derivativeBuffer[parameterOffset + p]);
+                if (dpjoint == 0.0)
+                    continue;
 
-                // grad H(F,M) term
-                typename Superclass::JointPDFType::IndexType jidx;
-                jidx[0] = static_cast<long>(mBin);
-                jidx[1] = static_cast<long>(fBin);
-                const double pjoint = static_cast<double>(jointPDF->GetPixel(jidx));
-                if (pjoint > kEps)
-                    dHFM -= (1.0 + std::log(pjoint)) * dpjoint;
-                else
-                    dHFM -= dpjoint;  // lim p->0: (1+log p)*dp → dp
-
-                sumOverFixed += dpjoint;
+                gradHFM[p] -= entropyWeight * dpjoint;
+                marginalDerivatives[p] += dpjoint;
             }
-
-            // grad H(M) term
-            if (movingMarginal[mBin] > kEps)
-                dHM -= (1.0 + logMoving[mBin]) * sumOverFixed;
-            else
-                dHM -= sumOverFixed;
         }
 
-        gradHFM[p] = dHFM;
-        gradHM[p]  = dHM;
+        const double marginalEntropyWeight =
+            movingMarginal[mBin] > kEps ? 1.0 + logMoving[mBin] : 1.0;
+        const double * marginalDerivatives =
+            movingMarginalDerivatives.data() + static_cast<std::size_t>(mBin) * nParams;
+        for (unsigned int p = 0; p < nParams; ++p)
+            gradHM[p] -= marginalEntropyWeight * marginalDerivatives[p];
     }
 }
 
@@ -247,4 +260,3 @@ NMIFromMattesMetric<TFixedImage, TMovingImage>
 } // end namespace itk
 
 #endif // __itkNMIFromMattes_hxx
-

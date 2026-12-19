@@ -20,11 +20,20 @@ PURPOSE.  See the above copyright notices for more information.
 #include "itkNormalizedGradientFieldImageToImageMetric.h"
 #include "itkNumericTraits.h"
 #include "itkImageRegionConstIteratorWithIndex.h"
+#include "itkImageRegionIteratorWithIndex.h"
+#include "itkBSplineTransform.h"
+#include "itkContinuousIndex.h"
+#include "itkLinearInterpolateImageFunction.h"
 //#include "itkVectorBSplineInterpolateImageFunction.h"
 #include <itkScaleTransform.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <iostream>
 #include <iomanip>
 #include <cstdio>
+#include <limits>
+#include <vector>
 
 NS_BEGIN(itk)
 
@@ -52,6 +61,7 @@ NormalizedGradientFieldImageToImageMetric<TFixedImage,TMovingImage>
 	Superclass::Initialize();
 	
 	m_MovingNGFEvaluator =  ImageToNGFFilter<TransformedMovingImageType>::New(); 
+	m_MovingNGFEvaluator->SetPreserveRawGradient(!m_PrecomputeGradient);
 	
 	m_TransformMovingImageFilter = TransformMovingImageFilterType::New();
 	
@@ -89,9 +99,7 @@ NormalizedGradientFieldImageToImageMetric<TFixedImage,TMovingImage>
 		m_GradientFilters[i]->SetOperator( m_GradientOperators[i] );
 		
 		m_GradientFilters[i]->SetInput( m_MovingNGF );
-		
-		m_GradientFilters[i]->UpdateLargestPossibleRegion();
-		m_GradientComponent[i] = m_GradientFilters[i]->GetOutput(); 
+		m_GradientComponent[i] = m_GradientFilters[i]->GetOutput();
 	}
 
 	if (!m_Evaluator.get())
@@ -130,20 +138,15 @@ NormalizedGradientFieldImageToImageMetric<TFixedImage,TMovingImage>
 
 		// reconnect gradient-of-NGF filters to the resampled field
 		for (unsigned int i = 0; i < TMovingImage::ImageDimension; ++i)
-		{
 			m_GradientFilters[i]->SetInput(m_MovingNGF);
-			m_GradientFilters[i]->UpdateLargestPossibleRegion();
-			m_GradientComponent[i] = m_GradientFilters[i]->GetOutput();
-		}
 
 		std::cout << "[NGF] Precompute-gradient mode enabled: moving NGF "
 		             "computed once and will be resampled each iteration."
 		          << std::endl;
 	}
 
+    m_CachedMovingFieldParameters = this->m_Transform->GetParameters();
     m_CachedValueParameters.SetSize(0);
-    m_CachedParameters = this->m_Transform->GetParameters();
-    m_CachedGradient = this->GetGradient(m_CachedParameters);
 }
 
 template <class TFixedImage, class TMovingImage> 
@@ -181,6 +184,26 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::UpdatePrecomputedMovingNGF() c
 	// m_MovingNGF already points to the resampler output
 }
 
+template <class FI, class MI>
+void
+NormalizedGradientFieldImageToImageMetric<FI,MI>::UpdateMovingField(
+	const TransformParametersType& parameters) const
+{
+	if (parameters == m_CachedMovingFieldParameters)
+	    return;
+
+	this->m_Transform->SetParameters(parameters);
+	if (m_PrecomputeGradient)
+	    UpdatePrecomputedMovingNGF();
+	else
+	{
+	    m_TransformMovingImageFilter->Modified();
+	    m_MovingNGFEvaluator->Modified();
+	    m_MovingNGFEvaluator->Update();
+	}
+	m_CachedMovingFieldParameters = parameters;
+}
+
 /**
  * Get the value of the similarity measure
  */
@@ -190,83 +213,614 @@ void NormalizedGradientFieldImageToImageMetric<FI,MI>::GetDerivative(
     const TransformParametersType & parameters,
     DerivativeType  & derivative ) const
 {
-    if (!m_CachedGradient || parameters != m_CachedParameters) {
-        m_CachedGradient = this->GetGradient(parameters);
-        m_CachedParameters = parameters;
-    }
-    typename MovingNGFType::Pointer gradient = m_CachedGradient;
+    UpdateMovingField(parameters);
     const unsigned int ParametersDimension = this->GetNumberOfParameters();
     derivative = DerivativeType( ParametersDimension );
     derivative.Fill( NumericTraits<ITK_TYPENAME DerivativeType::ValueType>::Zero );
-
-    // Get region and size
-    const RegionType& region = this->GetFixedImageRegion();
-    const size_t numPixels = region.GetNumberOfPixels();
-
-    // Use raw buffer pointers for cache-friendly access
-    const auto* gradientBuffer = gradient->GetBufferPointer();
-
-    int numThreads = 1;
-    #ifdef _OPENMP
-    numThreads = omp_get_max_threads();
-    #endif
-    std::vector<DerivativeType> threadDerivatives(numThreads, DerivativeType(ParametersDimension));
-    for (int t = 0; t < numThreads; ++t)
-        threadDerivatives[t].Fill(NumericTraits<typename DerivativeType::ValueType>::Zero);
-
-    #pragma omp parallel
+    if (!m_PrecomputeGradient)
     {
-        int tid = 0;
-        #ifdef _OPENMP
-        tid = omp_get_thread_num();
-        #endif
+        ComputeWarpThenGradientDerivative(derivative);
+        return;
+    }
+    ComputePrecomputedFieldDerivative(derivative);
+}
 
-        itk::ImageRegionConstIteratorWithIndex<FixedNGFType> ifi(m_FixedNGF, region);
-        // Advance iterator to the correct starting point for this thread
-        size_t idx = 0;
-        size_t start = 0, end = numPixels;
-        #ifdef _OPENMP
-        size_t chunk = (numPixels + omp_get_num_threads() - 1) / omp_get_num_threads();
-        start = tid * chunk;
-        end = std::min(numPixels, (tid + 1) * chunk);
-        #endif
-        TransformJacobianType jacobian(FI::ImageDimension,ParametersDimension);
-        for (; idx < start && !ifi.IsAtEnd(); ++idx, ++ifi) {}
+template <class FI, class MI>
+void
+NormalizedGradientFieldImageToImageMetric<FI,MI>::ComputePrecomputedFieldDerivative(
+    DerivativeType& derivative) const
+{
+    const RegionType& region = this->GetFixedImageRegion();
+    const size_t pixelCount = region.GetNumberOfPixels();
+    if (pixelCount == 0)
+        return;
 
-        for (; idx < end && !ifi.IsAtEnd(); ++idx, ++ifi) {
-            typename FixedImageType::IndexType index = ifi.GetIndex();
-            typename FixedImageType::PointType inputPoint;
-            this->m_FixedImage->TransformIndexToPhysicalPoint(index, inputPoint);
-            this->m_Transform->ComputeJacobianWithRespectToParameters(inputPoint,jacobian);
-            const auto& gradVec = gradientBuffer[idx];
+    const auto& movingRegion = m_PrecomputedMovingNGF->GetBufferedRegion();
+    const auto movingStart = movingRegion.GetIndex();
+    const auto movingSize = movingRegion.GetSize();
+    typename MovingNGFType::IndexType movingEnd;
+    for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+        movingEnd[axis] = movingStart[axis] +
+            static_cast<typename MovingNGFType::IndexType::IndexValueType>(movingSize[axis]) - 1;
 
-            for (unsigned int par = 0; par < ParametersDimension; ++par) {
-                bool allZero = true;
-                for (unsigned int dim = 0; dim < FI::ImageDimension; ++dim) {
-                    if (jacobian(dim, par) != 0.0) {
-                        allZero = false;
-                        break;
+    const auto inverseDirection = m_PrecomputedMovingNGF->GetInverseDirection();
+    const auto movingSpacing = m_PrecomputedMovingNGF->GetSpacing();
+    typedef std::array<double, MI::ImageDimension> VectorComponentType;
+    typedef std::array<VectorComponentType, MI::ImageDimension> IndexGradientType;
+    TransformJacobianType jacobian(FI::ImageDimension, this->GetNumberOfParameters());
+    typedef BSplineTransform<double, MI::ImageDimension, 3> BSplineTransformType;
+    const auto* bsplineTransform =
+        dynamic_cast<const BSplineTransformType*>(this->m_Transform.GetPointer());
+    typename BSplineTransformType::WeightsType bsplineWeights;
+    typename BSplineTransformType::ParameterIndexArrayType bsplineIndices;
+    if (bsplineTransform)
+    {
+        bsplineWeights.SetSize(bsplineTransform->GetNumberOfWeights());
+        bsplineIndices.SetSize(bsplineTransform->GetNumberOfWeights());
+    }
+
+    ImageRegionConstIteratorWithIndex<FixedNGFType> fixedIt(m_FixedNGF, region);
+    for (fixedIt.GoToBegin(); !fixedIt.IsAtEnd(); ++fixedIt)
+    {
+        typename FixedImageType::PointType fixedPoint;
+        this->m_FixedImage->TransformIndexToPhysicalPoint(fixedIt.GetIndex(), fixedPoint);
+        typename MovingImageType::PointType mappedPoint;
+        if (bsplineTransform)
+        {
+            bool insideBSplineDomain = true;
+            bsplineTransform->TransformPoint(
+                fixedPoint, mappedPoint, bsplineWeights, bsplineIndices, insideBSplineDomain);
+            // Outside its domain the B-spline has a zero Jacobian.
+            if (!insideBSplineDomain)
+                continue;
+        }
+        else
+            mappedPoint = this->m_Transform->TransformPoint(fixedPoint);
+
+        ContinuousIndex<double, MI::ImageDimension> continuousIndex;
+        if (!m_PrecomputedMovingNGF->TransformPhysicalPointToContinuousIndex(
+                mappedPoint, continuousIndex))
+            continue;
+
+        std::array<typename MovingNGFType::IndexType::IndexValueType, MI::ImageDimension>
+            lowerIndex;
+        std::array<bool, MI::ImageDimension> isKnot;
+        std::array<unsigned int, MI::ImageDimension> knotBit;
+        std::array<unsigned int, MI::ImageDimension> knotAxes;
+        unsigned int knotCount = 0;
+        bool insideBuffer = true;
+        for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+        {
+            const double coordinate = continuousIndex[axis];
+            if (coordinate < static_cast<double>(movingStart[axis]) - 0.5 ||
+                coordinate >= static_cast<double>(movingEnd[axis]) + 0.5)
+            {
+                insideBuffer = false;
+                break;
+            }
+
+            const double nearestInteger = std::round(coordinate);
+            const double tolerance = 1e-10 * std::max(1.0, std::abs(coordinate));
+            isKnot[axis] = std::abs(coordinate - nearestInteger) <= tolerance;
+            // A knot can be represented as n - epsilon; anchor both adjacent
+            // cells at n rather than at floor(n - epsilon).
+            lowerIndex[axis] =
+                static_cast<typename MovingNGFType::IndexType::IndexValueType>(
+                    isKnot[axis] ? nearestInteger : std::floor(coordinate));
+            if (isKnot[axis])
+            {
+                knotBit[axis] = knotCount;
+                knotAxes[knotCount++] = axis;
+            }
+        }
+        if (!insideBuffer)
+            continue;
+
+        const std::size_t patternCount = std::size_t{1} << knotCount;
+        std::array<IndexGradientType, std::size_t{1} << MI::ImageDimension>
+            cellGradients;
+        for (std::size_t pattern = 0; pattern < patternCount; ++pattern)
+        {
+            typename MovingNGFType::IndexType cellIndex;
+            for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+            {
+                cellIndex[axis] = lowerIndex[axis];
+                if (isKnot[axis] &&
+                    (pattern & (std::size_t{1} << knotBit[axis])) == 0)
+                    --cellIndex[axis];
+            }
+
+            auto& cellGradient = cellGradients[pattern];
+            for (auto& axisGradient : cellGradient)
+                axisGradient.fill(0.0);
+            for (std::size_t corner = 0;
+                 corner < (std::size_t{1} << MI::ImageDimension);
+                 ++corner)
+            {
+                typename MovingNGFType::IndexType pixelIndex;
+                for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+                    pixelIndex[axis] = std::max(movingStart[axis],
+                        std::min(movingEnd[axis], cellIndex[axis] +
+                            ((corner & (std::size_t{1} << axis)) != 0 ? 1 : 0)));
+
+                const auto& pixel = m_PrecomputedMovingNGF->GetPixel(pixelIndex);
+                for (unsigned int derivativeAxis = 0;
+                     derivativeAxis < MI::ImageDimension;
+                     ++derivativeAxis)
+                {
+                    double derivativeWeight =
+                        (corner & (std::size_t{1} << derivativeAxis)) != 0 ? 1.0 : -1.0;
+                    for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+                    {
+                        if (axis == derivativeAxis)
+                            continue;
+                        const bool upper = (corner & (std::size_t{1} << axis)) != 0;
+                        const double fraction = continuousIndex[axis] -
+                            static_cast<double>(cellIndex[axis]);
+                        derivativeWeight *= upper ? fraction : 1.0 - fraction;
                     }
+                    for (unsigned int component = 0;
+                         component < MI::ImageDimension;
+                         ++component)
+                        cellGradient[derivativeAxis][component] +=
+                            static_cast<double>(pixel[component]) * derivativeWeight;
                 }
-                if (allZero) continue;
+            }
+        }
 
-                RealType sum = NumericTraits<RealType>::ZeroValue();
-                for (unsigned int dim = 0; dim < FI::ImageDimension; ++dim) {
-                    auto jacobianValue = jacobian(dim, par);
-                    auto gradientValue = gradVec[dim];
-                    if (jacobianValue != 0.0 && gradientValue != 0.0) {
-                        sum += jacobianValue * gradientValue;
-                    }
+        typename MovingNGFType::PixelType movingDerivative;
+        m_Evaluator->MovingDerivative(
+            movingDerivative, m_MovingNGF->GetPixel(fixedIt.GetIndex()), fixedIt.Get());
+
+        const auto accumulateParameterDerivative =
+            [&](unsigned int parameter, const VectorComponentType& indexVelocity)
+        {
+            std::size_t plusPattern = 0;
+            std::size_t minusPattern = 0;
+            for (unsigned int knot = 0; knot < knotCount; ++knot)
+            {
+                const unsigned int axis = knotAxes[knot];
+                const std::size_t bit = std::size_t{1} << knotBit[axis];
+                if (indexVelocity[axis] >= 0.0)
+                    plusPattern |= bit;
+                else
+                    minusPattern |= bit;
+            }
+
+            double plusDerivative = 0.0;
+            double minusDerivative = 0.0;
+            for (unsigned int indexAxis = 0;
+                 indexAxis < MI::ImageDimension;
+                 ++indexAxis)
+                for (unsigned int component = 0;
+                     component < MI::ImageDimension;
+                     ++component)
+                {
+                    plusDerivative += movingDerivative[component] *
+                        cellGradients[plusPattern][indexAxis][component] *
+                        indexVelocity[indexAxis];
+                    minusDerivative += movingDerivative[component] *
+                        cellGradients[minusPattern][indexAxis][component] *
+                        indexVelocity[indexAxis];
                 }
-                threadDerivatives[tid][par] += sum;
+            derivative[parameter] +=
+                0.5 * (plusDerivative + minusDerivative) /
+                static_cast<double>(pixelCount);
+        };
+
+        if (bsplineTransform)
+        {
+            const auto parametersPerDimension =
+                bsplineTransform->GetNumberOfParametersPerDimension();
+            for (unsigned int weightIndex = 0; weightIndex < bsplineWeights.Size(); ++weightIndex)
+                for (unsigned int physicalAxis = 0;
+                     physicalAxis < MI::ImageDimension;
+                     ++physicalAxis)
+                {
+                    VectorComponentType indexVelocity{};
+                    for (unsigned int indexAxis = 0; indexAxis < MI::ImageDimension; ++indexAxis)
+                        indexVelocity[indexAxis] =
+                            inverseDirection[indexAxis][physicalAxis] *
+                            bsplineWeights[weightIndex] / movingSpacing[indexAxis];
+                    accumulateParameterDerivative(static_cast<unsigned int>(
+                        bsplineIndices[weightIndex] + physicalAxis * parametersPerDimension),
+                        indexVelocity);
+                }
+        }
+        else
+        {
+            this->m_Transform->ComputeJacobianWithRespectToParameters(fixedPoint, jacobian);
+            for (unsigned int parameter = 0;
+                 parameter < this->GetNumberOfParameters();
+                 ++parameter)
+            {
+                VectorComponentType indexVelocity{};
+                for (unsigned int indexAxis = 0; indexAxis < MI::ImageDimension; ++indexAxis)
+                    for (unsigned int physicalAxis = 0;
+                         physicalAxis < MI::ImageDimension;
+                         ++physicalAxis)
+                        indexVelocity[indexAxis] +=
+                            inverseDirection[indexAxis][physicalAxis] *
+                            jacobian(physicalAxis, parameter) / movingSpacing[indexAxis];
+                accumulateParameterDerivative(parameter, indexVelocity);
+            }
+        }
+    }
+}
+
+template <class FI, class MI>
+void
+NormalizedGradientFieldImageToImageMetric<FI,MI>::ComputeWarpThenGradientDerivative(
+    DerivativeType& derivative) const
+{
+    const double eta = m_MovingNGFEvaluator->GetEffectiveEta();
+    const double noise = m_MovingNGFEvaluator->GetNoise();
+    const RegionType& metricRegion = this->GetFixedImageRegion();
+    const size_t metricPixelCount = metricRegion.GetNumberOfPixels();
+    if (metricPixelCount == 0)
+        return;
+
+    const auto rawGradient = m_MovingNGFEvaluator->GetRawGradient();
+    if (!rawGradient)
+        itkExceptionMacro("NGF raw gradient is unavailable for warp-then-gradient derivative");
+
+    typedef CovariantVector<double, FI::ImageDimension> AdjointVectorPixelType;
+    typedef Image<AdjointVectorPixelType, FI::ImageDimension> AdjointVectorImageType;
+    typename AdjointVectorImageType::Pointer gradientAdjoint = AdjointVectorImageType::New();
+    gradientAdjoint->CopyInformation(rawGradient);
+    gradientAdjoint->SetRegions(rawGradient->GetLargestPossibleRegion());
+    gradientAdjoint->Allocate();
+    AdjointVectorPixelType zero;
+    zero.Fill(0.0);
+    gradientAdjoint->FillBuffer(zero);
+
+    double valueDerivativeByEta = 0.0;
+    ImageRegionConstIterator<MovingNGFType> movingNGF(m_MovingNGF, metricRegion);
+    ImageRegionConstIterator<FixedNGFType> fixedNGF(m_FixedNGF, metricRegion);
+    ImageRegionConstIterator<MovingNGFType> rawGradientIt(rawGradient, metricRegion);
+    for (; !movingNGF.IsAtEnd(); ++movingNGF, ++fixedNGF, ++rawGradientIt)
+    {
+        const auto& moving = movingNGF.Get();
+        const auto& raw = rawGradientIt.Get();
+        typename MovingNGFType::PixelType movingDerivative;
+        m_Evaluator->MovingDerivative(movingDerivative, moving, fixedNGF.Get());
+        double rawNormSquared = 0.0;
+        double derivativeDotRaw = 0.0;
+        for (unsigned int axis = 0; axis < FI::ImageDimension; ++axis)
+        {
+            rawNormSquared += static_cast<double>(raw[axis]) * raw[axis];
+            derivativeDotRaw +=
+                static_cast<double>(movingDerivative[axis]) * raw[axis];
+        }
+
+        const double denominatorSquared = rawNormSquared + eta * eta;
+        if (!(denominatorSquared > 0.0))
+            continue;
+        const double denominator = std::sqrt(denominatorSquared);
+        const double denominatorCubed = denominatorSquared * denominator;
+        valueDerivativeByEta -= eta * derivativeDotRaw / denominatorCubed;
+
+        AdjointVectorPixelType localAdjoint;
+        for (unsigned int axis = 0; axis < FI::ImageDimension; ++axis)
+            localAdjoint[axis] =
+                (static_cast<double>(movingDerivative[axis]) / denominator -
+                 static_cast<double>(raw[axis]) * derivativeDotRaw /
+                     denominatorCubed) /
+                static_cast<double>(metricPixelCount);
+        gradientAdjoint->SetPixel(movingNGF.GetIndex(), localAdjoint);
+    }
+    valueDerivativeByEta /= static_cast<double>(metricPixelCount);
+
+    const auto& fullRegion = rawGradient->GetLargestPossibleRegion();
+    const auto& spacing = rawGradient->GetSpacing();
+    const auto& direction = rawGradient->GetDirection();
+    const auto fullStart = fullRegion.GetIndex();
+    const auto fullSize = fullRegion.GetSize();
+    typename MovingNGFType::IndexType fullEnd;
+    for (unsigned int axis = 0; axis < FI::ImageDimension; ++axis)
+        fullEnd[axis] = fullStart[axis] +
+            static_cast<typename MovingNGFType::IndexType::IndexValueType>(fullSize[axis]) - 1;
+
+    if (eta > std::numeric_limits<double>::epsilon() && noise != 0.0)
+    {
+        ImageRegionConstIteratorWithIndex<MovingNGFType> rawIt(rawGradient, fullRegion);
+        for (rawIt.GoToBegin(); !rawIt.IsAtEnd(); ++rawIt)
+        {
+            const auto& raw = rawIt.Get();
+            double rawNormSquared = 0.0;
+            for (unsigned int axis = 0; axis < FI::ImageDimension; ++axis)
+                rawNormSquared += static_cast<double>(raw[axis]) * raw[axis];
+            if (!(rawNormSquared > 0.0))
+                continue;
+
+            const double scale = valueDerivativeByEta * noise /
+                (static_cast<double>(fullRegion.GetNumberOfPixels()) *
+                 std::sqrt(rawNormSquared));
+            auto adjoint = gradientAdjoint->GetPixel(rawIt.GetIndex());
+            for (unsigned int axis = 0; axis < FI::ImageDimension; ++axis)
+                adjoint[axis] += scale * raw[axis];
+            gradientAdjoint->SetPixel(rawIt.GetIndex(), adjoint);
+        }
+    }
+
+    typedef Image<double, FI::ImageDimension> ScalarAdjointImageType;
+    typename ScalarAdjointImageType::Pointer scalarAdjoint = ScalarAdjointImageType::New();
+    scalarAdjoint->CopyInformation(rawGradient);
+    scalarAdjoint->SetRegions(fullRegion);
+    scalarAdjoint->Allocate();
+    scalarAdjoint->FillBuffer(0.0);
+    ImageRegionConstIteratorWithIndex<AdjointVectorImageType> gradientAdjointIt(
+        gradientAdjoint, fullRegion);
+    for (gradientAdjointIt.GoToBegin(); !gradientAdjointIt.IsAtEnd(); ++gradientAdjointIt)
+    {
+        const auto& pixel = gradientAdjointIt.Get();
+        const auto index = gradientAdjointIt.GetIndex();
+        for (unsigned int indexAxis = 0; indexAxis < FI::ImageDimension; ++indexAxis)
+        {
+            double indexWeight = 0.0;
+            for (unsigned int physicalAxis = 0; physicalAxis < FI::ImageDimension; ++physicalAxis)
+                indexWeight += direction[physicalAxis][indexAxis] * pixel[physicalAxis];
+            indexWeight /= spacing[indexAxis];
+
+            auto lower = index;
+            auto upper = index;
+            if (lower[indexAxis] > fullStart[indexAxis])
+                --lower[indexAxis];
+            if (upper[indexAxis] < fullEnd[indexAxis])
+                ++upper[indexAxis];
+
+            scalarAdjoint->SetPixel(
+                lower, scalarAdjoint->GetPixel(lower) - 0.5 * indexWeight);
+            scalarAdjoint->SetPixel(
+                upper, scalarAdjoint->GetPixel(upper) + 0.5 * indexWeight);
+        }
+    }
+
+    const auto& movingRegion = this->m_MovingImage->GetBufferedRegion();
+    const auto movingStart = movingRegion.GetIndex();
+    const auto movingSize = movingRegion.GetSize();
+    typename MovingImageType::IndexType movingEnd;
+    for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+        movingEnd[axis] = movingStart[axis] +
+            static_cast<typename MovingImageType::IndexType::IndexValueType>(movingSize[axis]) - 1;
+    const auto inverseDirection = this->m_MovingImage->GetInverseDirection();
+    const auto movingSpacing = this->m_MovingImage->GetSpacing();
+    typedef std::array<double, MI::ImageDimension> IndexGradientType;
+
+    TransformJacobianType jacobian;
+    std::vector<unsigned int> knotAxes;
+    knotAxes.reserve(MI::ImageDimension);
+    std::vector<IndexGradientType> cellGradients(std::size_t{1} << MI::ImageDimension);
+    typedef BSplineTransform<double, MI::ImageDimension, 3> BSplineTransformType;
+    const auto* bsplineTransform =
+        dynamic_cast<const BSplineTransformType*>(this->m_Transform.GetPointer());
+    const auto* linearInterpolator =
+        dynamic_cast<const LinearInterpolateImageFunction<MovingImageType, double>*>(
+                this->m_Interpolator.GetPointer());
+    this->m_Interpolator->SetInputImage(this->m_MovingImage);
+
+    ImageRegionConstIteratorWithIndex<ScalarAdjointImageType> adjointIt(
+        scalarAdjoint, fullRegion);
+    for (adjointIt.GoToBegin(); !adjointIt.IsAtEnd(); ++adjointIt)
+    {
+        const double imageWeight = adjointIt.Get();
+        if (imageWeight == 0.0)
+            continue;
+
+        typename FixedImageType::PointType fixedPoint;
+        m_MovingNGF->TransformIndexToPhysicalPoint(adjointIt.GetIndex(), fixedPoint);
+        typename MovingImageType::PointType mappedPoint;
+        typename BSplineTransformType::WeightsType bsplineWeights;
+        typename BSplineTransformType::ParameterIndexArrayType bsplineIndices;
+        bool insideBSplineDomain = true;
+        if (bsplineTransform)
+        {
+            bsplineWeights.SetSize(bsplineTransform->GetNumberOfWeights());
+            bsplineIndices.SetSize(bsplineTransform->GetNumberOfWeights());
+            bsplineTransform->TransformPoint(
+                fixedPoint, mappedPoint, bsplineWeights, bsplineIndices, insideBSplineDomain);
+        }
+        else
+            mappedPoint = this->m_Transform->TransformPoint(fixedPoint);
+
+        if (bsplineTransform && !insideBSplineDomain)
+            continue;
+        ContinuousIndex<double, MI::ImageDimension> continuousIndex;
+        this->m_MovingImage->TransformPhysicalPointToContinuousIndex(
+            mappedPoint, continuousIndex);
+        if (!this->m_Interpolator->IsInsideBuffer(mappedPoint))
+            continue;
+
+        if (!bsplineTransform)
+            this->m_Transform->ComputeJacobianWithRespectToParameters(fixedPoint, jacobian);
+
+        if (!linearInterpolator)
+        {
+            // Smooth/custom interpolators expose no derivative API, so take one
+            // centered physical gradient per point and contract it with the
+            // transform velocity of every active parameter.
+            constexpr double gradientStep = 1e-4;
+            std::array<double, MI::ImageDimension> physicalGradient{};
+            for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+            {
+                auto plusPoint = mappedPoint;
+                auto minusPoint = mappedPoint;
+                plusPoint[axis] += gradientStep;
+                minusPoint[axis] -= gradientStep;
+                if (this->m_Interpolator->IsInsideBuffer(plusPoint) &&
+                    this->m_Interpolator->IsInsideBuffer(minusPoint))
+                    physicalGradient[axis] =
+                        (this->m_Interpolator->Evaluate(plusPoint) -
+                         this->m_Interpolator->Evaluate(minusPoint)) /
+                        (2.0 * gradientStep);
+            }
+
+            if (bsplineTransform)
+            {
+                const auto parametersPerDimension =
+                    bsplineTransform->GetNumberOfParametersPerDimension();
+                for (unsigned int weightIndex = 0; weightIndex < bsplineWeights.Size(); ++weightIndex)
+                    for (unsigned int physicalAxis = 0;
+                         physicalAxis < MI::ImageDimension;
+                         ++physicalAxis)
+                        derivative[bsplineIndices[weightIndex] +
+                                   physicalAxis * parametersPerDimension] +=
+                            imageWeight * bsplineWeights[weightIndex] *
+                            physicalGradient[physicalAxis];
+            }
+            else
+            {
+                for (unsigned int parameter = 0;
+                     parameter < this->GetNumberOfParameters();
+                     ++parameter)
+                {
+                    double directional = 0.0;
+                    for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+                        directional += jacobian(axis, parameter) * physicalGradient[axis];
+                    derivative[parameter] += imageWeight * directional;
+                }
+            }
+            continue;
+        }
+
+        std::array<typename MovingImageType::IndexType::IndexValueType, MI::ImageDimension>
+            lowerIndex;
+        std::array<bool, MI::ImageDimension> isKnot;
+        std::array<unsigned int, MI::ImageDimension> knotBit;
+        knotAxes.clear();
+        for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+        {
+            const double coordinate = continuousIndex[axis];
+            const double nearestInteger = std::round(coordinate);
+            const double tolerance = 1e-10 * std::max(1.0, std::abs(coordinate));
+            isKnot[axis] = std::abs(coordinate - nearestInteger) <= tolerance;
+            // A knot can be represented as n - epsilon; anchor both adjacent
+            // cells at n rather than at floor(n - epsilon).
+            lowerIndex[axis] = static_cast<typename MovingImageType::IndexType::IndexValueType>(
+                isKnot[axis] ? nearestInteger : std::floor(coordinate));
+            if (isKnot[axis])
+            {
+                knotBit[axis] = static_cast<unsigned int>(knotAxes.size());
+                knotAxes.push_back(axis);
+            }
+        }
+
+        const std::size_t patternCount = std::size_t{1} << knotAxes.size();
+        cellGradients.resize(patternCount);
+        for (std::size_t pattern = 0; pattern < patternCount; ++pattern)
+        {
+            typename MovingImageType::IndexType cellIndex;
+            for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+            {
+                cellIndex[axis] = lowerIndex[axis];
+                if (isKnot[axis] &&
+                    (pattern & (std::size_t{1} << knotBit[axis])) == 0)
+                    --cellIndex[axis];
+            }
+
+            auto& gradient = cellGradients[pattern];
+            gradient.fill(0.0);
+            const std::size_t cornerCount = std::size_t{1} << MI::ImageDimension;
+            for (std::size_t corner = 0; corner < cornerCount; ++corner)
+            {
+                typename MovingImageType::IndexType pixelIndex;
+                for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+                {
+                    const bool upper = (corner & (std::size_t{1} << axis)) != 0;
+                    pixelIndex[axis] = cellIndex[axis] + (upper ? 1 : 0);
+                    pixelIndex[axis] = std::max(movingStart[axis],
+                        std::min(movingEnd[axis], pixelIndex[axis]));
+                }
+
+                const double pixelValue =
+                    static_cast<double>(this->m_MovingImage->GetPixel(pixelIndex));
+                for (unsigned int derivativeAxis = 0;
+                     derivativeAxis < MI::ImageDimension; ++derivativeAxis)
+                {
+                    double derivativeWeight =
+                        (corner & (std::size_t{1} << derivativeAxis)) != 0 ? 1.0 : -1.0;
+                    for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+                    {
+                        if (axis == derivativeAxis)
+                            continue;
+                        const bool upper = (corner & (std::size_t{1} << axis)) != 0;
+                        const double fraction = continuousIndex[axis] -
+                            static_cast<double>(cellIndex[axis]);
+                        derivativeWeight *= upper ? fraction : 1.0 - fraction;
+                    }
+                    gradient[derivativeAxis] += pixelValue * derivativeWeight;
+                }
+            }
+        }
+
+        // Use the two adjacent cell slopes to form a symmetric directional
+        // derivative at voxel knots.
+        auto accumulateParameterDerivative =
+            [&](unsigned int parameter, const IndexGradientType& indexVelocity)
+        {
+            std::size_t plusPattern = 0;
+            std::size_t minusPattern = 0;
+            for (unsigned int axis : knotAxes)
+            {
+                const std::size_t bit = std::size_t{1} << knotBit[axis];
+                if (indexVelocity[axis] >= 0.0)
+                    plusPattern |= bit;
+                else
+                    minusPattern |= bit;
+            }
+
+            double plusDerivative = 0.0;
+            double minusDerivative = 0.0;
+            for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+            {
+                plusDerivative += cellGradients[plusPattern][axis] * indexVelocity[axis];
+                minusDerivative += cellGradients[minusPattern][axis] * indexVelocity[axis];
+            }
+            derivative[parameter] +=
+                imageWeight * 0.5 * (plusDerivative + minusDerivative);
+        };
+
+        if (bsplineTransform)
+        {
+            const auto parametersPerDimension =
+                bsplineTransform->GetNumberOfParametersPerDimension();
+            for (unsigned int weightIndex = 0; weightIndex < bsplineWeights.Size(); ++weightIndex)
+            {
+                // ITK gives component-zero coefficient indices; each physical
+                // component occupies a separate parameter block.
+                for (unsigned int physicalAxis = 0;
+                     physicalAxis < MI::ImageDimension;
+                     ++physicalAxis)
+                {
+                    IndexGradientType indexVelocity{};
+                    for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+                        indexVelocity[axis] = inverseDirection[axis][physicalAxis] *
+                            bsplineWeights[weightIndex] / movingSpacing[axis];
+                    const unsigned int parameter = static_cast<unsigned int>(
+                        bsplineIndices[weightIndex] +
+                        physicalAxis * parametersPerDimension);
+                    accumulateParameterDerivative(parameter, indexVelocity);
+                }
+            }
+        }
+        else
+        {
+            for (unsigned int parameter = 0;
+                 parameter < this->GetNumberOfParameters();
+                 ++parameter)
+            {
+                IndexGradientType indexVelocity{};
+                for (unsigned int axis = 0; axis < MI::ImageDimension; ++axis)
+                    for (unsigned int physicalAxis = 0;
+                         physicalAxis < MI::ImageDimension;
+                         ++physicalAxis)
+                        indexVelocity[axis] += inverseDirection[axis][physicalAxis] *
+                            jacobian(physicalAxis, parameter) / movingSpacing[axis];
+                accumulateParameterDerivative(parameter, indexVelocity);
             }
         }
     }
 
-    // Reduce
-    for (int t = 0; t < numThreads; ++t)
-        derivative += threadDerivatives[t];
-    if(numPixels) for(unsigned p=0;p<ParametersDimension;++p) derivative[p]/=double(numPixels);
 }
 
 // GetValue: cache value
@@ -275,11 +829,7 @@ typename NormalizedGradientFieldImageToImageMetric<FI,MI>::MeasureType
 NormalizedGradientFieldImageToImageMetric<FI,MI>::GetValue( const TransformParametersType & parameters ) const
 {
     if (m_CachedValueParameters != parameters) {
-        this->m_Transform->SetParameters(parameters); 
-        if (m_PrecomputeGradient)
-            UpdatePrecomputedMovingNGF();
-        else
-            m_MovingNGFEvaluator->Update(); 
+        UpdateMovingField(parameters);
         m_CachedValueParameters = parameters;
         m_CachedValue = DoGetValue();
     }
@@ -314,11 +864,7 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::GetValueAndDerivative( const T
 
     // Use cached value if available
     if (m_CachedValueParameters != parameters) {
-        this->m_Transform->SetParameters(parameters); 
-        if (m_PrecomputeGradient)
-            UpdatePrecomputedMovingNGF();
-        else
-            m_MovingNGFEvaluator->Update(); 
+        UpdateMovingField(parameters);
         m_CachedValueParameters = parameters;
         m_CachedValue = DoGetValue();
     }
@@ -329,12 +875,7 @@ template <class FI, class MI>
 typename NormalizedGradientFieldImageToImageMetric<FI,MI>::MovingNGFType::Pointer
 NormalizedGradientFieldImageToImageMetric<FI,MI>::GetGradient(const TransformParametersType & parameters) const
 {
-	// transform moving image 
-	this->m_Transform->SetParameters(parameters); 
-	if (m_PrecomputeGradient)
-		UpdatePrecomputedMovingNGF();
-	else
-		m_MovingNGFEvaluator->Update(); 
+	UpdateMovingField(parameters);
 
 	ImageRegionConstIterator<MovingNGFType> iti(m_MovingNGF, this->GetFixedImageRegion()); 
 	ImageRegionConstIterator<FixedNGFType> ifi(m_FixedNGF, this->GetFixedImageRegion());
@@ -349,6 +890,7 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::GetGradient(const TransformPar
 	
 	// evaluate the gradient NGF 
 	for (size_t i = 0; i < MI::ImageDimension; ++i) {
+		m_GradientFilters[i]->Modified();
 		m_GradientFilters[i]->Update(); 
 		igrad[i] = ImageRegionConstIterator<MovingNGFType>(m_GradientComponent[i], 
 								   this->GetFixedImageRegion()); 
@@ -358,6 +900,20 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::GetGradient(const TransformPar
 		
 		m_Evaluator->Gradient(iout.Value(),iti.Value(),igrad,ifi.Value()); 
 		iout.Value() *= -1; // flip sign to match optimizer convention (RSGD maximizer)
+		// The directional operators differentiate per voxel index.  The
+		// transform Jacobian below is in physical coordinates, so map the
+		// index-space gradient through direction / spacing before combining.
+		const auto indexGradient = iout.Value();
+		typename MovingNGFType::PixelType physicalGradient;
+		for (unsigned int physicalAxis = 0; physicalAxis < MI::ImageDimension; ++physicalAxis)
+		{
+			physicalGradient[physicalAxis] = 0.0;
+			for (unsigned int indexAxis = 0; indexAxis < MI::ImageDimension; ++indexAxis)
+				physicalGradient[physicalAxis] +=
+					this->m_FixedImage->GetDirection()[physicalAxis][indexAxis] *
+					indexGradient[indexAxis] / this->m_FixedImage->GetSpacing()[indexAxis];
+		}
+		iout.Set(physicalGradient);
 
 		++iti; 
 		++ifi; 
@@ -373,4 +929,3 @@ NS_END(itk)
 
 
 #endif
-

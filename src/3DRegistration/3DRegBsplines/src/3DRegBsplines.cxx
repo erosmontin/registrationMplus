@@ -88,6 +88,7 @@ int main(int argc, char *argv[])
     ("outputimage,o", po::value<std::string>(), "Output registered imagefilename")
     ("vfout,v", po::value<std::string>()->default_value("N"), "VF output filename")
     ("numberofthreads", po::value<int>()->default_value(2), "Number of threads 2")
+    ("sampling-seed", po::value<unsigned int>()->default_value(42), "Deterministic metric sampling seed")
     ("alpha,a", po::value<double>()->default_value(1.0), "alpha value MI 1.0")
     ("alphaderivative,A", po::value<double>()->default_value(1.0), "alpha derivative MI 1.0")
     ("mattespercentage,p", po::value<double>()->default_value(0.1), "Mattes percentage 0.1")
@@ -745,6 +746,7 @@ int main(int argc, char *argv[])
 	metric->SetUseCachingOfBSplineWeights(TB);
 	metric->SetUseExplicitPDFDerivatives(EPDF);
 	metric->SetNumberOfThreads(NT);
+	metric->SetSamplingSeed(vm["sampling-seed"].as<unsigned int>());
 	metric->SetDerivativeMode(DERIVMODE);
 	metric->SetMainMetricIndex(MAINMETRIC);
 	metric->SetComputeOverlap(METRICOVERLAP);
@@ -1158,4 +1160,3 @@ int main(int argc, char *argv[])
 
 	return EXIT_SUCCESS;
 }
-

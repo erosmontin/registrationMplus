@@ -159,9 +159,10 @@ public:
 	/** When true, the gradient of the moving image is computed once during
 	 *  Initialize() and the resulting NGF vector field is resampled by the
 	 *  current transform at every iteration instead of resampling the scalar
-	 *  image and recomputing the gradient from scratch.  This is an
-	 *  approximation (the transform Jacobian is not applied to vectors) but
-	 *  is accurate for small deformations and significantly faster. */
+	 *  image and recomputing the gradient from scratch.  The derivative is
+	 *  exact at differentiable interior points of this interpolated-vector-
+	 *  field objective; vector components retain the existing untransformed
+	 *  semantics. */
 	itkGetMacro( PrecomputeGradient, bool);
 	itkSetMacro( PrecomputeGradient, bool);
 	itkBooleanMacro( PrecomputeGradient);
@@ -178,6 +179,8 @@ private:
 
   // evaluate the cost value 
   MeasureType DoGetValue() const; 
+  void ComputeWarpThenGradientDerivative(DerivativeType& derivative) const;
+  void ComputePrecomputedFieldDerivative(DerivativeType& derivative) const;
 
   typedef ResampleImageFilter< MovingImageType, TransformedMovingImageType >
 	  TransformMovingImageFilterType;
@@ -210,9 +213,9 @@ private:
 
   /** Update m_MovingNGF by resampling the precomputed NGF. */
   void UpdatePrecomputedMovingNGF() const;
+  void UpdateMovingField(const TransformParametersType& parameters) const;
 
-  mutable typename MovingNGFType::Pointer m_CachedGradient;
-  mutable TransformParametersType m_CachedParameters;
+  mutable TransformParametersType m_CachedMovingFieldParameters;
   mutable TransformParametersType m_CachedValueParameters;
   mutable MeasureType m_CachedValue;
 

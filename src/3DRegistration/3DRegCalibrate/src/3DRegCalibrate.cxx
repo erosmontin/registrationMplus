@@ -788,6 +788,7 @@ int main(int argc, char* argv[])
 
         // Misc
         ("numberofthreads", po::value<int>()->default_value(2), "Number of threads")
+        ("sampling-seed", po::value<unsigned int>()->default_value(42), "Deterministic metric sampling seed")
         ("bsplinecaching",  po::value<bool>()->default_value(false),
              "B-spline weight caching (false recommended for calibration)")
         ("workingresolution", po::value<std::string>()->default_value("0,0,0"),
@@ -895,6 +896,7 @@ int main(int argc, char* argv[])
     metric->SetInterpolator(interpolator);
     metric->SetFixedImageRegion(fixedImage->GetBufferedRegion());
     metric->SetNumberOfThreads(vm["numberofthreads"].as<int>());
+    metric->SetSamplingSeed(vm["sampling-seed"].as<unsigned int>());
     metric->SetUseCachingOfBSplineWeights(vm["bsplinecaching"].as<bool>());
     metric->SetComputeOverlap(vm["metric-overlap"].as<bool>());
 

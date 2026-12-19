@@ -55,10 +55,14 @@ public:
 
 	itkGetMacro( Noise, double);
 	itkSetMacro( Noise, double);
-	
+
+	itkGetMacro( EffectiveEta, double);
+	itkGetMacro( PreserveRawGradient, bool);
+	itkSetMacro( PreserveRawGradient, bool);
 
 	
 	  ImageToNGFFilter(); 
+	  OutputPointer GetRawGradient() const { return m_RawGradient; }
 
 	  virtual void Update(); 
 	  void aSetNoise(double noise); 
@@ -68,6 +72,9 @@ private:
 	  typedef typename Superclass::InputImageRegionType RegionType;
 	  typedef typename GradientImageFilter<TInputImage>::OutputImageType GradientType; 
 	  double m_Noise; 
+	  double m_EffectiveEta;
+	  bool m_PreserveRawGradient;
+	  OutputPointer m_RawGradient;
 }; 
 
 NS_END(itk)

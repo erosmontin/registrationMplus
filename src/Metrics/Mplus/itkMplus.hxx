@@ -56,6 +56,7 @@ namespace itk
 		m_NMIBinNumbers = 64;
 		m_BinNumbers = 50;
 		m_NumberOfThreads = 1;
+		m_SamplingSeed = 42;
 		m_Evaluator = 0;
 		m_FixedEta = -1;
 		m_MovingEta = -1;
@@ -170,7 +171,7 @@ namespace itk
 		const unsigned int actualOutside = std::min(nOutside, static_cast<unsigned int>(outsideIdx.size()));
 
 		// Shuffle both pools with a fixed seed for reproducibility
-		std::mt19937 rng(42u);
+		std::mt19937 rng(this->m_SamplingSeed);
 		std::shuffle(insideIdx.begin(), insideIdx.end(), rng);
 		std::shuffle(outsideIdx.begin(), outsideIdx.end(), rng);
 
@@ -304,7 +305,7 @@ namespace itk
 			else
 				this->BuildBiasedSampleList(m_MA.GetPointer(), this->m_MANumberOfSamples, m_FocusROISamplingBoost);
 		}
-		m_MA->ReinitializeSeed();
+		m_MA->ReinitializeSeed(this->GetMetricSamplingSeed(0));
 		m_MA->Initialize();
 		}
 
@@ -325,7 +326,7 @@ namespace itk
 			// MSE does not support SetFixedImageIndexes — always use hard mask
 			if (this->GetFixedImageMask())
 				m_MSE->SetFixedImageMask(this->GetFixedImageMask());
-			m_MSE->ReinitializeSeed();
+			m_MSE->ReinitializeSeed(this->GetMetricSamplingSeed(2));
 			m_MSE->Initialize();
 
 			// Cache fixed-image intensity range squared for NormalizeMSE
@@ -359,6 +360,7 @@ namespace itk
 			// NC does not support SetFixedImageIndexes — always use hard mask
 			if (this->GetFixedImageMask())
 				m_NC->SetFixedImageMask(this->GetFixedImageMask());
+			m_NC->ReinitializeSeed(this->GetMetricSamplingSeed(4));
 			m_NC->Initialize();
 
 			// Safety: NC divides by moving-image std-dev.  If the moving image is
@@ -454,7 +456,7 @@ namespace itk
 				else
 					this->BuildBiasedSampleList(m_NMI.GetPointer(), this->m_NMINumberOfSamples, m_FocusROISamplingBoost);
 			}
-			m_NMI->ReinitializeSeed();
+			m_NMI->ReinitializeSeed(this->GetMetricSamplingSeed(5));
 			m_NMI->Initialize();
 		}
 		// add a resampling filter to the NGF metric
@@ -743,7 +745,7 @@ namespace itk
 				m_NGF->SetEvaluator(new NGFScalarKernel<MovingNGFType, FixedNGFType>());
 			}
 
-			m_NGF->ReinitializeSeed();
+			m_NGF->ReinitializeSeed(this->GetMetricSamplingSeed(1));
 			m_NGF->SetPrecomputeGradient(this->m_NGFPrecomputeGradient);
 			m_NGF->Initialize();
 		}
@@ -2271,5 +2273,4 @@ namespace itk
 } // end namespace itk
 
 #endif
-
 

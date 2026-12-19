@@ -87,6 +87,13 @@ public:
 			 const MV& moving,
 			 const GradientIteratorType gradmoving[],
 			 const FV& fixed) const = 0;
+
+	/** Derivative of Value() with respect to the moving NGF vector.
+	 *  The default implementation uses a centered numerical difference so
+	 *  existing custom kernels remain source-compatible. */
+	virtual void MovingDerivative(MV& result,
+	                              const MV& moving,
+	                              const FV& fixed) const;
 };
 
 
@@ -110,6 +117,7 @@ public:
 			   const MV& moving,
 			   const GradientIteratorType gradmoving[], 
 			   const FV& fixed)const ; 
+	virtual void MovingDerivative(MV& result, const MV& moving, const FV& fixed) const;
 }; 
 
 /**
@@ -133,6 +141,7 @@ public:
 			   const MV& moving,
 			   const GradientIteratorType gradmoving[], 
 			   const FV& fixed)const ; 
+	virtual void MovingDerivative(MV& result, const MV& moving, const FV& fixed) const;
 }; 
 
 
@@ -156,6 +165,7 @@ public:
 			 const MV& moving,
 			 const GradientIteratorType gradmoving[], 
 			 const FV& fixed)const ; 
+	virtual void MovingDerivative(MV& result, const MV& moving, const FV& fixed) const;
 }; 
 
 /**
@@ -179,6 +189,7 @@ public:
 			 const MV& moving,
 			 const GradientIteratorType gradmoving[], 
 			 const FV& fixed)const ; 
+	virtual void MovingDerivative(MV& result, const MV& moving, const FV& fixed) const;
 }; 
 
 /**
@@ -201,6 +212,7 @@ public:
 			 const MV& moving,
 			 const GradientIteratorType gradmoving[], 
 			 const FV& fixed)const ; 
+	virtual void MovingDerivative(MV& result, const MV& moving, const FV& fixed) const;
 }; 
 
 

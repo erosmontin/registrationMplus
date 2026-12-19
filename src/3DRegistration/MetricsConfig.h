@@ -444,7 +444,10 @@ public:
             }
             if(!vm[d].defaulted()) e.derivative=vm[d].template as<double>();
             if(!vm[samples[i]].defaulted()) e.samplingPercent=vm[samples[i]].template as<double>();
-            if(!(e.samplingPercent>0 && e.samplingPercent<=1) ||
+            const bool disabled=e.weight==0.0 && e.derivative==0.0;
+            if(!std::isfinite(e.samplingPercent) ||
+               e.samplingPercent<0 || e.samplingPercent>1 ||
+               (e.samplingPercent==0 && !disabled) ||
                !std::isfinite(e.weight) || !std::isfinite(e.derivative))
                 throw std::invalid_argument("Invalid metric weights or sampling fraction");
         }
@@ -497,4 +500,3 @@ private:
 };
 
 #endif  // __MetricsConfig_h
-

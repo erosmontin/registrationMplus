@@ -71,6 +71,105 @@ The registration executables and calibration utility are placed in `build/bin/`:
 - `3DRegAffineMultiLevel` — Multi-resolution affine (12-DOF) registration
 - `3DRegBsplines` — Non-rigid B-spline registration
 
+### Native numerical regression tests
+
+Use a separate build tree to preserve historical executables:
+
+```bash
+cmake -S src -B build-sampling-tests -DBUILD_TESTING=ON -DITK_DIR=/path/to/ITK-4.13
+cmake --build build-sampling-tests --parallel 2
+ctest --test-dir build-sampling-tests --output-on-failure
+```
+
+Main-metric sampling must be finite and in `[0, 1]`. Zero sampling is allowed
+only when **both** the value and derivative weights of that metric are zero.
+An active value-only or derivative-only term requires positive sampling.
+The tests cover sampling validation, zero-sample disabled terms, reproducible
+metric sampling, central finite differences for all five NGF kernels, and Mplus
+MSE derivatives for translation, similarity, affine and B-spline transforms on
+anisotropic, oblique geometry. The linear-interpolator MSE regression also
+checks translation derivatives on axis-aligned and oblique images with one and
+two threads. At voxel knots, the MSE metric averages the two one-sided
+interpolation slopes for each transform-parameter direction; the value still
+uses ITK's original linear-interpolation MSE objective. This resolves the
+previous translation mismatch (analytic `-0.004131` vs finite-difference
+`-0.002550` at `1e-4`) in the native regression. Registration-level benchmark
+validation has not yet been rerun for this derivative change.
+
+The NGF derivative path converts spatial derivatives from voxel-index to
+physical coordinates and refreshes the moving-image and gradient-filter
+pipelines after transform changes. In warp-then-gradient mode, it differentiates
+the discrete warp-then-gradient objective using the adjoint of the physical
+gradient stencil, including the transform-dependent effective eta
+(`noise × mean gradient magnitude`). Linear interpolation derivatives use
+parameter-specific symmetric slopes at voxel knots (a coordinate stored as
+`n-ε` is anchored at knot `n`); cubic B-spline transforms use local coefficient
+support in both derivative modes. Precompute-gradient mode differentiates its
+implemented native-vector-field interpolation and transform mapping. Its forward
+objective still preserves the existing approximation of resampling NGF vector
+components without transforming those components. Built-in NGF kernels provide
+analytic derivatives with respect to the moving NGF vector; custom kernels remain
+compatible through a centered finite-difference default.
+
+Native finite-difference tests (best of steps `1e-1`…`1e-5`, unchanged 12%
+threshold; cache round trips at 5%) cover all five kernels, translation on
+axis-aligned and oblique geometry at 1 mm and 2 mm NGF spacing, a high-noise
+case (noise coefficient 1.0), and similarity, affine and B-spline transforms at
+identity and nonidentity settings with precompute enabled and disabled, plus a
+cubic-interpolator path. Measured best-step relative errors before (1.3 HEAD) and
+after the adjoint: oblique translation 19.1%/40.2% -> 0.07%/0.02% (1/2 mm NGF),
+high noise 65.4% -> 0.74%, B-spline coefficient 129 at identity 52.8% -> 0.09%,
+nonidentity 56.4% -> 0.006% (warp-then-gradient) and 170.8% -> 0.001%
+(precompute). The metric value is unchanged (HEAD and current finite differences
+are identical).
+
+The NGF objective is only piecewise smooth: Mplus resamples the moving image to
+the fixed NGF grid size with default value 0, so grid points crossing the
+linear-interpolator buffer edge cause value jumps, and in warp-then-gradient
+mode the global effective eta propagates such jumps to every vector. The
+nonidentity similarity/affine test perturbations therefore keep a positive
+buffer margin (about 0.24/0.34 NGF voxels), and precompute checks use
+`SetOverlapPaddingMM(3)`; Mplus ignores `SetFixedImageRegion` crops for its
+sub-metrics. Boundary derivatives are not claimed. Known pre-existing
+geometry follow-ups: the moving NGF grid uses the fixed grid size, rounding up
+the NGF grid size zero-fills its last rows, and the effective eta averages over
+out-of-buffer pixels.
+
+Single-thread NGF cost for a 48³ B-spline problem (1536 parameters, median per
+`GetValueAndDerivative`): warp-then-gradient 1.27-1.35 s (HEAD) vs 0.52 s;
+precompute 1.26-1.30 s (HEAD) vs 0.90-0.92 s.
+
+Smoke profile (FT1025, 2 mm, grid16, seed 42, warp-then-gradient; precompute
+is not exercised), three interleaved repeats each against the original 1.3
+executables: final guide Dice 0.66111/0.75641 vs 0.66098/0.75639, NCC 0.54104 vs
+0.54107, sampled folding 0 in both, Jacobian min/p01/median/p99
+0.1406/0.3158/0.9840/1.9074 vs 0.1407/0.3158/0.9840/1.9076; all comparisons
+pass. B-spline cost per objective evaluation is 0.508-0.509 s vs 1.024-1.025 s
+(earlier single pre-adjoint run 0.550 s); peak RSS 2.155 vs 2.153 GB. The
+optimizer now stops at iteration 18 (105 evaluations) with an L-BFGS-B
+line-search `Failure` instead of the function-tolerance stop at iteration 19
+(138 evaluations), so wall time (58.9 s vs 146.8 s) is not a like-for-like
+speed comparison. Both trajectories need repeated line-search restarts from
+iteration 16, where the sampled MI term (about 97% of the gradient norm) is
+unchanged; the benchmark accepts the stage from quality QC and does not yet
+record the optimizer stop reason. These results do not replace regression or
+full-resolution validation.
+
+The NMI derivative aggregation now precomputes joint-entropy weights and
+traverses the parameter-contiguous joint-PDF derivative buffer while preserving
+the accumulation order for each parameter. A focused NMI finite-difference test
+passes. In one instrumented 2 mm/grid16 profile, `gprof` attributed 10.49 s
+(56.6% of sampled CPU time) to NMI value-and-derivative evaluation before the
+change and 1.34 s (13.8%) after; these single instrumented runs are diagnostic,
+not a speed claim. A seed-42 128-iteration FT1025 grid16 comparison passed with
+identical reported quality and transform/image outputs. Its single-run wall
+times differed (148 s vs 82 s) while peak RSS stayed about 2.15 GB, so controlled
+repeats are still required before claiming a registration speedup.
+
+All registration and calibration executables accept `--sampling-seed` (default
+`42`). Mplus derives per-metric deterministic seeds from it. Profile runs record
+and forward the seed, and comparisons reject runs with different seeds.
+
 ---
 
 ## Registration Executables
@@ -479,6 +578,7 @@ corresponding derivative flags.
 | | `--metrics` | empty | Selector mask `MI,NGF,MSE,GD,NC,NMI[,Label]`; non-zero means calibrate |
 | | `--metric-derivatives` | empty | Optional derivative selector mask |
 | | `--metric-sampling` | empty | Sampling fractions `MI,NGF,MSE,GD,NC,NMI[,Label]` |
+| | `--sampling-seed` | `42` | Deterministic metric sampling seed |
 | | `--output-csv` | empty | Optional CSV with one row per sweep sample |
 | | `--rot-max` | `20.0` | Rotation sweep limit in degrees |
 | | `--rot-steps` | `9` | Rotation samples per axis |
