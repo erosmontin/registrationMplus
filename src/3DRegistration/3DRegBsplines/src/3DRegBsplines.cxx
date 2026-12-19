@@ -15,7 +15,7 @@
 #include "itkBSplineDecompositionImageFilter.h"
 #include "itkImageMaskSpatialObject.h"
 
-#include "itkTransformToDeformationFieldSource.h"
+#include "itkTransformToDisplacementFieldFilter.h"
 #include "itkTransformFileWriter.h"
 #include "itkTransformFileReader.h"
 #include "itkMatrixOffsetTransformBase.h"
@@ -425,7 +425,7 @@ int main(int argc, char *argv[])
 	registration->SetMetric(metric);
 	registration->SetOptimizer(optimizer);
 	registration->SetInterpolator(interpolator);
-	registration->SetNumberOfThreads(NT);
+	registration->SetNumberOfWorkUnits(NT);
 	registration->SetFixedImageRegion(ImageType::RegionType());
 
 	TransformType::Pointer transform = TransformType::New();

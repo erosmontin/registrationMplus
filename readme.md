@@ -73,10 +73,11 @@ The registration executables and calibration utility are placed in `build/bin/`:
 
 ### Native numerical regression tests
 
-Use a separate build tree to preserve historical executables:
+The `v2-integration` branch requires ITK 5.4.8 and C++17 (branch `1.3` keeps ITK 4.13).
+Build ITK 5.4.8 with `-DModule_ITKReview=ON` and use a separate build tree to preserve historical executables:
 
 ```bash
-cmake -S src -B build-sampling-tests -DBUILD_TESTING=ON -DITK_DIR=/path/to/ITK-4.13
+cmake -S src -B build-sampling-tests -DBUILD_TESTING=ON -DITK_DIR=/path/to/ITK-5.4.8-build
 cmake --build build-sampling-tests --parallel 2
 ctest --test-dir build-sampling-tests --output-on-failure
 ```

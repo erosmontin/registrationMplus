@@ -18,12 +18,12 @@
 #define __itkNormalizedGradientFieldsImageToImageMetric_h
 
 #include <itkImageToImageMetric.h>
-#include <itkVectorResampleImageFilter.h>
 #include <itkResampleImageFilter.h>
 #include <itkSobelOperator.h>
 #include <itkDerivativeOperator.h>
 #include <itkVectorNeighborhoodOperatorImageFilter.h>
 #include <itkVectorLinearInterpolateImageFunction.h>
+#include <itkLinearInterpolateImageFunction.h>
 #include <itkZeroFluxNeumannBoundaryCondition.h>
 
 #include "itkMyDefines.h"
@@ -208,7 +208,7 @@ private:
   typename MovingNGFType::Pointer m_PrecomputedMovingNGF;
 
   /** Vector resampler used when m_PrecomputeGradient is true. */
-  typedef VectorResampleImageFilter<MovingNGFType, MovingNGFType> VectorResampleType;
+  typedef ResampleImageFilter<MovingNGFType, MovingNGFType, double> VectorResampleType;
   typename VectorResampleType::Pointer m_VectorResampler;
 
   /** Update m_MovingNGF by resampling the precomputed NGF. */

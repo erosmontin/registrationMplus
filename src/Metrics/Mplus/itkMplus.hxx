@@ -292,7 +292,7 @@ namespace itk
 		m_MA->UseAllPixelsOff(); // use all pixels is not implemented yet
 		m_MA->SetNumberOfHistogramBins(this->m_BinNumbers);
 		m_MA->SetNumberOfSpatialSamples(this->m_MANumberOfSamples);
-		m_MA->SetNumberOfThreads(this->m_NumberOfThreads);
+		m_MA->SetNumberOfWorkUnits(this->m_NumberOfThreads);
 		m_MA->SetUseCachingOfBSplineWeights(this->m_UseCachingOfBSplineWeights);
 		m_MA->SetUseExplicitPDFDerivatives(this->m_UseExplicitPDFDerivatives);
 
@@ -318,7 +318,7 @@ namespace itk
 			// m_MSE->SetFixedImageRegion(this->m_FixedImage->GetRequestedRegion());
 			m_MSE->SetFixedImageRegion(overlap);
 			m_MSE->UseAllPixelsOff();
-			m_MSE->SetNumberOfThreads(this->m_NumberOfThreads);
+			m_MSE->SetNumberOfWorkUnits(this->m_NumberOfThreads);
 			m_MSE->SetUseCachingOfBSplineWeights(this->m_UseCachingOfBSplineWeights);
 			m_MSE->SetNumberOfSpatialSamples(this->m_MSENumberOfSamples);
 			if (this->m_UseFixedImageThreshold)
@@ -353,7 +353,7 @@ namespace itk
 			m_NC->SetFixedImageRegion(overlap);
 			m_NC->UseAllPixelsOff(); // use all pixels is not implemented yet
 			m_NC->SetNumberOfSpatialSamples(this->m_NCNumberOfSamples);
-			m_NC->SetNumberOfThreads(this->m_NumberOfThreads);
+			m_NC->SetNumberOfWorkUnits(this->m_NumberOfThreads);
 			m_NC->SetUseCachingOfBSplineWeights(this->m_UseCachingOfBSplineWeights);
 			if (this->m_UseFixedImageThreshold)
 				m_NC->SetFixedImageSamplesIntensityThreshold(this->m_FixedImageThreshold);
@@ -413,7 +413,7 @@ namespace itk
 			m_GD->SetInterpolator(gdInterp);
 			m_GD->SetFixedImageRegion(overlap);
 			m_GD->SetDerivativeDelta(0.001);
-			m_GD->SetNumberOfThreads(this->GetNumberOfThreads());
+			m_GD->SetNumberOfWorkUnits(this->GetNumberOfThreads());
 			m_GD->SetUseCachingOfBSplineWeights(false);
 			m_GD->Initialize();
 
@@ -441,7 +441,7 @@ namespace itk
 			m_NMI->SetTransform(this->GetTransform());
 			m_NMI->SetInterpolator(nmiInterp);
 			m_NMI->SetFixedImageRegion(overlap);
-			m_NMI->SetNumberOfThreads(this->GetNumberOfThreads());
+			m_NMI->SetNumberOfWorkUnits(this->GetNumberOfThreads());
 			m_NMI->SetUseCachingOfBSplineWeights(this->m_UseCachingOfBSplineWeights);
 			// Always use explicit PDF derivatives: our analytical NMI derivative
 			// reads GetJointPDFDerivatives() which is only populated in explicit mode.
@@ -686,7 +686,7 @@ namespace itk
 			m_NGF->SetInterpolator(this->m_INTERNALL_interpolator);
 			m_NGF->SetTransform(this->m_Transform);
 			m_NGF->SetNumberOfSpatialSamples(this->m_NGFNumberOfSamples);
-			m_NGF->SetNumberOfThreads(this->m_NumberOfThreads);
+			m_NGF->SetNumberOfWorkUnits(this->m_NumberOfThreads);
 			m_NGF->SetUseCachingOfBSplineWeights(this->m_UseCachingOfBSplineWeights);
 			m_NGF->UseAllPixelsOff();
 			RegionType ngfFullRegion = m_NGF->GetFixedImage()->GetLargestPossibleRegion();

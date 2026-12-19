@@ -282,7 +282,7 @@ public:
 //                                                         typename TImage::SizeType gridSize);
 
 
-#include "itkTransformToDeformationFieldSource.h"
+#include "itkTransformToDisplacementFieldFilter.h"
 
 
 
@@ -290,9 +290,10 @@ template<typename TTransformType,typename TMovingImageType,typename TDeformation
 typename TDeformationFieldType::Pointer TransformToDeformationField(typename TTransformType::Pointer transform, 
                                                                              typename TMovingImageType::Pointer movingImage)
 {
-    typedef itk::TransformToDeformationFieldSource<TDeformationFieldType, typename TDeformationFieldType::PixelType::ValueType> TransformToDeformationFieldSourceType;
+    typedef itk::TransformToDisplacementFieldFilter<TDeformationFieldType, typename TDeformationFieldType::PixelType::ValueType> TransformToDeformationFieldSourceType;
     typename TransformToDeformationFieldSourceType::Pointer td = TransformToDeformationFieldSourceType::New();
-    td->SetOutputParametersFromImage(movingImage);
+    td->SetReferenceImage(movingImage);
+    td->UseReferenceImageOn();
     td->SetTransform(transform);
     td->Update();
 

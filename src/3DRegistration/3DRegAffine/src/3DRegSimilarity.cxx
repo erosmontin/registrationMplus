@@ -11,7 +11,7 @@
 #include "itkIdentityTransform.h"
 #include "itkImageMaskSpatialObject.h"
 
-#include "itkTransformToDeformationFieldSource.h"
+#include "itkTransformToDisplacementFieldFilter.h"
 #include "itkTransformFileWriter.h"
 #include "itkTransformFileReader.h"
 #include "../../Version.h"
@@ -385,7 +385,7 @@ int main( int argc, char *argv[] )
 	registration->SetMetric(        metric        );
 	registration->SetOptimizer(     optimizer     );
 	registration->SetInterpolator(  interpolator  );
-	registration->SetNumberOfThreads(NT);
+	registration->SetNumberOfWorkUnits(NT);
 	registration->SetFixedImageRegion( FixedImageType::RegionType() );
 
 	TransformType::Pointer  transform = TransformType::New();
@@ -760,9 +760,10 @@ if ((LAMBDA!=0) || (LAMBDADERIVATIVE!=0))
 	{
 		typedef itk::Vector< float,  ImageDimension >  VectorType2;
 		typedef itk::Image< VectorType2,  ImageDimension >   OutputTransformationImageType2;
-		typedef itk::TransformToDeformationFieldSource< OutputTransformationImageType2, double >TransformToDeformationFieldSourceType2;
+		typedef itk::TransformToDisplacementFieldFilter< OutputTransformationImageType2, double >TransformToDeformationFieldSourceType2;
 		TransformToDeformationFieldSourceType2::Pointer td = TransformToDeformationFieldSourceType2::New();
-		td->SetOutputParametersFromImage(movingImageReader->GetOutput());
+		td->SetReferenceImage(movingImageReader->GetOutput());
+		td->UseReferenceImageOn();
 		td->SetTransform( registration->GetOutput()->Get() );
 		//std::cout<<registration->GetOutput()->Get()<<std::endl;
 		typedef itk::ImageFileWriter< OutputTransformationImageType2>TransformToDeformationFieldSourceWriterType;

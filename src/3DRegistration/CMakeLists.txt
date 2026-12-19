@@ -25,7 +25,7 @@ if(WIN32)
 endif(WIN32)
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fpermissive")
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # OpenMP (portable across MSVC, GCC, Clang). The `#pragma omp parallel for`

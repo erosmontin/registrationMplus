@@ -37,7 +37,7 @@ void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
     this->m_Transform->SetParameters(parameters);
     this->SynchronizeTransforms();
 
-    unsigned int numberOfThreads = std::max(1u, this->m_NumberOfThreads);
+    unsigned int numberOfThreads = std::max(1u, this->m_NumberOfWorkUnits);
 #ifndef _OPENMP
     numberOfThreads = 1;
 #endif

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 2.8.6 FATAL_ERROR)
  
 PROJECT(EROS)
-  find_package(ITK REQUIRED)
+  find_package(ITK 5.4 REQUIRED)
   include(${ITK_USE_FILE})
   set(ITK_LIBRARIES ${ITK_LIBRARIES})
 
@@ -34,7 +34,7 @@ if(WIN32)
 endif(WIN32)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fpermissive")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "../../../bin/")
-set(CMAKE_CXX_STANDARD 14) 
+set(CMAKE_CXX_STANDARD 17) 
 
 ADD_SUBDIRECTORY(3DRegistration)
 # ADD_SUBDIRECTORY(test)

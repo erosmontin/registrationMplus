@@ -126,7 +126,7 @@ NormalizedGradientFieldImageToImageMetric<TFixedImage,TMovingImage>
 		m_VectorResampler->SetOutputSpacing(this->m_FixedImage->GetSpacing());
 		m_VectorResampler->SetOutputDirection(this->m_FixedImage->GetDirection());
 
-		typedef VectorLinearInterpolateImageFunction<MovingNGFType, double>
+		typedef LinearInterpolateImageFunction<MovingNGFType, double>
 		    VectorInterpolatorType;
 		typename VectorInterpolatorType::Pointer vecInterp =
 		    VectorInterpolatorType::New();
@@ -216,7 +216,7 @@ void NormalizedGradientFieldImageToImageMetric<FI,MI>::GetDerivative(
     UpdateMovingField(parameters);
     const unsigned int ParametersDimension = this->GetNumberOfParameters();
     derivative = DerivativeType( ParametersDimension );
-    derivative.Fill( NumericTraits<ITK_TYPENAME DerivativeType::ValueType>::Zero );
+    derivative.Fill( NumericTraits<typename DerivativeType::ValueType>::Zero );
     if (!m_PrecomputeGradient)
     {
         ComputeWarpThenGradientDerivative(derivative);
@@ -253,11 +253,6 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::ComputePrecomputedFieldDerivat
         dynamic_cast<const BSplineTransformType*>(this->m_Transform.GetPointer());
     typename BSplineTransformType::WeightsType bsplineWeights;
     typename BSplineTransformType::ParameterIndexArrayType bsplineIndices;
-    if (bsplineTransform)
-    {
-        bsplineWeights.SetSize(bsplineTransform->GetNumberOfWeights());
-        bsplineIndices.SetSize(bsplineTransform->GetNumberOfWeights());
-    }
 
     ImageRegionConstIteratorWithIndex<FixedNGFType> fixedIt(m_FixedNGF, region);
     for (fixedIt.GoToBegin(); !fixedIt.IsAtEnd(); ++fixedIt)
@@ -615,8 +610,6 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::ComputeWarpThenGradientDerivat
         bool insideBSplineDomain = true;
         if (bsplineTransform)
         {
-            bsplineWeights.SetSize(bsplineTransform->GetNumberOfWeights());
-            bsplineIndices.SetSize(bsplineTransform->GetNumberOfWeights());
             bsplineTransform->TransformPoint(
                 fixedPoint, mappedPoint, bsplineWeights, bsplineIndices, insideBSplineDomain);
         }
