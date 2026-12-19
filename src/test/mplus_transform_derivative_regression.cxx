@@ -666,6 +666,67 @@ void CheckLinearMSEDerivative(const Image *fixed,
     }
 }
 
+itk::BSplineTransform<double, 3, 3>::Pointer MakeBSpline();
+
+// Linear-interpolator MSE derivative for a nonidentity B-spline (sparse support path).
+void CheckLinearMSEBSplineDerivative(const Image *fixed,
+                                     const Image *moving,
+                                     itk::BSplineTransform<double, 3, 3> *transform,
+                                     unsigned int numberOfThreads)
+{
+    auto metric = Metric::New();
+    metric->SetFixedImage(fixed);
+    metric->SetMovingImage(moving);
+    metric->SetFixedImageRegion(fixed->GetLargestPossibleRegion());
+    metric->SetTransform(transform);
+    metric->SetInterpolator(itk::LinearInterpolateImageFunction<Image, double>::New());
+    metric->SetNumberOfThreads(numberOfThreads);
+    metric->SetSamplingSeed(42);
+    metric->SetAlpha(0.0);
+    metric->SetAlphaDerivative(0.0);
+    metric->SetLambda(0.0);
+    metric->SetLambdaDerivative(0.0);
+    metric->SetNu(1.0);
+    metric->SetNuDerivative(1.0);
+    metric->SetMSENumberOfSamples(5000);
+    metric->SetMANumberOfSamples(0);
+    metric->SetNGFNumberOfSamples(0);
+    metric->SetNCNumberOfSamples(0);
+    metric->SetGDNumberOfSamples(0);
+    metric->SetNMINumberOfSamples(0);
+    metric->Initialize();
+
+    const auto parameters = transform->GetParameters();
+    Metric::MeasureType value;
+    Metric::DerivativeType derivative;
+    metric->GetValueAndDerivative(parameters, value, derivative);
+    const unsigned int perAxis = transform->GetNumberOfParametersPerDimension();
+    for (unsigned int parameter : {129u, perAxis + 129u, 2 * perAxis + 129u, perAxis / 2, perAxis + perAxis / 2})
+    {
+        double bestRelativeError = std::numeric_limits<double>::infinity();
+        for (double step : {1e-2, 1e-3, 1e-4})
+        {
+            auto plus = parameters;
+            auto minus = parameters;
+            plus[parameter] += step;
+            minus[parameter] -= step;
+            const double numerical =
+                (metric->GetValue(plus) - metric->GetValue(minus)) / (2.0 * step);
+            const double scale = std::max(
+                {1e-8, std::abs(numerical), std::abs(derivative[parameter])});
+            bestRelativeError = std::min(
+                bestRelativeError,
+                std::abs(derivative[parameter] - numerical) / scale);
+        }
+        std::cout << "Linear MSE B-spline parameter " << parameter << " (threads=" << numberOfThreads
+                  << "): best relative error " << bestRelativeError << std::endl;
+        if (bestRelativeError > 2e-2)
+            throw std::runtime_error("Linear-interpolator MSE derivative mismatch for B-spline parameter " +
+                                     std::to_string(parameter) + " (threads=" +
+                                     std::to_string(numberOfThreads) + ")");
+    }
+}
+
 itk::BSplineTransform<double, 3, 3>::Pointer MakeBSpline()
 {
     using Transform = itk::BSplineTransform<double, 3, 3>;
@@ -808,6 +869,15 @@ int main()
     CheckLinearMSEDerivative(fixed, moving, 1);
     CheckLinearMSEDerivative(fixed, moving, 2);
     CheckLinearMSEDerivative(MakeImage(false, false), MakeImage(true, false), 1);
+    for (unsigned int threads : {1u, 2u})
+    {
+        auto bsplineMSE = MakeBSpline();
+        auto bsplineMSEParameters = bsplineMSE->GetParameters();
+        for (unsigned int i = 0; i < bsplineMSEParameters.Size(); ++i)
+            bsplineMSEParameters[i] = 0.3 * std::sin(0.7 * i);
+        bsplineMSE->SetParameters(bsplineMSEParameters);
+        CheckLinearMSEBSplineDerivative(fixed, moving, bsplineMSE, threads);
+    }
 
     for (unsigned int threads : {1u, 2u})
     {

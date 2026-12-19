@@ -1,25 +1,19 @@
-# This is the root ITK CMakeLists file.
-cmake_minimum_required(VERSION 2.4)
-if(COMMAND CMAKE_POLICY)
-  cmake_policy(SET CMP0003 NEW)
-endif()
+set(MPLUS_NATIVE_TESTS
+  metric_config_regression disabled_metric_regression sampling_seed_regression
+  ngf_kernel_derivative_regression mplus_transform_derivative_regression
+  registration_core_regression)
 
+foreach(test ${MPLUS_NATIVE_TESTS})
+  add_executable(${test} ${test}.cxx)
+  target_link_libraries(${test} PRIVATE Mplus::core)
+  set_target_properties(${test} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+  add_test(NAME ${test} COMMAND ${test})
+endforeach()
 
-# This project is designed to be built outside the Insight source tree.
-project(PRJ_test1)
-
-# Find ITK.
-find_package(ITK REQUIRED)
-include(${ITK_USE_FILE})
-
-
-find_package(Boost REQUIRED COMPONENTS program_options)
-
-if(Boost_FOUND)
-    include_directories(${Boost_INCLUDE_DIRS})
-    # add_executable(test1 test1.cxx)
-    # target_link_libraries(test1 ${Boost_LIBRARIES}  ${ITK_LIBRARIES})
-
-    add_executable(test4 test4.cxx)
-    target_link_libraries(test4 ${Boost_LIBRARIES}  ${ITK_LIBRARIES})
-endif()
+# Core vs legacy CLI: identical options must give identical transforms.
+add_executable(registration_core_cli_parity registration_core_cli_parity.cxx)
+target_link_libraries(registration_core_cli_parity PRIVATE Mplus::core)
+set_target_properties(registration_core_cli_parity PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME registration_core_cli_parity
+         COMMAND registration_core_cli_parity $<TARGET_FILE:3DRegSimilarity> $<TARGET_FILE:3DRegBsplines>
+                 ${CMAKE_CURRENT_BINARY_DIR}/parity)

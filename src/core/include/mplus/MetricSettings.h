@@ -1,0 +1,170 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <map>
+#include <stdexcept>
+#include <vector>
+
+namespace mplus
+{
+
+// Weight of the objective value, weight of its derivative and sampling fraction of fixed voxels.
+struct MetricTerm
+{
+  double weight = 0.0;
+  double derivative = 0.0;
+  double sampling = 0.1;
+};
+
+struct LabelSettings
+{
+  double kappa = 0.0;
+  double kappaDerivative = 0.0;
+  // Fraction of fixed voxels (<= 1) or absolute sample count (> 1), as in the CLIs.
+  double sampling = 0.1;
+  double distanceMax = 20.0;
+  bool narrowBand = false;
+  double bandWidth = 5.0;
+  bool huber = false;
+  double huberDelta = 0.25;
+  std::map<short, double> kappaWeights;
+  std::map<short, double> kappaDerivativeWeights;
+};
+
+// Settings of the itk::Mplus composite metric. Defaults follow the linear CLIs.
+struct MetricSettings
+{
+  MetricTerm mi{ 1.0, 1.0, 0.1 };
+  MetricTerm ngf;
+  MetricTerm mse;
+  MetricTerm gd;
+  MetricTerm nc;
+  MetricTerm nmi;
+  LabelSettings label;
+
+  unsigned int miBins = 64;
+  unsigned int nmiBins = 64;
+  bool explicitPDFDerivatives = false;
+  double fixedEta = -1.0;  // -1: automatic estimation
+  double movingEta = -1.0; // -1: automatic estimation
+  int ngfEvaluator = 0;
+  // NGF grid spacing (mm). Never finer than the working image spacing (see Registration).
+  std::vector<double> ngfSpacing{ 4.0, 4.0, 4.0 };
+  bool ngfPrecompute = false; // optional approximation, see ROADMAP known limitations
+  bool normalizeMSE = false;
+  bool normalizeGD = false;
+  int derivativeMode = 0;
+  int mainMetric = 0;
+  bool computeOverlap = true;
+  unsigned int overlapPaddingVoxels = 0;
+  double overlapPaddingMM = 0.0;
+  bool useBSplineWeightCaching = true;
+  bool useFixedImageThreshold = false;
+  double fixedImageThreshold = 0.0;
+  unsigned int threads = 2;
+  unsigned int seed = 42;
+};
+
+inline unsigned int SampleCount(double fraction, std::size_t numberOfPixels)
+{
+  return static_cast<unsigned int>(static_cast<double>(numberOfPixels) * fraction);
+}
+
+// Same semantics as RegCommon::ResolveLabelSampleCount used by the CLIs.
+inline unsigned int LabelSampleCount(double raw, std::size_t numberOfPixels)
+{
+  const std::size_t pixels = std::max<std::size_t>(1, numberOfPixels);
+  const auto clamp = [](std::size_t v) {
+    return static_cast<unsigned int>(std::min<std::size_t>(v, std::numeric_limits<unsigned int>::max()));
+  };
+  if (!std::isfinite(raw) || raw <= 0.0)
+    return clamp(std::max<std::size_t>(1, static_cast<std::size_t>(std::ceil(0.1 * pixels))));
+  if (raw <= 1.0)
+    return clamp(std::max<std::size_t>(1, static_cast<std::size_t>(std::ceil(raw * pixels))));
+  return clamp(std::max<std::size_t>(1, static_cast<std::size_t>(std::ceil(std::min(raw, double(pixels))))));
+}
+
+// Applies the settings to an itk::Mplus metric with the same setter semantics as the CLIs.
+// numberOfPixels is the voxel count of the fixed image the fractions refer to.
+template <typename TMetric, typename TSpacing>
+void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t numberOfPixels,
+                     const TSpacing & ngfSpacing)
+{
+  if (!metric)
+    throw std::invalid_argument("ConfigureMetric: null metric");
+  metric->SetUseCachingOfBSplineWeights(s.useBSplineWeightCaching);
+  metric->SetUseExplicitPDFDerivatives(s.explicitPDFDerivatives);
+  metric->SetNumberOfThreads(s.threads);
+  metric->SetSamplingSeed(s.seed);
+  metric->SetDerivativeMode(s.derivativeMode);
+  metric->SetMainMetricIndex(s.mainMetric);
+  metric->SetComputeOverlap(s.computeOverlap);
+  metric->SetOverlapPadding(s.overlapPaddingVoxels);
+  metric->SetOverlapPaddingMM(s.overlapPaddingMM);
+
+  metric->SetAlpha(s.mi.weight);
+  metric->SetAlphaDerivative(s.mi.derivative);
+  metric->SetMANumberOfSamples(SampleCount(s.mi.sampling, numberOfPixels));
+  metric->SetBinNumbers(s.miBins);
+
+  metric->SetFixedEta(s.fixedEta);
+  metric->SetMovingEta(s.movingEta);
+  metric->SetEvaluator(s.ngfEvaluator);
+  metric->SetLambda(s.ngf.weight);
+  metric->SetLambdaDerivative(s.ngf.derivative);
+  metric->SetNGFNumberOfSamples(SampleCount(s.ngf.sampling, numberOfPixels));
+  metric->SetNGFSpacing(ngfSpacing);
+  metric->SetNGFPrecomputeGradient(s.ngfPrecompute);
+  if ((s.ngf.weight != 0.0 || s.ngf.derivative != 0.0) && (s.fixedEta == -1.0 || s.movingEta == -1.0))
+    metric->SetAutoEstimateEta(true);
+
+  metric->SetMSENumberOfSamples(SampleCount(s.mse.sampling, numberOfPixels));
+  metric->SetNormalizeMSE(s.normalizeMSE);
+  metric->SetNu(s.mse.weight);
+  metric->SetNuDerivative(s.mse.derivative);
+
+  metric->SetYota(s.nc.weight);
+  metric->SetYotaDerivative(s.nc.derivative);
+  metric->SetNCNumberOfSamples(SampleCount(s.nc.sampling, numberOfPixels));
+
+  metric->SetNormalizeGD(s.normalizeGD);
+  metric->SetRho(s.gd.weight);
+  metric->SetRhoDerivative(s.gd.derivative);
+  metric->SetGDNumberOfSamples(SampleCount(s.gd.sampling, numberOfPixels));
+
+  metric->SetSigma(s.nmi.weight);
+  metric->SetSigmaDerivative(s.nmi.derivative);
+  metric->SetNMIBinNumbers(s.nmiBins);
+  metric->SetNMINumberOfSamples(SampleCount(s.nmi.sampling, numberOfPixels));
+
+  if (s.useFixedImageThreshold)
+    metric->SetFixedImageThreshold(s.fixedImageThreshold);
+}
+
+// Label term; call only when both label maps are available.
+template <typename TMetric, typename TLabelImage>
+void ConfigureLabelMetric(TMetric * metric, const LabelSettings & s, std::size_t numberOfPixels,
+                          const TLabelImage * fixedLabels, const TLabelImage * movingLabels)
+{
+  metric->SetFixedLabelMap(fixedLabels);
+  metric->SetMovingLabelMap(movingLabels);
+  metric->SetLabelKappa(s.kappa);
+  metric->SetLabelKappaDerivative(s.kappaDerivative);
+  metric->SetLabelNumberOfSamples(LabelSampleCount(s.sampling, numberOfPixels));
+  metric->SetLabelDistanceMax(s.distanceMax);
+  metric->SetLabelUseNarrowBand(s.narrowBand);
+  metric->SetLabelNarrowBandWidth(s.bandWidth);
+  metric->SetLabelUseHuber(s.huber);
+  metric->SetLabelHuberDelta(s.huberDelta);
+  if (!s.kappaWeights.empty())
+    metric->SetLabelKappaWeights(s.kappaWeights);
+  if (!s.kappaDerivativeWeights.empty())
+    metric->SetLabelKappaDerivativeWeights(s.kappaDerivativeWeights);
+  else if (!s.kappaWeights.empty())
+    metric->SetLabelKappaDerivativeWeights(s.kappaWeights);
+}
+
+} // namespace mplus

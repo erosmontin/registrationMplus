@@ -1,6 +1,8 @@
 #ifndef itkMplusMeanSquaresImageToImageMetric_hxx
 #define itkMplusMeanSquaresImageToImageMetric_hxx
 
+#include "itkBSplineBaseTransform.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -69,6 +71,12 @@ void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
                                        ? this->m_Transform.GetPointer()
                                        : this->m_ThreaderTransform[threadId - 1].GetPointer();
         TransformJacobianType jacobian;
+        // Cubic B-splines: only the 64 support coefficients per axis have nonzero Jacobian columns.
+        using BSplineType = BSplineBaseTransform<typename TransformType::ScalarType,
+                                                 MovingImageType::ImageDimension, 3>;
+        const auto *bspline = dynamic_cast<const BSplineType *>(transform);
+        typename BSplineType::WeightsType bsplineWeights;
+        typename BSplineType::ParameterIndexArrayType bsplineIndices;
         std::vector<unsigned int> knotAxes;
         knotAxes.reserve(MovingImageType::ImageDimension);
         std::vector<IndexGradientType> cellGradients(
@@ -95,7 +103,16 @@ void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
                 this->m_FixedImageSamples[static_cast<std::size_t>(sample)].point;
             const double difference =
                 movingValue - this->m_FixedImageSamples[static_cast<std::size_t>(sample)].value;
-            transform->ComputeJacobianWithRespectToParameters(fixedPoint, jacobian);
+            bool insideSupport = true;
+            if (bspline)
+            {
+                typename BSplineType::OutputPointType unused;
+                bspline->TransformPoint(fixedPoint, unused, bsplineWeights, bsplineIndices, insideSupport);
+            }
+            else
+            {
+                transform->ComputeJacobianWithRespectToParameters(fixedPoint, jacobian);
+            }
 
             ContinuousIndexType continuousIndex;
             this->m_MovingImage->TransformPhysicalPointToContinuousIndex(
@@ -143,8 +160,9 @@ void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
                                     cellGradients[pattern]);
             }
 
-            for (unsigned int parameter = 0; parameter < numberOfParameters; ++parameter)
-            {
+            // Adds the derivative contribution of one parameter whose Jacobian column is
+            // column(physicalAxis).
+            const auto accumulate = [&](unsigned int parameter, const auto &column) {
                 IndexGradientType indexVelocity{};
                 for (unsigned int axis = 0; axis < MovingImageType::ImageDimension; ++axis)
                 {
@@ -154,7 +172,7 @@ void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
                     {
                         indexVelocity[axis] +=
                             inverseDirection[axis][physicalAxis] *
-                            jacobian(physicalAxis, parameter) / spacing[axis];
+                            column(physicalAxis) / spacing[axis];
                     }
                 }
 
@@ -180,6 +198,26 @@ void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
                 }
                 threadDerivatives[threadId][parameter] +=
                     difference * (plusDirectionalDerivative + minusDirectionalDerivative);
+            };
+
+            if (bspline)
+            {
+                if (insideSupport)
+                {
+                    const unsigned int perDimension = bspline->GetNumberOfParametersPerDimension();
+                    for (unsigned int d = 0; d < MovingImageType::ImageDimension; ++d)
+                        for (unsigned int k = 0; k < bsplineWeights.Size(); ++k)
+                        {
+                            const double weight = bsplineWeights[k];
+                            accumulate(static_cast<unsigned int>(bsplineIndices[k]) + d * perDimension,
+                                       [&](unsigned int axis) { return axis == d ? weight : 0.0; });
+                        }
+                }
+            }
+            else
+            {
+                for (unsigned int parameter = 0; parameter < numberOfParameters; ++parameter)
+                    accumulate(parameter, [&](unsigned int axis) { return jacobian(axis, parameter); });
             }
             ++threadSampleCounts[threadId];
         }

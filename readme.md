@@ -60,7 +60,7 @@ sudo apt-get install -y libboost-all-dev
 git clone https://github.com/erosmontin/registrationMplus.git
 cd registrationMplus
 mkdir build && cd build
-cmake ../src
+cmake ../src -DITK_DIR=/path/to/ITK-5.4.8-build -DCMAKE_BUILD_TYPE=Release
 make -j4
 ```
 
@@ -170,6 +170,36 @@ repeats are still required before claiming a registration speedup.
 All registration and calibration executables accept `--sampling-seed` (default
 `42`). Mplus derives per-metric deterministic seeds from it. Profile runs record
 and forward the seed, and comparisons reject runs with different seeds.
+
+### C++ registration core (`Mplus::core`)
+
+The build exports header-only CMake targets `Mplus::metrics` (Mplus/NGF metrics) and
+`Mplus::core` (reusable registration API, `src/core/include/mplus/`). After `cmake --install`,
+consume them with:
+
+```cmake
+find_package(Mplus 2.0 REQUIRED)
+target_link_libraries(myapp PRIVATE Mplus::core)
+```
+
+```cpp
+#include <mplus/Registration.h>
+mplus::Stage sim;                      // similarity, RSGD, MI by default
+sim.kind = mplus::TransformKind::Similarity;
+sim.levels = {{4, 2.0}, {2, 1.0}, {1, 0.0}};   // shrink factor, smoothing sigma (mm)
+mplus::Stage bs;                       // B-spline (L-BFGS-B) refining the linear result
+bs.kind = mplus::TransformKind::BSpline;
+bs.bspline.gridSpacingMM = 25.0;
+mplus::Registration<> reg;
+reg.SetFixedImage(fixed); reg.SetMovingImage(moving);   // optional SetFixedLabels/SetMovingLabels
+reg.AddStage(sim); reg.AddStage(bs);
+auto result = reg.Run();   // result.transform: fixed->moving CompositeTransform [linear, B-splines]
+```
+
+Stages run in order. Linear stages refine one linear transform, and each B-spline stage is
+composed on top (`x_m = L(B1(B2(x_f)))`). Metric settings (`mplus::MetricSettings`) mirror
+the CLI options and defaults. With identical settings, `registration_core_cli_parity` shows
+bit-identical results to `3DRegSimilarity` and `3DRegBsplines -W`.
 
 ---
 

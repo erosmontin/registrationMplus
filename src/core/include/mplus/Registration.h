@@ -1,0 +1,292 @@
+#pragma once
+
+#include "mplus/MetricSettings.h"
+#include "mplus/Pyramid.h"
+#include "mplus/Transforms.h"
+
+#include "itkMplus.h"
+
+#include "itkCompositeTransform.h"
+#include "itkImageRegistrationMethod.h"
+#include "itkLBFGSBOptimizer.h"
+#include "itkLinearInterpolateImageFunction.h"
+#include "itkNearestNeighborInterpolateImageFunction.h"
+#include "itkRegularStepGradientDescentOptimizer.h"
+#include "itkResampleImageFilter.h"
+
+#include <chrono>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace mplus
+{
+
+// RegularStepGradientDescent settings of the linear CLIs (3DRegSimilarity / 3DRegAffine).
+struct LinearOptimizerSettings
+{
+  unsigned int iterations = 1000;
+  double minimumStep = 0.1;
+  double maximumStep = 1.0;
+  double relaxation = 0.5;
+  double gradientTolerance = 1e-4;
+  // The CLIs reuse -G as the translation scale; kept separate here.
+  double translationScale = 1e-4;
+};
+
+// Mesh and L-BFGS-B settings of 3DRegBsplines.
+struct BSplineSettings
+{
+  double gridSpacingMM = 50.0;
+  unsigned int borderKnots = 5;
+  double marginMM = 0.0;
+  double costFunctionConvergenceFactor = 1e7;
+  double projectedGradientTolerance = 1e-5;
+  unsigned int iterations = 1000;
+  unsigned int evaluations = 500;
+  unsigned int corrections = 5;
+  int bound = 0; // 0 none, 1 lower, 2 both, 3 upper
+  double lowerBound = 0.0;
+  double upperBound = 0.0;
+};
+
+struct Stage
+{
+  std::string name;
+  TransformKind kind = TransformKind::Similarity;
+  MetricSettings metric;
+  LinearOptimizerSettings linear;
+  BSplineSettings bspline;
+  // Only used by the first linear stage when no initial transform is given.
+  Initializer initializer = Initializer::Moments;
+  // Coarse to fine. A single {1, 0} level reproduces the CLIs.
+  std::vector<Level> levels{ Level{} };
+  double defaultPixelValue = 0.0;
+};
+
+struct LevelReport
+{
+  std::string stage;
+  unsigned int level = 0;
+  itk::Vector<double, 3> spacing;
+  itk::Size<3> size;
+  unsigned int iterations = 0;
+  double value = 0.0;
+  std::string stopCondition;
+  double seconds = 0.0;
+};
+
+// Multistage, multiresolution registration with the itk::Mplus metric.
+// Result transform maps fixed to moving points: x_m = L(B1(B2(...(x_f)))).
+template <typename TImage = itk::Image<float, 3>>
+class Registration
+{
+public:
+  using ImageType = TImage;
+  using MetricType = itk::Mplus<ImageType, ImageType>;
+  using LabelImageType = typename MetricType::LabelImageType;
+  using CompositeTransformType = itk::CompositeTransform<double, 3>;
+
+  struct Result
+  {
+    typename CompositeTransformType::Pointer transform;
+    LinearTransform::Pointer linear; // null when no linear stage or initial transform
+    std::vector<BSplineTransform::Pointer> bsplines;
+    std::vector<LevelReport> reports;
+  };
+
+  void SetFixedImage(const ImageType * image) { m_Fixed = image; }
+  void SetMovingImage(const ImageType * image) { m_Moving = image; }
+  void SetFixedLabels(const LabelImageType * labels) { m_FixedLabels = labels; }
+  void SetMovingLabels(const LabelImageType * labels) { m_MovingLabels = labels; }
+  void SetInitialLinearTransform(const LinearTransform * transform) { m_Initial = transform; }
+  void AddStage(const Stage & stage) { m_Stages.push_back(stage); }
+  const std::vector<Stage> & GetStages() const { return m_Stages; }
+
+  Result Run() const
+  {
+    if (!m_Fixed || !m_Moving)
+      throw std::invalid_argument("Registration: fixed and moving images are required");
+    if (m_Stages.empty())
+      throw std::invalid_argument("Registration: no stages");
+
+    Result result;
+    if (m_Initial)
+    {
+      result.linear = MakeLinearTransform(TransformKind::Affine);
+      CopyLinearTransform(m_Initial, result.linear);
+    }
+    for (const Stage & stage : m_Stages)
+    {
+      if (stage.levels.empty())
+        throw std::invalid_argument("Registration: stage '" + stage.name + "' has no levels");
+      if (stage.kind == TransformKind::BSpline)
+        RunBSplineStage(stage, result);
+      else
+        RunLinearStage(stage, result);
+    }
+
+    result.transform = CompositeTransformType::New();
+    if (result.linear)
+      result.transform->AddTransform(result.linear);
+    for (const auto & b : result.bsplines)
+      result.transform->AddTransform(b);
+    return result;
+  }
+
+private:
+  using RegistrationType = itk::ImageRegistrationMethod<ImageType, ImageType>;
+  using InterpolatorType = itk::LinearInterpolateImageFunction<ImageType, double>;
+
+  template <typename TPixelImage, typename TInterpolator>
+  typename TPixelImage::ConstPointer Warp(const TPixelImage * image, const itk::Transform<double, 3, 3> * transform,
+                                         double defaultValue) const
+  {
+    auto resample = itk::ResampleImageFilter<TPixelImage, TPixelImage>::New();
+    resample->SetInput(image);
+    resample->SetTransform(transform);
+    resample->SetInterpolator(TInterpolator::New());
+    resample->SetSize(m_Fixed->GetLargestPossibleRegion().GetSize());
+    resample->SetOutputOrigin(m_Fixed->GetOrigin());
+    resample->SetOutputSpacing(m_Fixed->GetSpacing());
+    resample->SetOutputDirection(m_Fixed->GetDirection());
+    resample->SetDefaultPixelValue(static_cast<typename TPixelImage::PixelType>(defaultValue));
+    resample->Update();
+    return resample->GetOutput();
+  }
+
+  // Runs one level with a fresh metric; returns the optimized parameters through the transform.
+  template <typename TOptimizer>
+  void RunLevel(const Stage & stage, unsigned int levelIndex, itk::Transform<double, 3, 3> * transform,
+                TOptimizer * optimizer, const ImageType * moving, const LabelImageType * movingLabels,
+                Result & result) const
+  {
+    const Level & level = stage.levels[levelIndex];
+    const auto fixed = MakeLevelImage<ImageType>(m_Fixed, level);
+    const auto movingLevel = MakeLevelImage<ImageType>(moving, level);
+    const std::size_t nPixels = fixed->GetLargestPossibleRegion().GetNumberOfPixels();
+
+    // Coarser levels never evaluate NGF on a grid finer than the level image.
+    typename ImageType::SpacingType ngfSpacing;
+    if (stage.metric.ngfSpacing.size() != 3)
+      throw std::invalid_argument("Registration: ngfSpacing needs 3 values");
+    for (unsigned int i = 0; i < 3; ++i)
+      ngfSpacing[i] = level.shrinkFactor > 1 ? std::max(stage.metric.ngfSpacing[i], fixed->GetSpacing()[i])
+                                             : stage.metric.ngfSpacing[i];
+
+    auto metric = MetricType::New();
+    ConfigureMetric(metric.GetPointer(), stage.metric, nPixels, ngfSpacing);
+    typename LabelImageType::ConstPointer fixedLabels, movingLabelsLevel;
+    if (m_FixedLabels && movingLabels)
+    {
+      fixedLabels = MakeLevelLabels<LabelImageType>(m_FixedLabels, level);
+      movingLabelsLevel = MakeLevelLabels<LabelImageType>(movingLabels, level);
+      ConfigureLabelMetric(metric.GetPointer(), stage.metric.label, nPixels, fixedLabels.GetPointer(),
+                           movingLabelsLevel.GetPointer());
+    }
+
+    auto registration = RegistrationType::New();
+    registration->SetMetric(metric);
+    registration->SetOptimizer(optimizer);
+    registration->SetInterpolator(InterpolatorType::New());
+    registration->SetNumberOfWorkUnits(stage.metric.threads);
+    registration->SetTransform(transform);
+    registration->SetFixedImage(fixed);
+    registration->SetMovingImage(movingLevel);
+    registration->SetFixedImageRegion(fixed->GetBufferedRegion());
+    registration->SetInitialTransformParameters(transform->GetParameters());
+
+    const auto start = std::chrono::steady_clock::now();
+    registration->Update();
+    const typename RegistrationType::ParametersType last = registration->GetLastTransformParameters();
+    transform->SetParameters(last);
+
+    LevelReport report;
+    report.stage = stage.name.empty() ? ToString(stage.kind) : stage.name;
+    report.level = levelIndex;
+    report.spacing = fixed->GetSpacing();
+    report.size = fixed->GetLargestPossibleRegion().GetSize();
+    report.iterations = optimizer->GetCurrentIteration();
+    report.value = optimizer->GetValue();
+    report.stopCondition = optimizer->GetStopConditionDescription();
+    report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    result.reports.push_back(report);
+  }
+
+  void RunLinearStage(const Stage & stage, Result & result) const
+  {
+    if (!result.bsplines.empty())
+      throw std::invalid_argument("Registration: linear stage '" + stage.name + "' after a B-spline stage");
+    LinearTransform::Pointer transform = MakeLinearTransform(stage.kind);
+    if (result.linear)
+      CopyLinearTransform(result.linear, transform);
+    else
+      InitializeLinearTransform(transform.GetPointer(), stage.initializer, m_Fixed.GetPointer(), m_Moving.GetPointer());
+
+    auto optimizer = itk::RegularStepGradientDescentOptimizer::New();
+    optimizer->SetScales(LinearScales(transform, stage.linear.translationScale));
+    optimizer->SetNumberOfIterations(stage.linear.iterations);
+    optimizer->SetMinimumStepLength(stage.linear.minimumStep);
+    optimizer->SetRelaxationFactor(stage.linear.relaxation);
+    optimizer->SetGradientMagnitudeTolerance(stage.linear.gradientTolerance);
+    optimizer->SetMaximumStepLength(stage.linear.maximumStep);
+
+    for (unsigned int l = 0; l < stage.levels.size(); ++l)
+      RunLevel(stage, l, transform.GetPointer(), optimizer.GetPointer(), m_Moving.GetPointer(),
+               m_MovingLabels.GetPointer(), result);
+    result.linear = transform;
+  }
+
+  void RunBSplineStage(const Stage & stage, Result & result) const
+  {
+    // Pre-warp the moving data with the transforms found so far (as 3DRegBsplines -W does).
+    typename ImageType::ConstPointer moving = m_Moving;
+    typename LabelImageType::ConstPointer movingLabels = m_MovingLabels;
+    if (result.linear || !result.bsplines.empty())
+    {
+      auto current = CompositeTransformType::New();
+      if (result.linear)
+        current->AddTransform(result.linear);
+      for (const auto & b : result.bsplines)
+        current->AddTransform(b);
+      moving = Warp<ImageType, InterpolatorType>(m_Moving, current, stage.defaultPixelValue);
+      if (m_MovingLabels)
+        movingLabels = Warp<LabelImageType, itk::NearestNeighborInterpolateImageFunction<LabelImageType, double>>(
+          m_MovingLabels, current, 0.0);
+    }
+
+    const BSplineSettings & b = stage.bspline;
+    auto transform = MakeBSplineTransform(m_Fixed.GetPointer(), b.gridSpacingMM, b.borderKnots, b.marginMM);
+    const unsigned int n = transform->GetNumberOfParameters();
+
+    auto optimizer = itk::LBFGSBOptimizer::New();
+    optimizer->MinimizeOn();
+    itk::LBFGSBOptimizer::BoundSelectionType select(n);
+    itk::LBFGSBOptimizer::BoundValueType lower(n), upper(n);
+    select.Fill(b.bound);
+    lower.Fill(b.bound == 1 || b.bound == 2 ? b.lowerBound : 0.0);
+    upper.Fill(b.bound == 2 || b.bound == 3 ? b.upperBound : 0.0);
+    optimizer->SetBoundSelection(select);
+    optimizer->SetLowerBound(lower);
+    optimizer->SetUpperBound(upper);
+    optimizer->SetCostFunctionConvergenceFactor(b.costFunctionConvergenceFactor);
+    optimizer->SetProjectedGradientTolerance(b.projectedGradientTolerance);
+    optimizer->SetMaximumNumberOfIterations(b.iterations);
+    optimizer->SetMaximumNumberOfEvaluations(b.evaluations);
+    optimizer->SetMaximumNumberOfCorrections(b.corrections);
+
+    for (unsigned int l = 0; l < stage.levels.size(); ++l)
+      RunLevel(stage, l, transform.GetPointer(), optimizer.GetPointer(), moving.GetPointer(),
+               movingLabels.GetPointer(), result);
+    result.bsplines.push_back(transform);
+  }
+
+  typename ImageType::ConstPointer m_Fixed;
+  typename ImageType::ConstPointer m_Moving;
+  typename LabelImageType::ConstPointer m_FixedLabels;
+  typename LabelImageType::ConstPointer m_MovingLabels;
+  LinearTransform::ConstPointer m_Initial;
+  std::vector<Stage> m_Stages;
+};
+
+} // namespace mplus
