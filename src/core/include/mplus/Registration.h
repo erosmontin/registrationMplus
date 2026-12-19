@@ -15,6 +15,7 @@
 #include "itkResampleImageFilter.h"
 
 #include <chrono>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -111,6 +112,8 @@ public:
       throw std::invalid_argument("Registration: no stages");
 
     Result result;
+    m_FixedLevels.clear();
+    m_FixedLevelLabels.clear();
     if (m_Initial)
     {
       result.linear = MakeLinearTransform(TransformKind::Affine);
@@ -131,6 +134,8 @@ public:
       result.transform->AddTransform(result.linear);
     for (const auto & b : result.bsplines)
       result.transform->AddTransform(b);
+    m_FixedLevels.clear();
+    m_FixedLevelLabels.clear();
     return result;
   }
 
@@ -155,6 +160,23 @@ private:
     return resample->GetOutput();
   }
 
+  // The fixed pyramid is invariant across stages; levels are built once per Run.
+  using LevelKey = std::pair<unsigned int, double>;
+  typename ImageType::ConstPointer FixedLevel(const Level & level) const
+  {
+    auto & image = m_FixedLevels[{ level.shrinkFactor, level.smoothingSigmaMM }];
+    if (!image)
+      image = MakeLevelImage<ImageType>(m_Fixed, level);
+    return image;
+  }
+  typename LabelImageType::ConstPointer FixedLevelLabels(const Level & level) const
+  {
+    auto & labels = m_FixedLevelLabels[{ level.shrinkFactor, level.smoothingSigmaMM }];
+    if (!labels)
+      labels = MakeLevelLabels<LabelImageType>(m_FixedLabels, level);
+    return labels;
+  }
+
   // Runs one level with a fresh metric; returns the optimized parameters through the transform.
   template <typename TOptimizer>
   void RunLevel(const Stage & stage, unsigned int levelIndex, itk::Transform<double, 3, 3> * transform,
@@ -162,7 +184,7 @@ private:
                 Result & result) const
   {
     const Level & level = stage.levels[levelIndex];
-    const auto fixed = MakeLevelImage<ImageType>(m_Fixed, level);
+    const auto fixed = FixedLevel(level);
     const auto movingLevel = MakeLevelImage<ImageType>(moving, level);
     const std::size_t nPixels = fixed->GetLargestPossibleRegion().GetNumberOfPixels();
 
@@ -179,7 +201,7 @@ private:
     typename LabelImageType::ConstPointer fixedLabels, movingLabelsLevel;
     if (m_FixedLabels && movingLabels)
     {
-      fixedLabels = MakeLevelLabels<LabelImageType>(m_FixedLabels, level);
+      fixedLabels = FixedLevelLabels(level);
       movingLabelsLevel = MakeLevelLabels<LabelImageType>(movingLabels, level);
       ConfigureLabelMetric(metric.GetPointer(), stage.metric.label, nPixels, fixedLabels.GetPointer(),
                            movingLabelsLevel.GetPointer());
@@ -287,6 +309,8 @@ private:
   typename LabelImageType::ConstPointer m_MovingLabels;
   LinearTransform::ConstPointer m_Initial;
   std::vector<Stage> m_Stages;
+  mutable std::map<LevelKey, typename ImageType::ConstPointer> m_FixedLevels;
+  mutable std::map<LevelKey, typename LabelImageType::ConstPointer> m_FixedLevelLabels;
 };
 
 } // namespace mplus
