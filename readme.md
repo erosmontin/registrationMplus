@@ -224,6 +224,29 @@ Keys reserved for later milestones (`channels`, `fixed_mask`, `moving_mask`, `sa
 `spatial_weight`, `regularization`) are rejected with the planned milestone. Examples are in
 [examples/config](examples/config). The legacy `3DReg*` executables remain available.
 
+### Python API (`mplus`, nanobind)
+
+Build and install the native module into the active environment (needs nanobind and
+scikit-build-core; `ITK_DIR` points to the ITK 5.4 build):
+
+```bash
+ITK_DIR=/path/to/ITK-5.4.8-build pip install --no-build-isolation .
+```
+
+```python
+import SimpleITK as sitk, mplus
+fixed, moving = sitk.ReadImage("fixed.nii.gz"), sitk.ReadImage("moving.nii.gz")
+res = mplus.register(fixed, moving, "config.json", seed=1)  # or preset="affine"; same schema as the CLI
+warped = mplus.warp(moving, res.transform, fixed).to_sitk()
+T = mplus.to_sitk_transform(res.transform)   # fixed -> moving, the sitk.Resample convention
+```
+
+Arrays are `[z, y, x]` with xyz spacing, origin and direction (`mplus.Image`); SimpleITK images
+are accepted directly. Pyable exposes the same API through
+`moving.registerTo(fixed, method="affine", backend="mplus")` (Pyable `mplus-integration`
+branch). With CMake, `-DMPLUS_BUILD_PYTHON=ON` builds the module and the `python_api` test. The
+older `python/mplus` subprocess wrapper (v1.2) is separate and not installed.
+
 ---
 
 ## Registration Executables
