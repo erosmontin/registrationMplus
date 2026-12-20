@@ -155,13 +155,14 @@ itk::OptimizerParameters<double> PhysicalShiftScales(const LinearTransform * tra
   return scales;
 }
 
-// Cubic B-spline domain as built by 3DRegBsplines: knots every gridSpacing mm covering the image
-// extent plus margin, borderKnots extra knots per side, centred on the image, oriented like it.
+// Legacy preserves the historical coefficient-count/domain mismatch. ExactSpacing uses
+// mesh intervals (not coefficient count) to obtain the requested physical knot spacing.
+enum class BSplineGridGeometry { Legacy, ExactSpacing };
 template <typename TImage>
 BSplineTransform::Pointer MakeBSplineTransform(const TImage * image, double gridSpacing, unsigned int borderKnots,
-                                               double marginMM = 0.0)
+                                               double marginMM = 0.0, BSplineGridGeometry geometry = BSplineGridGeometry::Legacy)
 {
-  if (!(gridSpacing > 0.0))
+  if (!std::isfinite(gridSpacing) || !(gridSpacing > 0.0) || !std::isfinite(marginMM) || marginMM < 0)
     throw std::invalid_argument("MakeBSplineTransform: grid spacing must be positive");
   constexpr unsigned int Dim = 3;
   constexpr unsigned int SplineOrder = 3;
@@ -178,7 +179,11 @@ BSplineTransform::Pointer MakeBSplineTransform(const TImage * image, double grid
     const unsigned int imageKnots = static_cast<unsigned int>(std::ceil(extent / gridSpacing)) + 1;
     const unsigned int knots = imageKnots + 2 * borderKnots;
     dimensions[i] = (knots - 1) * gridSpacing;
-    meshSize[i] = knots > SplineOrder ? knots - SplineOrder : 1;
+    meshSize[i] = geometry == BSplineGridGeometry::Legacy
+                    ? (knots > SplineOrder ? knots - SplineOrder : 1)
+                    : std::max(1u, knots - 1);
+    if (geometry == BSplineGridGeometry::ExactSpacing)
+      dimensions[i] = meshSize[i] * gridSpacing;
   }
 
   BSplineTransform::OriginType centre, domainOrigin;
@@ -186,7 +191,8 @@ BSplineTransform::Pointer MakeBSplineTransform(const TImage * image, double grid
   {
     centre[j] = origin[j];
     for (unsigned int i = 0; i < Dim; ++i)
-      centre[j] += direction[j][i] * spacing[i] * (size[i] - 1) * 0.5;
+      centre[j] += direction[j][i] * spacing[i] *
+                   ((geometry == BSplineGridGeometry::ExactSpacing ? image->GetLargestPossibleRegion().GetIndex()[i] : 0) + (size[i] - 1) * 0.5);
   }
   for (unsigned int j = 0; j < Dim; ++j)
   {

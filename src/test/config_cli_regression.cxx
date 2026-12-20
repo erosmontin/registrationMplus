@@ -52,7 +52,7 @@ void TestSchema()
   Rejects(R"({"version": 2})", "unsupported schema");
   Rejects(R"({"channels": []})", "milestone 13");
   Rejects(R"({"stages": [{"transform": "affine", "fixed_mask": "m.nii"}]})", "milestone 07");
-  Rejects(R"({"stages": [{"transform": "bspline", "regularization": {}}]})", "milestone 09");
+  Rejects(R"({"stages": [{"transform": "bspline", "regularization": {"bending": -1}}]})", "nonnegative");
   Rejects(R"({"stages": [{"transform": "warp"}]})", "warp");
   Rejects(R"({"stages": [{"transform": "bspline"}, {"transform": "rigid"}]})", "linear stage after");
   Rejects(R"({"stages": [{"transform": "rigid", "metric": {"mi": {"sampling": 1.5}}}]})", "sampling");

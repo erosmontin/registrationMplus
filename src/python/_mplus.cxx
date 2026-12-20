@@ -253,7 +253,9 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
                    std::optional<Geometry> flg, std::optional<InArray<LabelPixel>> movingLabels,
                    std::optional<Geometry> mlg, const Transform * initial,
                    std::optional<nb::ndarray<const double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>> fixedPoints,
-                   std::optional<nb::ndarray<const double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>> movingPoints)
+                   std::optional<nb::ndarray<const double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>> movingPoints,
+                   std::optional<InArray<float>> regularizationWeights, std::optional<Geometry> rwg,
+                   std::optional<InArray<LabelPixel>> regularizationLabels, std::optional<Geometry> rlg)
 {
   if (fixedLabels.has_value() != movingLabels.has_value())
     throw std::invalid_argument("fixed_labels and moving_labels must be given together");
@@ -271,6 +273,18 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     ml = ToItk<LabelImageType>(*movingLabels, mlg.value_or(mg));
     registration.SetFixedLabels(fl);
     registration.SetMovingLabels(ml);
+  }
+  mplus::BSplineRegularizer::WeightImage::Pointer rw;
+  mplus::BSplineRegularizer::LabelImage::Pointer rl;
+  if (regularizationWeights)
+  {
+    rw = ToItk<mplus::BSplineRegularizer::WeightImage>(*regularizationWeights, rwg.value_or(fg));
+    registration.SetRegularizationWeights(rw);
+  }
+  if (regularizationLabels)
+  {
+    rl = ToItk<mplus::BSplineRegularizer::LabelImage>(*regularizationLabels, rlg.value_or(fg));
+    registration.SetRegularizationLabels(rl);
   }
   mplus::TransformType::Pointer init = initial ? initial->t : nullptr;
   if (!init && !config.inputs.initialTransform.empty())
@@ -320,6 +334,11 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["value"] = r.value;
     d["stop"] = r.stopCondition;
     d["seconds"] = r.seconds;
+    d["knot_spacing_mm"] = std::array<double,3>{r.knotSpacingMM[0],r.knotSpacingMM[1],r.knotSpacingMM[2]};
+    d["mesh_size"] = std::array<std::size_t,3>{r.meshSize[0],r.meshSize[1],r.meshSize[2]};
+    d["coefficient_size"] = std::array<std::size_t,3>{r.coefficientSize[0],r.coefficientSize[1],r.coefficientSize[2]};
+    d["regularization_value"] = r.regularizationValue;
+    d["regularization_samples"] = r.regularizationSamples;
     reports.append(d);
   }
   nb::list fits;
@@ -364,5 +383,7 @@ NB_MODULE(_mplus, m)
   m.def("register", &Register, "fixed"_a, "fixed_geometry"_a, "moving"_a, "moving_geometry"_a, "config"_a,
         "fixed_labels"_a = nb::none(), "fixed_labels_geometry"_a = nb::none(), "moving_labels"_a = nb::none(),
         "moving_labels_geometry"_a = nb::none(), "initial"_a = nb::none(), "fixed_landmarks"_a = nb::none(),
-        "moving_landmarks"_a = nb::none());
+        "moving_landmarks"_a = nb::none(), "regularization_weights"_a = nb::none(),
+        "regularization_weights_geometry"_a = nb::none(), "regularization_labels"_a = nb::none(),
+        "regularization_labels_geometry"_a = nb::none());
 }

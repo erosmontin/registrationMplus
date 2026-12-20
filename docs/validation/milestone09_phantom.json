@@ -1,0 +1,385 @@
+{
+  "fixture": "24^3, 2 mm; rigid r<=6 mm; smooth deformable shell",
+  "validation": "32^3 independent physical points; bone r<5 mm; FD h=.05 mm",
+  "python": "3.10.20",
+  "numpy": "2.2.6",
+  "mplus": "2.0.0.dev0",
+  "native_module_sha256": "1152348880effd2e376a173500a67e56a053c01c0191b1f325d18669f2a351ea",
+  "input_sha256": {
+    "fixed": "8dfa59d4ba9e091dcf6dd87bef8098677b319f61fdc4db334c560d7d0f17af64",
+    "moving": "d318cb3937c2f35c7d3ada620d04eb218cce8e78c8b546e0916f4109902b4e77",
+    "labels": "40f864981c627a88fc61a0d66bf852a8ec26f1f833965603985f27c14de4794e",
+    "weights": "23160bd128c33e57c42a52a872beb868175499d879b30a5638e2a56134fec875"
+  },
+  "results": {
+    "disabled": {
+      "mapping_mean_mm": 2.010948417273706,
+      "mapping_p95_mm": 3.9161873573577397,
+      "bone_mapping_mean_mm": 0.5803989517823328,
+      "soft_mapping_mean_mm": 2.035459942756424,
+      "bone_strain_mean": 0.05175509478137925,
+      "bending_mean_mm_minus2": 0.020305068924975137,
+      "bone_motion_mean_mm": 1.5795110706905209,
+      "jacobian_min": 0.3498043840486335,
+      "jacobian_max": 2.5738375197550893,
+      "jacobian_mean": 1.1699445325689408,
+      "folding_fraction": 0.0,
+      "wall_seconds": 11.5016010190011,
+      "reports": [
+        {
+          "stage": "bspline",
+          "level": 0,
+          "spacing": [
+            2.0,
+            2.0,
+            2.0
+          ],
+          "size": [
+            24,
+            24,
+            24
+          ],
+          "iterations": 61,
+          "evaluations": 63,
+          "value": 6.889314865208246e-05,
+          "stop": "Too many iterations. Iterations = 61\nLBFGSBOptimizer: Failed user requeset",
+          "seconds": 11.49999685,
+          "knot_spacing_mm": [
+            8.0,
+            8.0,
+            8.0
+          ],
+          "mesh_size": [
+            8,
+            8,
+            8
+          ],
+          "coefficient_size": [
+            11,
+            11,
+            11
+          ],
+          "regularization_value": 0.0,
+          "regularization_samples": 0
+        }
+      ],
+      "config": {
+        "schema": "mplus.config",
+        "version": 1,
+        "preset": "custom",
+        "backend": "cpu",
+        "threads": 1,
+        "seed": 42,
+        "inputs": {
+          "fixed": null,
+          "moving": null,
+          "fixed_labels": null,
+          "moving_labels": null,
+          "initial_transform": null,
+          "initial_landmarks": null
+        },
+        "outputs": {
+          "image": null,
+          "transform": null,
+          "labels": null,
+          "displacement": null
+        },
+        "stages": [
+          {
+            "name": "bspline",
+            "transform": "bspline",
+            "initializer": "residual",
+            "levels": [
+              {
+                "shrink": 1,
+                "smoothing_mm": 0.0
+              }
+            ],
+            "grid": {
+              "spacing_mm": 8.0,
+              "border_knots": 1,
+              "margin_mm": 0.0,
+              "geometry": "exact_spacing"
+            },
+            "regularization": {
+              "bending": 0.0,
+              "rigidity": 0.0,
+              "sample_spacing_mm": 4.0,
+              "weight_image": "",
+              "label_image": "",
+              "label_weights": {}
+            },
+            "metric": {
+              "mi": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "ngf": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "mse": {
+                "weight": 1.0,
+                "derivative": 1.0,
+                "sampling": 1.0
+              },
+              "gd": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "nc": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "nmi": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "label": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1,
+                "distance_max_mm": 20.0,
+                "narrow_band": false,
+                "band_width_mm": 5.0,
+                "huber": false,
+                "huber_delta": 0.25
+              },
+              "sampler": "random",
+              "sampler_gradient_fraction": 0.5,
+              "mi_bins": 64,
+              "mi_implementation": "legacy",
+              "nmi_bins": 64,
+              "explicit_pdf_derivatives": false,
+              "fixed_eta": -1.0,
+              "moving_eta": -1.0,
+              "ngf_eta_estimator": "legacy",
+              "ngf_spacing_mm": [
+                4.0,
+                4.0,
+                4.0
+              ],
+              "ngf_precompute": false,
+              "ngf_reference_adjoint": false,
+              "ngf_bspline_cache": true,
+              "normalize_mse": false,
+              "normalize_gd": false,
+              "derivative_mode": 0,
+              "overlap_padding_voxels": 0,
+              "overlap_padding_mm": 0.0
+            },
+            "optimizer": {
+              "type": "lbfgsb",
+              "iterations": 60,
+              "evaluations": 100,
+              "corrections": 5,
+              "cost_convergence_factor": 100000.0,
+              "projected_gradient_tolerance": 1e-07,
+              "bounds_mm": null
+            },
+            "default_pixel_value": 0.0
+          }
+        ]
+      },
+      "process_peak_rss_kib": 85092
+    },
+    "tissue": {
+      "mapping_mean_mm": 0.8087296161563792,
+      "mapping_p95_mm": 1.7556189099267543,
+      "bone_mapping_mean_mm": 0.1800273894975476,
+      "soft_mapping_mean_mm": 0.8195020158681893,
+      "bone_strain_mean": 1.5213743315257129e-05,
+      "bending_mean_mm_minus2": 0.00015948614360421323,
+      "bone_motion_mean_mm": 1.4534561729495152,
+      "jacobian_min": 0.8846929327894444,
+      "jacobian_max": 1.0671262004184559,
+      "jacobian_mean": 0.9907704854948391,
+      "folding_fraction": 0.0,
+      "wall_seconds": 11.85680597499595,
+      "reports": [
+        {
+          "stage": "bspline",
+          "level": 0,
+          "spacing": [
+            2.0,
+            2.0,
+            2.0
+          ],
+          "size": [
+            24,
+            24,
+            24
+          ],
+          "iterations": 61,
+          "evaluations": 65,
+          "value": 0.00022284720023382995,
+          "stop": "Too many iterations. Iterations = 61\nLBFGSBOptimizer: Failed user requeset",
+          "seconds": 11.838841541,
+          "knot_spacing_mm": [
+            8.0,
+            8.0,
+            8.0
+          ],
+          "mesh_size": [
+            8,
+            8,
+            8
+          ],
+          "coefficient_size": [
+            11,
+            11,
+            11
+          ],
+          "regularization_value": 3.5044082342192274e-05,
+          "regularization_samples": 1728
+        }
+      ],
+      "config": {
+        "schema": "mplus.config",
+        "version": 1,
+        "preset": "custom",
+        "backend": "cpu",
+        "threads": 1,
+        "seed": 42,
+        "inputs": {
+          "fixed": null,
+          "moving": null,
+          "fixed_labels": null,
+          "moving_labels": null,
+          "initial_transform": null,
+          "initial_landmarks": null
+        },
+        "outputs": {
+          "image": null,
+          "transform": null,
+          "labels": null,
+          "displacement": null
+        },
+        "stages": [
+          {
+            "name": "bspline",
+            "transform": "bspline",
+            "initializer": "residual",
+            "levels": [
+              {
+                "shrink": 1,
+                "smoothing_mm": 0.0
+              }
+            ],
+            "grid": {
+              "spacing_mm": 8.0,
+              "border_knots": 1,
+              "margin_mm": 0.0,
+              "geometry": "exact_spacing"
+            },
+            "regularization": {
+              "bending": 1.0,
+              "rigidity": 1.0,
+              "sample_spacing_mm": 4.0,
+              "weight_image": "",
+              "label_image": "",
+              "label_weights": {
+                "1": {
+                  "bending": 20.0,
+                  "rigidity": 20.0
+                },
+                "2": {
+                  "bending": 0.02,
+                  "rigidity": 0.02
+                }
+              }
+            },
+            "metric": {
+              "mi": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "ngf": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "mse": {
+                "weight": 1.0,
+                "derivative": 1.0,
+                "sampling": 1.0
+              },
+              "gd": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "nc": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "nmi": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "label": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1,
+                "distance_max_mm": 20.0,
+                "narrow_band": false,
+                "band_width_mm": 5.0,
+                "huber": false,
+                "huber_delta": 0.25
+              },
+              "sampler": "random",
+              "sampler_gradient_fraction": 0.5,
+              "mi_bins": 64,
+              "mi_implementation": "legacy",
+              "nmi_bins": 64,
+              "explicit_pdf_derivatives": false,
+              "fixed_eta": -1.0,
+              "moving_eta": -1.0,
+              "ngf_eta_estimator": "legacy",
+              "ngf_spacing_mm": [
+                4.0,
+                4.0,
+                4.0
+              ],
+              "ngf_precompute": false,
+              "ngf_reference_adjoint": false,
+              "ngf_bspline_cache": true,
+              "normalize_mse": false,
+              "normalize_gd": false,
+              "derivative_mode": 0,
+              "overlap_padding_voxels": 0,
+              "overlap_padding_mm": 0.0
+            },
+            "optimizer": {
+              "type": "lbfgsb",
+              "iterations": 60,
+              "evaluations": 100,
+              "corrections": 5,
+              "cost_convergence_factor": 100000.0,
+              "projected_gradient_tolerance": 1e-07,
+              "bounds_mm": null
+            },
+            "default_pixel_value": 0.0
+          }
+        ]
+      },
+      "process_peak_rss_kib": 86116
+    }
+  },
+  "acceptance": {
+    "bone_shape_improves": true,
+    "bone_moves": true,
+    "mapping_not_materially_degraded": true,
+    "no_folds_on_validation_domain": true,
+    "accepted_nonzero_step": true
+  },
+  "script_sha256": "06ac7e960d8917b7dda0a5fff163ee0f78baa44de9e5a4d5aee355f90a71cfd6"
+}

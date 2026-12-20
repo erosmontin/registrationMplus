@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mplus/BSplineInit.h"
+#include "mplus/Regularization.h"
 #include "mplus/MetricSettings.h"
 #include "mplus/Pyramid.h"
 #include "mplus/Transforms.h"
@@ -61,6 +62,7 @@ struct LinearOptimizerSettings
 struct BSplineSettings
 {
   double gridSpacingMM = 50.0;
+  BSplineGridGeometry geometry = BSplineGridGeometry::Legacy;
   unsigned int borderKnots = 5;
   double marginMM = 0.0;
   double costFunctionConvergenceFactor = 1e7;
@@ -80,6 +82,7 @@ struct Stage
   MetricSettings metric;
   LinearOptimizerSettings linear;
   BSplineSettings bspline;
+  RegularizationSettings regularization;
   // Only used by the first linear stage when no initial transform is given.
   Initializer initializer = Initializer::Moments;
   // B-spline stages: how the upstream transforms initialise this stage.
@@ -100,6 +103,11 @@ struct LevelReport
   double value = 0.0;
   std::string stopCondition;
   double seconds = 0.0;
+  itk::Vector<double,3> knotSpacingMM{};
+  itk::Size<3> meshSize{};
+  itk::Size<3> coefficientSize{};
+  double regularizationValue = 0.0;
+  std::size_t regularizationSamples = 0;
 };
 
 // Multistage, multiresolution registration with the itk::Mplus metric.
@@ -110,7 +118,7 @@ class Registration
 {
 public:
   using ImageType = TImage;
-  using MetricType = itk::Mplus<ImageType, ImageType>;
+  using MetricType = RegularizedMetric<ImageType>;
   using LabelImageType = typename MetricType::LabelImageType;
   using CompositeTransformType = itk::CompositeTransform<double, 3>;
 
@@ -141,6 +149,8 @@ public:
     m_FixedLandmarks = fixed;
     m_MovingLandmarks = moving;
   }
+  void SetRegularizationWeights(const BSplineRegularizer::WeightImage * image) { m_RegularizationWeights = image; }
+  void SetRegularizationLabels(const BSplineRegularizer::LabelImage * image) { m_RegularizationLabels = image; }
   void AddStage(const Stage & stage) { m_Stages.push_back(stage); }
   const std::vector<Stage> & GetStages() const { return m_Stages; }
 
@@ -164,6 +174,11 @@ public:
     {
       if (stage.levels.empty())
         throw std::invalid_argument("Registration: stage '" + stage.name + "' has no levels");
+      stage.regularization.Validate();
+      if (stage.regularization.Enabled() && stage.metric.derivativeMode != 0)
+        throw std::invalid_argument("regularization requires derivative_mode=0 (additive objective)");
+      if (stage.regularization.Enabled() && stage.kind != TransformKind::BSpline)
+        throw std::invalid_argument("regularization is only supported for B-spline stages");
       if (stage.kind == TransformKind::BSpline)
         RunBSplineStage(stage, result);
       else
@@ -310,6 +325,10 @@ private:
                            movingLabelsLevel.GetPointer());
     }
 
+    if (stage.regularization.Enabled())
+      metric->regularizer.Initialize(dynamic_cast<BSplineTransform *>(transform), m_Fixed,
+                                    stage.regularization, m_RegularizationWeights, m_RegularizationLabels);
+
     auto registration = RegistrationType::New();
     registration->SetMetric(metric);
     registration->SetOptimizer(optimizer);
@@ -327,6 +346,18 @@ private:
     transform->SetParameters(last);
 
     LevelReport report;
+    report.knotSpacingMM.Fill(0.0);
+    report.meshSize.Fill(0);
+    report.coefficientSize.Fill(0);
+    if (const auto * bs = dynamic_cast<const BSplineTransform *>(transform))
+    {
+      report.meshSize = bs->GetTransformDomainMeshSize();
+      report.coefficientSize = bs->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();
+      for (unsigned int a=0;a<3;++a)
+        report.knotSpacingMM[a] = bs->GetTransformDomainPhysicalDimensions()[a] / report.meshSize[a];
+      report.regularizationValue = metric->regularizer.Evaluate(transform->GetParameters());
+      report.regularizationSamples = metric->regularizer.Samples();
+    }
     report.stage = stage.name.empty() ? ToString(stage.kind) : stage.name;
     report.level = levelIndex;
     report.spacing = fixed->GetSpacing();
@@ -393,7 +424,7 @@ private:
   void RunBSplineStage(const Stage & stage, Result & result) const
   {
     const BSplineSettings & b = stage.bspline;
-    auto transform = MakeBSplineTransform(m_Fixed.GetPointer(), b.gridSpacingMM, b.borderKnots, b.marginMM);
+    auto transform = MakeBSplineTransform(m_Fixed.GetPointer(), b.gridSpacingMM, b.borderKnots, b.marginMM, b.geometry);
     const unsigned int n = transform->GetNumberOfParameters();
     const std::string name = stage.name.empty() ? ToString(stage.kind) : stage.name;
 
@@ -411,6 +442,22 @@ private:
     }
     else if (!m_FixedLandmarks.empty() && &stage == &m_Stages.front())
       result.fits.emplace_back(name, FitBSplineToLandmarks(transform, m_FixedLandmarks, m_MovingLandmarks));
+
+    // The penalty applies to this stage. It is invariant under an upstream rigid map,
+    // but a nonrigid upstream map would require the full composition chain rule.
+    if (stage.regularization.Enabled())
+    {
+      if (result.deformation || !result.bsplines.empty())
+        throw std::invalid_argument("regularization: absorb upstream deformations with initializer=refine/approximate first");
+      if (result.linear)
+      {
+        const auto matrix = result.linear->GetMatrix();
+        const auto gram = matrix.GetTranspose() * matrix.GetVnlMatrix();
+        for (unsigned int i=0;i<3;++i) for (unsigned int j=0;j<3;++j)
+          if (std::abs(gram[i][j] - (i==j ? 1.0 : 0.0)) > 1e-8)
+            throw std::invalid_argument("regularization: absorb nonrigid linear upstream with initializer=approximate first");
+      }
+    }
 
     // Pre-warp the moving data with the remaining upstream transforms (as 3DRegBsplines -W does).
     typename ImageType::ConstPointer moving = m_Moving;
@@ -450,6 +497,8 @@ private:
   typename ImageType::ConstPointer m_Moving;
   typename LabelImageType::ConstPointer m_FixedLabels;
   typename LabelImageType::ConstPointer m_MovingLabels;
+  BSplineRegularizer::WeightImage::ConstPointer m_RegularizationWeights;
+  BSplineRegularizer::LabelImage::ConstPointer m_RegularizationLabels;
   TransformType::ConstPointer m_Initial;
   std::vector<PointType> m_FixedLandmarks, m_MovingLandmarks;
   std::vector<Stage> m_Stages;

@@ -889,3 +889,13 @@ https://doi.org/10.1007/s11517-019-02109-4
 Software DOI:
 
 https://doi.org/10.5281/zenodo.19003914
+
+
+### Optional spatial B-spline regularization
+
+The shared v2 core, `mplus register -c`, native Python and Pyable support fixed-space
+scalar/tissue priors for bending and finite-strain rigidity. Both strengths default
+to zero. Historical grids remain the default; opt into exact physical knot spacing
+with `grid.geometry: "exact_spacing"`. See
+[physical units, composition limits, configuration and validation](docs/spatial_regularization.md)
+and the [example configuration](examples/config/tissue_regularization.json).

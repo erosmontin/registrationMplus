@@ -134,7 +134,8 @@ def resolve_config(config=None, *, preset: Optional[str] = None, threads: Option
 
 def register(fixed, moving, config=None, *, preset: Optional[str] = None, threads: Optional[int] = None,
              seed: Optional[int] = None, fixed_labels=None, moving_labels=None,
-             initial: Optional[Transform] = None, landmarks=None) -> Result:
+             initial: Optional[Transform] = None, landmarks=None,
+             regularization_weights=None, regularization_labels=None) -> Result:
     """Register ``moving`` to ``fixed``; the returned transform maps fixed to moving points.
 
     ``config`` is an ``mplus.config`` v1 dict or JSON file (as used by ``mplus register -c``);
@@ -145,6 +146,12 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
     :func:`displacement_transform`). ``landmarks`` is a pair ``(fixed_points, moving_points)`` of
     (N, 3) physical x, y, z mm arrays. B-spline stages use them according to their
     ``initializer``: ``residual`` (default), ``refine`` or ``approximate``.
+
+    ``regularization_weights`` and ``regularization_labels`` are optional scalar images
+    in fixed physical space, with independent geometry. Configure bending/rigidity and
+    label strengths in each B-spline stage's ``regularization`` object. Both strengths
+    default to zero. Alternatively use ``weight_image`` / ``label_image`` file paths
+    in that object; do not supply both a path and an array for the same prior.
     """
     f, m = _image(fixed), _image(moving)
     if (fixed_labels is None) != (moving_labels is None):
@@ -159,6 +166,12 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
         fl, ml = _image(fixed_labels), _image(moving_labels)
         kwargs = dict(fixed_labels=_labels(fl), fixed_labels_geometry=fl.geometry,
                       moving_labels=_labels(ml), moving_labels_geometry=ml.geometry)
+    if regularization_weights is not None:
+        rw = _image(regularization_weights)
+        kwargs.update(regularization_weights=_intensity(rw), regularization_weights_geometry=rw.geometry)
+    if regularization_labels is not None:
+        rl = _image(regularization_labels)
+        kwargs.update(regularization_labels=_labels(rl), regularization_labels_geometry=rl.geometry)
     if landmarks is not None:
         fp, mp = (np.ascontiguousarray(p, dtype=np.float64).reshape(-1, 3) for p in landmarks)
         kwargs.update(fixed_landmarks=fp, moving_landmarks=mp)

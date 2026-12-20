@@ -1,0 +1,242 @@
+#pragma once
+
+#include "mplus/Transforms.h"
+#include "mplus/Outputs.h"
+#include "itkImageRegionConstIterator.h"
+#include "itkLinearInterpolateImageFunction.h"
+#include "itkNearestNeighborInterpolateImageFunction.h"
+#include "itkMplus.h"
+#include <array>
+#include <map>
+#include <vector>
+
+namespace mplus
+{
+struct TissuePenalty
+{
+  double bending = 1.0;
+  double rigidity = 1.0;
+};
+
+// Reference-space priors; dimensionless relative tissue strengths, not measured elastic moduli.
+// External ADC/mechanics/pathology models can supply weightImage without changing the objective.
+struct RegularizationSettings
+{
+  double bending = 0.0; // mm^2: mean squared physical displacement Hessian has units mm^-2
+  double rigidity = 0.0; // dimensionless: ||F^T F - I||_F^2 / 4
+  double sampleSpacingMM = 4.0;
+  std::string weightImage, labelImage;
+  std::map<short, TissuePenalty> labelWeights;
+  bool Enabled() const { return bending != 0.0 || rigidity != 0.0; }
+  void Validate() const
+  {
+    const auto valid = [](double x) { return std::isfinite(x) && x >= 0; };
+    if (!valid(bending) || !valid(rigidity) || !std::isfinite(sampleSpacingMM) || sampleSpacingMM <= 0)
+      throw std::invalid_argument("regularization: finite nonnegative strengths and positive sample_spacing_mm required");
+    for (const auto & kv : labelWeights)
+      if (!valid(kv.second.bending) || !valid(kv.second.rigidity))
+        throw std::invalid_argument("regularization.label_weights: finite nonnegative strengths required");
+  }
+};
+
+// Deterministic reference-space quadrature. Derivatives of the cubic basis are analytic,
+// including mixed second derivatives. Coordinates q follow the orthonormal grid axes D;
+// G = D + du/dq = F D. Frobenius norms are invariant under this change of basis.
+class BSplineRegularizer
+{
+public:
+  using WeightImage = itk::Image<float, 3>;
+  using LabelImage = itk::Image<short, 3>;
+  using Parameters = BSplineTransform::ParametersType;
+  using Derivative = itk::Array<double>;
+
+  void Initialize(const BSplineTransform * transform, const itk::ImageBase<3> * fixed,
+                  const RegularizationSettings & settings, const WeightImage * weights = nullptr,
+                  const LabelImage * labels = nullptr)
+  {
+    settings.Validate();
+    m_Settings = settings;
+    m_Samples.clear();
+    m_Transform = transform;
+    if (!settings.Enabled()) return;
+    if (!transform || !fixed) throw std::invalid_argument("regularization requires a B-spline and fixed domain");
+    const auto direction = transform->GetTransformDomainDirection();
+    for (unsigned int a=0;a<3;++a) for (unsigned int b=0;b<3;++b)
+    {
+      double dot=0; for (unsigned int c=0;c<3;++c) dot += direction[c][a]*direction[c][b];
+      if (std::abs(dot-(a==b ? 1.0 : 0.0))>1e-8)
+        throw std::invalid_argument("regularization requires orthonormal B-spline grid direction");
+    }
+    WeightImage::Pointer weightFile;
+    LabelImage::Pointer labelFile;
+    if (!settings.weightImage.empty())
+    {
+      if (weights) throw std::invalid_argument("regularization: give weight_image or in-memory weights, not both");
+      weightFile = ReadImage<WeightImage>(settings.weightImage); weights = weightFile;
+    }
+    if (!settings.labelImage.empty())
+    {
+      if (labels) throw std::invalid_argument("regularization: give label_image or in-memory labels, not both");
+      labelFile = ReadImage<LabelImage>(settings.labelImage); labels = labelFile;
+    }
+    if (!settings.labelWeights.empty() && !labels)
+      throw std::invalid_argument("regularization.label_weights requires a fixed-space label image");
+    if (weights)
+      for (itk::ImageRegionConstIterator<WeightImage> it(weights, weights->GetLargestPossibleRegion()); !it.IsAtEnd(); ++it)
+        if (!std::isfinite(it.Get()) || it.Get() < 0)
+          throw std::invalid_argument("regularization weight image must be finite and nonnegative");
+    auto wi = itk::LinearInterpolateImageFunction<WeightImage, double>::New();
+    auto li = itk::NearestNeighborInterpolateImageFunction<LabelImage, double>::New();
+    if (weights) wi->SetInputImage(weights);
+    if (labels) li->SetInputImage(labels);
+    const auto region = fixed->GetLargestPossibleRegion();
+    itk::Index<3> i;
+    unsigned int stride[3];
+    for (unsigned int a = 0; a < 3; ++a)
+      stride[a] = std::max(1u, static_cast<unsigned int>(std::floor(settings.sampleSpacingMM / fixed->GetSpacing()[a])));
+    for (i[2] = region.GetIndex()[2]; i[2] <= region.GetUpperIndex()[2]; i[2] += stride[2])
+      for (i[1] = region.GetIndex()[1]; i[1] <= region.GetUpperIndex()[1]; i[1] += stride[1])
+        for (i[0] = region.GetIndex()[0]; i[0] <= region.GetUpperIndex()[0]; i[0] += stride[0])
+        {
+          itk::Point<double, 3> x; fixed->TransformIndexToPhysicalPoint(i, x);
+          double w = 1.0;
+          if (weights)
+          {
+            if (!wi->IsInsideBuffer(x)) throw std::invalid_argument("regularization weight image does not cover fixed samples");
+            w = wi->Evaluate(x);
+          }
+          TissuePenalty tissue;
+          if (labels)
+          {
+            if (!li->IsInsideBuffer(x)) throw std::invalid_argument("regularization label image does not cover fixed samples");
+            const auto it = settings.labelWeights.find(li->Evaluate(x));
+            if (it != settings.labelWeights.end()) tissue = it->second;
+          }
+          Sample s; s.bending = settings.bending * w * tissue.bending;
+          s.rigidity = settings.rigidity * w * tissue.rigidity;
+          BuildBasis(x, s);
+          m_Samples.push_back(std::move(s));
+        }
+    if (m_Samples.empty()) throw std::invalid_argument("regularization: empty sampling domain");
+  }
+
+  // Adds to an existing objective/gradient; does not rescale the image metric derivative.
+  double Evaluate(const Parameters & p, Derivative * derivative = nullptr) const
+  {
+    if (!m_Settings.Enabled()) return 0.0;
+    const std::size_t n = m_Transform->GetNumberOfParametersPerDimension();
+    if (p.Size() != 3*n) throw std::invalid_argument("regularization parameter count mismatch");
+    if (derivative && derivative->Size() != p.Size()) throw std::invalid_argument("regularization derivative size mismatch");
+    double energy = 0.0;
+    const double scale = 1.0 / m_Samples.size();
+    const auto d = m_Transform->GetTransformDomainDirection();
+    for (const auto & s : m_Samples)
+    {
+      double g[3][3], h[3][3][3] = {}, strain[3][3] = {}, stress[3][3] = {};
+      for (unsigned int c=0; c<3; ++c)
+        for (unsigned int a=0; a<3; ++a) g[c][a] = d[c][a];
+      for (const auto & b : s.basis)
+        for (unsigned int c=0; c<3; ++c)
+          for (unsigned int a=0; a<3; ++a)
+          {
+            g[c][a] += p[c*n+b.index] * b.first[a];
+            for (unsigned int z=0; z<3; ++z) h[c][a][z] += p[c*n+b.index] * b.second[3*a+z];
+          }
+      for (unsigned int a=0; a<3; ++a)
+        for (unsigned int z=0; z<3; ++z)
+        {
+          strain[a][z] = a==z ? -1.0 : 0.0;
+          for (unsigned int c=0; c<3; ++c) strain[a][z] += g[c][a]*g[c][z];
+          energy += scale * s.rigidity * strain[a][z]*strain[a][z] / 4.0;
+          for (unsigned int c=0; c<3; ++c) energy += scale * s.bending * h[c][a][z]*h[c][a][z];
+        }
+      if (!derivative) continue;
+      for (unsigned int c=0; c<3; ++c)
+        for (unsigned int a=0; a<3; ++a)
+          for (unsigned int z=0; z<3; ++z) stress[c][a] += g[c][z]*strain[z][a];
+      for (const auto & b : s.basis)
+        for (unsigned int c=0; c<3; ++c)
+        {
+          double v=0;
+          for (unsigned int a=0; a<3; ++a)
+          {
+            v += s.rigidity * stress[c][a] * b.first[a];
+            for (unsigned int z=0; z<3; ++z) v += 2*s.bending*h[c][a][z]*b.second[3*a+z];
+          }
+          (*derivative)[c*n+b.index] += scale*v;
+        }
+    }
+    return energy;
+  }
+  std::size_t Samples() const { return m_Samples.size(); }
+private:
+  struct Basis { std::size_t index; std::array<double,3> first; std::array<double,9> second; };
+  struct Sample { double bending, rigidity; std::vector<Basis> basis; };
+  void BuildBasis(const itk::Point<double,3> & x, Sample & sample) const
+  {
+    const auto image = m_Transform->GetCoefficientImages()[0];
+    itk::ContinuousIndex<double,3> q;
+    image->TransformPhysicalPointToContinuousIndex(x,q);
+    const auto size = image->GetLargestPossibleRegion().GetSize();
+    const auto spacing = image->GetSpacing();
+    int start[3]; double b[3][4], db[3][4], ddb[3][4];
+    for (unsigned int a=0; a<3; ++a)
+    {
+      start[a] = static_cast<int>(std::floor(q[a]))-1;
+      if (start[a]<0 || start[a]+3>=static_cast<int>(size[a]))
+        throw std::invalid_argument("regularization samples outside B-spline support; increase grid margin/border_knots");
+      for (int j=0; j<4; ++j)
+      {
+        const double t=q[a]-start[a]-j, r=std::abs(t), sign=t<0 ? -1 : 1;
+        b[a][j] = r<1 ? (4-6*r*r+3*r*r*r)/6 : r<2 ? std::pow(2-r,3)/6 : 0;
+        db[a][j] = (r<1 ? sign*(-2*r+1.5*r*r) : r<2 ? -sign*0.5*(2-r)*(2-r) : 0)/spacing[a];
+        ddb[a][j] = (r<1 ? -2+3*r : r<2 ? 2-r : 0)/(spacing[a]*spacing[a]);
+      }
+    }
+    for (int k=0; k<4; ++k) for (int j=0; j<4; ++j) for (int i=0; i<4; ++i)
+    {
+      int v[3]={i,j,k}; Basis basis{};
+      basis.index = start[0]+i + size[0]*(start[1]+j + size[1]*(start[2]+k));
+      for (unsigned int a=0; a<3; ++a)
+      {
+        basis.first[a]=1;
+        for (unsigned int c=0;c<3;++c) basis.first[a] *= c==a ? db[c][v[c]] : b[c][v[c]];
+        for (unsigned int z=0;z<3;++z)
+        {
+          double value=1;
+          for (unsigned int c=0;c<3;++c)
+            value *= c==a && c==z ? ddb[c][v[c]] : (c==a || c==z) ? db[c][v[c]] : b[c][v[c]];
+          basis.second[3*a+z]=value;
+        }
+      }
+      sample.basis.push_back(basis);
+    }
+  }
+  RegularizationSettings m_Settings;
+  BSplineTransform::ConstPointer m_Transform;
+  std::vector<Sample> m_Samples;
+};
+
+// Adapter keeps the existing combined image metric and independent metric weights intact.
+template<class TImage>
+class RegularizedMetric : public itk::Mplus<TImage,TImage>
+{
+public:
+  using Self = RegularizedMetric;
+  using Superclass = itk::Mplus<TImage,TImage>;
+  using Pointer = itk::SmartPointer<Self>;
+  itkNewMacro(Self);
+  using typename Superclass::ParametersType;
+  using typename Superclass::DerivativeType;
+  using typename Superclass::MeasureType;
+  BSplineRegularizer regularizer;
+  MeasureType GetValue(const ParametersType & p) const override
+  { return Superclass::GetValue(p) + regularizer.Evaluate(p); }
+  void GetDerivative(const ParametersType & p, DerivativeType & g) const override
+  { Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g); }
+  void GetValueAndDerivative(const ParametersType & p, MeasureType & v, DerivativeType & g) const override
+  { Superclass::GetValueAndDerivative(p,v,g); v += regularizer.Evaluate(p,&g); }
+protected:
+  RegularizedMetric() = default;
+};
+} // namespace mplus

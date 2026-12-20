@@ -69,7 +69,6 @@ inline const char * ReservedKey(const std::string & key)
     { "fixed_mask", "fixed image masks (milestone 07 sampling)" },
     { "moving_mask", "moving image masks (milestone 07 sampling)" },
     { "spatial_weight", "spatial metric weighting (milestone 09)" },
-    { "regularization", "spatial regularization (milestone 09)" },
   };
   const auto it = reserved.find(key);
   return it == reserved.end() ? nullptr : it->second;
@@ -554,9 +553,44 @@ inline Stage ParseStage(const Json & json, const std::string & path)
     g.Get("spacing_mm", s.bspline.gridSpacingMM);
     g.Get("border_knots", s.bspline.borderKnots);
     g.Get("margin_mm", s.bspline.marginMM);
+    std::string geometry = "legacy";
+    g.Get("geometry", geometry);
+    if (geometry != "legacy" && geometry != "exact_spacing")
+      throw ConfigError(g.Path("geometry") + ": expected legacy or exact_spacing");
+    s.bspline.geometry = geometry == "legacy" ? BSplineGridGeometry::Legacy : BSplineGridGeometry::ExactSpacing;
     g.Finish();
     if (!(s.bspline.gridSpacingMM > 0))
       throw ConfigError(g.Path("spacing_mm") + ": must be positive");
+  }
+  if (o.Has("regularization"))
+  {
+    if (s.kind != TransformKind::BSpline) throw ConfigError(o.Path("regularization") + ": B-spline stages only");
+    detail::Object r(o.At("regularization"), o.Path("regularization"));
+    r.Get("bending", s.regularization.bending);
+    r.Get("rigidity", s.regularization.rigidity);
+    r.Get("sample_spacing_mm", s.regularization.sampleSpacingMM);
+    r.Get("weight_image", s.regularization.weightImage);
+    r.Get("label_image", s.regularization.labelImage);
+    if (r.Has("label_weights"))
+    {
+      const auto & labels = r.At("label_weights");
+      if (!labels.is_object()) throw ConfigError(r.Path("label_weights") + ": expected object");
+      for (const auto & item : labels.items())
+      {
+        std::size_t used=0; int label;
+        try { label = std::stoi(item.key(), &used); }
+        catch (...) { throw ConfigError("regularization.label_weights: invalid label " + item.key()); }
+        if (used != item.key().size() || label < -32768 || label > 32767)
+          throw ConfigError("regularization.label_weights: label outside int16 range");
+        detail::Object t(item.value(), r.Path("label_weights") + "." + item.key());
+        TissuePenalty tissue;
+        t.Get("bending", tissue.bending); t.Get("rigidity", tissue.rigidity); t.Finish();
+        s.regularization.labelWeights[static_cast<short>(label)] = tissue;
+      }
+    }
+    r.Finish();
+    try { s.regularization.Validate(); }
+    catch (const std::invalid_argument & e) { throw ConfigError(e.what()); }
   }
   detail::ReadMetric(o, s.metric);
   detail::ReadOptimizer(o, s);
@@ -577,7 +611,18 @@ inline Json StageJson(const Stage & s)
   if (s.kind == TransformKind::BSpline)
     j["grid"] = Json{ { "spacing_mm", s.bspline.gridSpacingMM },
                       { "border_knots", s.bspline.borderKnots },
-                      { "margin_mm", s.bspline.marginMM } };
+                      { "margin_mm", s.bspline.marginMM },
+                      { "geometry", s.bspline.geometry == BSplineGridGeometry::Legacy ? "legacy" : "exact_spacing" } };
+  if (s.kind == TransformKind::BSpline)
+  {
+    const auto & r=s.regularization;
+    Json labels=Json::object();
+    for (const auto & kv : r.labelWeights)
+      labels[std::to_string(kv.first)] = Json{{"bending",kv.second.bending},{"rigidity",kv.second.rigidity}};
+    j["regularization"] = Json{{"bending",r.bending},{"rigidity",r.rigidity},
+      {"sample_spacing_mm",r.sampleSpacingMM},{"weight_image",r.weightImage},
+      {"label_image",r.labelImage},{"label_weights",labels}};
+  }
   j["metric"] = detail::MetricJson(s.metric);
   j["optimizer"] = detail::OptimizerJson(s);
   j["default_pixel_value"] = s.defaultPixelValue;

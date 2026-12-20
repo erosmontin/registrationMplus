@@ -59,6 +59,9 @@ register options:
       --save-config FILE      write the resolved configuration
   -q, --quiet                 no per-level report
 
+Grid geometry and spatial bending/rigidity priors are configured in stage JSON:
+  grid.geometry: legacy (default) | exact_spacing
+  regularization: bending, rigidity (both default 0), weight_image, label_image, label_weights
 Precedence: defaults < preset < config file < command line.
 Transforms map fixed to moving points (ITK convention).
 )";
@@ -245,7 +248,9 @@ int Register(int argc, char ** argv)
     for (const auto & r : result.reports)
       std::cout << "  " << r.stage << " level " << r.level << "  spacing " << r.spacing[0] << " mm  iterations "
                 << r.iterations << "  evaluations " << r.evaluations << "  value " << r.value << "  " << r.seconds << " s  stop: " << r.stopCondition
-                << std::endl;
+                << "  knot spacing " << r.knotSpacingMM << " mm  mesh " << r.meshSize
+                << "  coefficients " << r.coefficientSize << "  regularization " << r.regularizationValue
+                << " (" << r.regularizationSamples << " samples)" << std::endl;
 
   mplus::WriteTransform(config.outputs.transform, result.transform);
   if (!config.outputs.image.empty())
