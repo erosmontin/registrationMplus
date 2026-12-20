@@ -53,7 +53,8 @@ register options:
       --moving-labels FILE    moving label map
       --warped-labels FILE    moving labels resampled with nearest neighbour
       --displacement FILE     displacement field T(x) - x on the fixed grid (mm)
-      --initial-transform F   initial linear transform (fixed -> moving)
+      --initial-transform F   initial transform (fixed -> moving): ITK transform file
+                              (linear, B-spline, composite) or displacement field image
       --dry-run               validate, print the resolved configuration and exit
       --save-config FILE      write the resolved configuration
   -q, --quiet                 no per-level report
@@ -219,12 +220,14 @@ int Register(int argc, char ** argv)
   mplus::TransformType::Pointer initial;
   if (!config.inputs.initialTransform.empty())
   {
-    initial = mplus::ReadTransform(config.inputs.initialTransform);
-    const auto * linear = dynamic_cast<const mplus::LinearTransform *>(initial.GetPointer());
-    if (!linear)
-      throw mplus::ConfigError("inputs.initial_transform: " + std::string(initial->GetNameOfClass()) +
-                               " is not a linear transform");
-    registration.SetInitialLinearTransform(linear);
+    initial = mplus::ReadInitialTransform(config.inputs.initialTransform);
+    registration.SetInitialTransform(initial);
+  }
+  if (!config.inputs.initialLandmarks.empty())
+  {
+    std::vector<mplus::PointType> fixedPoints, movingPoints;
+    mplus::ReadLandmarks(config.inputs.initialLandmarks, fixedPoints, movingPoints);
+    registration.SetInitialLandmarks(fixedPoints, movingPoints);
   }
   for (const auto & stage : config.stages)
     registration.AddStage(stage);
@@ -234,6 +237,10 @@ int Register(int argc, char ** argv)
     std::cout << "mplus register: " << config.stages.size() << " stage(s), preset " << config.preset << ", "
               << config.threads << " threads" << std::endl;
   const auto result = registration.Run();
+  if (!quiet)
+    for (const auto & [stage, fit] : result.fits)
+      std::cout << "  " << stage << " initialisation fit: " << fit.samples << " samples, rms " << fit.rmsErrorMM
+                << " mm, max " << fit.maxErrorMM << " mm" << std::endl;
   if (!quiet)
     for (const auto & r : result.reports)
       std::cout << "  " << r.stage << " level " << r.level << "  spacing " << r.spacing[0] << " mm  iterations "

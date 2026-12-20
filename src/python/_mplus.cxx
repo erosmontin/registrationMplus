@@ -113,7 +113,23 @@ struct Transform
 {
   mplus::TransformType::Pointer t;
 
-  static Transform Read(const std::string & path) { return { mplus::ReadTransform(path) }; }
+  static Transform Read(const std::string & path) { return { mplus::ReadInitialTransform(path) }; }
+
+  // Dense fixed -> moving displacement field u(x) = T(x) - x, shape (z, y, x, 3), components x, y, z (mm).
+  static Transform FromDisplacement(nb::ndarray<const double, nb::shape<-1, -1, -1, 3>, nb::c_contig, nb::device::cpu> u,
+                                    const Geometry & g)
+  {
+    using FieldType = mplus::DisplacementFieldTransformType::DisplacementFieldType;
+    auto field = Allocate<FieldType>({ u.shape(0), u.shape(1), u.shape(2) }, g);
+    auto * dst = field->GetBufferPointer();
+    const double * src = u.data();
+    for (std::size_t i = 0, n = field->GetBufferedRegion().GetNumberOfPixels(); i < n; ++i)
+      for (unsigned int j = 0; j < 3; ++j)
+        dst[i][j] = src[3 * i + j];
+    auto t = mplus::DisplacementFieldTransformType::New();
+    t->SetDisplacementField(field);
+    return { t.GetPointer() };
+  }
   void Write(const std::string & path) const { mplus::WriteTransform(path, t); }
 
   OutArray<double> TransformPoints(nb::ndarray<const double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu> p) const
@@ -235,7 +251,9 @@ std::string ResolveConfig(const std::string & json, bool hasLabels)
 nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> moving, const Geometry & mg,
                    const std::string & json, std::optional<InArray<LabelPixel>> fixedLabels,
                    std::optional<Geometry> flg, std::optional<InArray<LabelPixel>> movingLabels,
-                   std::optional<Geometry> mlg, const Transform * initial)
+                   std::optional<Geometry> mlg, const Transform * initial,
+                   std::optional<nb::ndarray<const double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>> fixedPoints,
+                   std::optional<nb::ndarray<const double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>> movingPoints)
 {
   if (fixedLabels.has_value() != movingLabels.has_value())
     throw std::invalid_argument("fixed_labels and moving_labels must be given together");
@@ -256,13 +274,30 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
   }
   mplus::TransformType::Pointer init = initial ? initial->t : nullptr;
   if (!init && !config.inputs.initialTransform.empty())
-    init = mplus::ReadTransform(config.inputs.initialTransform);
+    init = mplus::ReadInitialTransform(config.inputs.initialTransform);
   if (init)
+    registration.SetInitialTransform(init);
+  if (fixedPoints.has_value() != movingPoints.has_value())
+    throw std::invalid_argument("fixed and moving landmarks must be given together");
+  std::vector<mplus::PointType> fp, mp;
+  if (fixedPoints)
   {
-    const auto * linear = dynamic_cast<const mplus::LinearTransform *>(init.GetPointer());
-    if (!linear)
-      throw std::invalid_argument(std::string("initial transform must be linear, got ") + init->GetNameOfClass());
-    registration.SetInitialLinearTransform(linear);
+    if (fixedPoints->shape(0) != movingPoints->shape(0))
+      throw std::invalid_argument("fixed and moving landmark counts differ");
+    for (std::size_t i = 0; i < fixedPoints->shape(0); ++i)
+    {
+      fp.emplace_back(), mp.emplace_back();
+      for (unsigned int j = 0; j < 3; ++j)
+        fp.back()[j] = (*fixedPoints)(i, j), mp.back()[j] = (*movingPoints)(i, j);
+    }
+  }
+  else if (!config.inputs.initialLandmarks.empty())
+    mplus::ReadLandmarks(config.inputs.initialLandmarks, fp, mp);
+  if (!fp.empty())
+  {
+    if (init)
+      throw std::invalid_argument("give an initial transform or landmarks, not both");
+    registration.SetInitialLandmarks(fp, mp);
   }
   for (const auto & stage : config.stages)
     registration.AddStage(stage);
@@ -287,7 +322,18 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["seconds"] = r.seconds;
     reports.append(d);
   }
-  return nb::make_tuple(Transform{ result.transform.GetPointer() }, reports, mplus::ConfigJson(config).dump());
+  nb::list fits;
+  for (const auto & [stage, fit] : result.fits)
+  {
+    nb::dict d;
+    d["stage"] = stage;
+    d["samples"] = fit.samples;
+    d["iterations"] = fit.iterations;
+    d["rms_mm"] = fit.rmsErrorMM;
+    d["max_mm"] = fit.maxErrorMM;
+    fits.append(d);
+  }
+  return nb::make_tuple(Transform{ result.transform.GetPointer() }, reports, mplus::ConfigJson(config).dump(), fits);
 }
 } // namespace
 
@@ -300,7 +346,9 @@ NB_MODULE(_mplus, m)
   nb::exception<mplus::ConfigError>(m, "ConfigError", PyExc_ValueError);
 
   nb::class_<Transform>(m, "Transform", "Fixed-to-moving ITK transform (possibly composite).")
-    .def_static("read", &Transform::Read, "path"_a)
+    .def_static("read", &Transform::Read, "path"_a, "Transform file or displacement field image.")
+    .def_static("from_displacement", &Transform::FromDisplacement, "displacement"_a, "geometry"_a,
+                "Displacement field transform from u(x) = T(x) - x, shape (z, y, x, 3), x, y, z mm.")
     .def("write", &Transform::Write, "path"_a)
     .def("transform_points", &Transform::TransformPoints, "points"_a, "Map (N, 3) fixed points (x, y, z mm).")
     .def("components", &Transform::Components)
@@ -315,5 +363,6 @@ NB_MODULE(_mplus, m)
   m.def("resolve_config", &ResolveConfig, "json"_a, "has_labels"_a = false);
   m.def("register", &Register, "fixed"_a, "fixed_geometry"_a, "moving"_a, "moving_geometry"_a, "config"_a,
         "fixed_labels"_a = nb::none(), "fixed_labels_geometry"_a = nb::none(), "moving_labels"_a = nb::none(),
-        "moving_labels_geometry"_a = nb::none(), "initial"_a = nb::none());
+        "moving_labels_geometry"_a = nb::none(), "initial"_a = nb::none(), "fixed_landmarks"_a = nb::none(),
+        "moving_landmarks"_a = nb::none());
 }

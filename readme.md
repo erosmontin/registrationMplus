@@ -332,6 +332,41 @@ For owner-run Dixon profiling, `mplus_bench` accepts
 The profiler's similarity perturbation now targets translation parameters 3/4, not
 parameter 6 (scale); old similarity microbench timings are not a like-for-like baseline.
 
+### Initial transforms and B-spline initialisation
+
+All transforms map fixed to moving points. The initial transform is set once per run, in one of three ways:
+- `inputs.initial_transform` in JSON, or `--initial-transform` on the CLI. This accepts a linear, B-spline or composite ITK transform file (`.tfm`, `.txt`, `.h5`, `.mat`). Any other image file is read as a dense displacement field, `u(x) = T(x) - x`.
+- `inputs.initial_landmarks`, a CSV or whitespace-separated file with one `fx fy fz mx my mz` row per landmark (physical mm). It cannot be combined with `initial_transform`. A linear first stage starts from the ITK `LandmarkBasedTransformInitializer`, which needs at least 3 landmarks, or at least 4 for affine. A B-spline first stage instead fits the landmark displacements.
+
+Each B-spline stage has an `"initializer"` that sets how the transforms upstream of it are used:
+
+| `initializer` | Behaviour |
+|---|---|
+| `residual` (default) | Upstream transforms are kept and composed. The new B-spline starts at zero and optimises a residual, `x_m = U(B(x_f))`. |
+| `refine` | Upstream B-splines and displacement fields are least-squares fitted onto the new grid and then removed. The linear transform is kept. Use this for coarse-to-fine grids. |
+| `approximate` | Every upstream transform, linear included, is fitted into the new B-spline and then removed. |
+
+Absorbed transforms are removed from the result, so they are never applied twice. Coefficients are fitted by least squares, not sampled at the control points:
+- **Global sources** (linear, B-spline or a composition of them): an exact separable solve over the B-spline domain.
+- **Displacement fields**: a regularised fit restricted to the fixed image, because the field is undefined outside it.
+
+The fit error is reported as `initialisation fit` on the CLI and as `Result.fits` in Python. Measured on independent points (`bspline_init_regression`):
+- Affine fit and nested-grid refinement are exact (≤1e-14 mm).
+- Non-nested refinement: ≤0.03 mm.
+- Dense float field: ≤0.004 mm.
+
+```python
+res32 = mplus.register(fixed, moving, "affine_bspline32.json")
+refine = {"stages": [{"transform": "bspline", "initializer": "refine", "grid": {"spacing_mm": 16}}]}
+res16 = mplus.register(fixed, moving, refine, initial=res32.transform)
+print(res16.fits)   # [{'stage': 'bspline', 'rms_mm': ..., 'max_mm': ...}]
+field = mplus.displacement_transform(u_zyx3, fixed)          # dense field -> initial transform
+res = mplus.register(fixed, moving, cfg, landmarks=(fixed_pts, moving_pts))  # (N, 3) mm arrays
+```
+
+See `examples/config/bspline_refine.json`. Pyable forwards `initial=` and `landmarks=` from
+`Imaginable.registerTo(...)`.
+
 ### Python API (`mplus`, nanobind)
 
 Build and install the native module into the active environment (needs nanobind and

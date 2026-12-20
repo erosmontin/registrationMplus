@@ -32,6 +32,7 @@ struct ConfigError : std::runtime_error
 struct Inputs
 {
   std::string fixed, moving, fixedLabels, movingLabels, initialTransform;
+  std::string initialLandmarks; // "fx fy fz mx my mz" per line, physical mm
 };
 
 struct Outputs
@@ -159,6 +160,14 @@ inline const std::vector<std::pair<std::string, Initializer>> & InitializerNames
   static const std::vector<std::pair<std::string, Initializer>> v{ { "moments", Initializer::Moments },
                                                                    { "geometry", Initializer::Geometry },
                                                                    { "identity", Initializer::Identity } };
+  return v;
+}
+
+inline const std::vector<std::pair<std::string, BSplineInit>> & BSplineInitNames()
+{
+  static const std::vector<std::pair<std::string, BSplineInit>> v{ { "residual", BSplineInit::Residual },
+                                                                   { "refine", BSplineInit::Refine },
+                                                                   { "approximate", BSplineInit::Approximate } };
   return v;
 }
 
@@ -513,6 +522,12 @@ inline Stage ParseStage(const Json & json, const std::string & path)
     o.Get("initializer", initializer);
     s.initializer = detail::OneOf(o.Path("initializer"), initializer, detail::InitializerNames());
   }
+  else
+  {
+    std::string initializer = detail::NameOf(s.bsplineInit, detail::BSplineInitNames());
+    o.Get("initializer", initializer);
+    s.bsplineInit = detail::OneOf(o.Path("initializer"), initializer, detail::BSplineInitNames());
+  }
   if (o.Has("levels"))
   {
     const Json & levels = o.At("levels");
@@ -553,8 +568,8 @@ inline Stage ParseStage(const Json & json, const std::string & path)
 inline Json StageJson(const Stage & s)
 {
   Json j{ { "name", s.name }, { "transform", ToString(s.kind) } };
-  if (s.kind != TransformKind::BSpline)
-    j["initializer"] = detail::NameOf(s.initializer, detail::InitializerNames());
+  j["initializer"] = s.kind == TransformKind::BSpline ? detail::NameOf(s.bsplineInit, detail::BSplineInitNames())
+                                                      : detail::NameOf(s.initializer, detail::InitializerNames());
   Json levels = Json::array();
   for (const auto & l : s.levels)
     levels.push_back(Json{ { "shrink", l.shrinkFactor }, { "smoothing_mm", l.smoothingSigmaMM } });
@@ -592,6 +607,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     i.Get("fixed_labels", config.inputs.fixedLabels);
     i.Get("moving_labels", config.inputs.movingLabels);
     i.Get("initial_transform", config.inputs.initialTransform);
+    i.Get("initial_landmarks", config.inputs.initialLandmarks);
     i.Finish();
   }
   else
@@ -659,6 +675,8 @@ inline void ResolveConfig(Config & config)
       throw ConfigError("config.stages[" + std::to_string(i) +
                         "].metric.label: label weight needs inputs.fixed_labels and inputs.moving_labels");
   }
+  if (!config.inputs.initialTransform.empty() && !config.inputs.initialLandmarks.empty())
+    throw ConfigError("inputs: initial_transform and initial_landmarks are exclusive");
   if ((config.inputs.fixedLabels.empty()) != (config.inputs.movingLabels.empty()))
     throw ConfigError("inputs: fixed_labels and moving_labels must be given together");
   if (!config.outputs.labels.empty() && config.inputs.movingLabels.empty())
@@ -682,7 +700,8 @@ inline Json ConfigJson(const Config & c)
                    { "moving", str(c.inputs.moving) },
                    { "fixed_labels", str(c.inputs.fixedLabels) },
                    { "moving_labels", str(c.inputs.movingLabels) },
-                   { "initial_transform", str(c.inputs.initialTransform) } } },
+                   { "initial_transform", str(c.inputs.initialTransform) },
+                   { "initial_landmarks", str(c.inputs.initialLandmarks) } } },
                { "outputs",
                  { { "image", str(c.outputs.image) },
                    { "transform", str(c.outputs.transform) },

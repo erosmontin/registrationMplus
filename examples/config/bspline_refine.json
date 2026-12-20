@@ -1,0 +1,21 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "inputs": {
+    "fixed": "fixed.nii.gz",
+    "moving": "moving.nii.gz",
+    "initial_transform": "previous_affine_bspline32.h5"
+  },
+  "outputs": { "image": "registered.nii.gz", "transform": "registered_transform.h5" },
+  "threads": 8,
+  "stages": [
+    {
+      "name": "bspline16",
+      "transform": "bspline",
+      "initializer": "refine",
+      "grid": { "spacing_mm": 16.0 },
+      "metric": { "mi": { "weight": 1.0, "sampling": 0.1 } },
+      "optimizer": { "iterations": 200, "evaluations": 400 }
+    }
+  ]
+}

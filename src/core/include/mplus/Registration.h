@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mplus/BSplineInit.h"
 #include "mplus/MetricSettings.h"
 #include "mplus/Pyramid.h"
 #include "mplus/Transforms.h"
@@ -16,6 +17,7 @@
 #include "itkResampleImageFilter.h"
 
 #include <chrono>
+#include <functional>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -80,6 +82,8 @@ struct Stage
   BSplineSettings bspline;
   // Only used by the first linear stage when no initial transform is given.
   Initializer initializer = Initializer::Moments;
+  // B-spline stages: how the upstream transforms initialise this stage.
+  BSplineInit bsplineInit = BSplineInit::Residual;
   // Coarse to fine. A single {1, 0} level reproduces the CLIs.
   std::vector<Level> levels{ Level{} };
   double defaultPixelValue = 0.0;
@@ -99,7 +103,8 @@ struct LevelReport
 };
 
 // Multistage, multiresolution registration with the itk::Mplus metric.
-// Result transform maps fixed to moving points: x_m = L(B1(B2(...(x_f)))).
+// Result transform maps fixed to moving points: x_m = L(D(B1(B2(...(x_f))))), where D is a
+// non-B-spline initial deformation (e.g. a displacement field) kept by residual stages.
 template <typename TImage = itk::Image<float, 3>>
 class Registration
 {
@@ -113,15 +118,29 @@ public:
   {
     typename CompositeTransformType::Pointer transform;
     LinearTransform::Pointer linear; // null when no linear stage or initial transform
+    TransformType::Pointer deformation; // initial non-B-spline deformation, null unless given
     std::vector<BSplineTransform::Pointer> bsplines;
     std::vector<LevelReport> reports;
+    std::vector<std::pair<std::string, FitReport>> fits; // B-spline initialisation fits per stage
   };
 
   void SetFixedImage(const ImageType * image) { m_Fixed = image; }
   void SetMovingImage(const ImageType * image) { m_Moving = image; }
   void SetFixedLabels(const LabelImageType * labels) { m_FixedLabels = labels; }
   void SetMovingLabels(const LabelImageType * labels) { m_MovingLabels = labels; }
+  // Any fixed -> moving transform: linear, B-spline, displacement field or a composite of them.
+  // Leading linear components become the linear part; the rest is kept as given.
+  void SetInitialTransform(const TransformType * transform) { m_Initial = transform; }
   void SetInitialLinearTransform(const LinearTransform * transform) { m_Initial = transform; }
+  // Landmark pairs (physical mm, fixed -> moving). They initialise the first stage: a linear
+  // stage by itk::LandmarkBasedTransformInitializer, a B-spline stage by a least-squares fit.
+  void SetInitialLandmarks(const std::vector<PointType> & fixed, const std::vector<PointType> & moving)
+  {
+    if (fixed.size() != moving.size())
+      throw std::invalid_argument("Registration: fixed and moving landmark counts differ");
+    m_FixedLandmarks = fixed;
+    m_MovingLandmarks = moving;
+  }
   void AddStage(const Stage & stage) { m_Stages.push_back(stage); }
   const std::vector<Stage> & GetStages() const { return m_Stages; }
 
@@ -135,11 +154,12 @@ public:
     Result result;
     m_FixedLevels.clear();
     m_FixedLevelLabels.clear();
+    if (m_Initial && !m_FixedLandmarks.empty())
+      throw std::invalid_argument("Registration: give an initial transform or landmarks, not both");
     if (m_Initial)
-    {
-      result.linear = MakeLinearTransform(TransformKind::Affine);
-      CopyLinearTransform(m_Initial, result.linear);
-    }
+      Decompose(m_Initial, result);
+    if (!m_FixedLandmarks.empty() && m_Stages.front().kind != TransformKind::BSpline)
+      result.linear = LandmarkLinearTransform(m_Stages.front().kind, m_FixedLandmarks, m_MovingLandmarks);
     for (const Stage & stage : m_Stages)
     {
       if (stage.levels.empty())
@@ -150,11 +170,7 @@ public:
         RunLinearStage(stage, result);
     }
 
-    result.transform = CompositeTransformType::New();
-    if (result.linear)
-      result.transform->AddTransform(result.linear);
-    for (const auto & b : result.bsplines)
-      result.transform->AddTransform(b);
+    result.transform = Upstream(result, true);
     m_FixedLevels.clear();
     m_FixedLevelLabels.clear();
     return result;
@@ -163,6 +179,72 @@ public:
 private:
   using RegistrationType = itk::ImageRegistrationMethod<ImageType, ImageType>;
   using InterpolatorType = itk::LinearInterpolateImageFunction<ImageType, double>;
+
+  // Splits an initial transform into a linear part (the leading linear components, composed)
+  // and the remaining deformation (B-splines when all are B-splines, otherwise one transform).
+  static void Decompose(const TransformType * initial, Result & result)
+  {
+    std::vector<TransformType::ConstPointer> parts;
+    const std::function<void(const TransformType *)> flatten = [&](const TransformType * t) {
+      if (const auto * c = dynamic_cast<const CompositeTransformType *>(t))
+        for (unsigned int i = 0; i < c->GetNumberOfTransforms(); ++i)
+          flatten(c->GetNthTransformConstPointer(i));
+      else
+        parts.push_back(t);
+    };
+    flatten(initial);
+    std::size_t i = 0;
+    for (; i < parts.size(); ++i)
+    {
+      const auto * l = dynamic_cast<const LinearTransform *>(parts[i].GetPointer());
+      if (!l)
+        break;
+      if (!result.linear)
+      {
+        result.linear = MakeLinearTransform(TransformKind::Affine);
+        CopyLinearTransform(l, result.linear);
+        continue;
+      }
+      // x_m = L(l(x)): M = M_L M_l, o = M_L o_l + o_L.
+      const auto m = result.linear->GetMatrix() * l->GetMatrix();
+      const auto o = result.linear->GetMatrix() * l->GetOffset() + result.linear->GetOffset();
+      result.linear->SetMatrix(m);
+      result.linear->SetOffset(o);
+    }
+    bool allBSplines = i < parts.size();
+    for (std::size_t j = i; j < parts.size(); ++j)
+      allBSplines = allBSplines && dynamic_cast<const BSplineTransform *>(parts[j].GetPointer());
+    if (allBSplines)
+    {
+      for (std::size_t j = i; j < parts.size(); ++j)
+      {
+        BSplineTransform::Pointer b = dynamic_cast<BSplineTransform *>(parts[j]->Clone().GetPointer());
+        result.bsplines.push_back(b);
+      }
+    }
+    else if (i + 1 == parts.size())
+      result.deformation = parts[i]->Clone();
+    else if (i < parts.size())
+    {
+      auto rest = CompositeTransformType::New();
+      for (std::size_t j = i; j < parts.size(); ++j)
+        rest->AddTransform(parts[j]->Clone());
+      result.deformation = rest.GetPointer();
+    }
+  }
+
+  // Composite of the transforms found so far: x_m = L(D(B1(...(x_f)))).
+  static typename CompositeTransformType::Pointer Upstream(const Result & result, bool includeLinear)
+  {
+    auto composite = CompositeTransformType::New();
+    if (includeLinear && result.linear)
+      composite->AddTransform(result.linear);
+    if (result.deformation)
+      composite->AddTransform(result.deformation);
+    for (const auto & b : result.bsplines)
+      composite->AddTransform(b);
+    return composite;
+  }
 
   template <typename TPixelImage, typename TInterpolator>
   typename TPixelImage::ConstPointer Warp(const TPixelImage * image, const itk::Transform<double, 3, 3> * transform,
@@ -263,8 +345,9 @@ private:
 
   void RunLinearStage(const Stage & stage, Result & result) const
   {
-    if (!result.bsplines.empty())
-      throw std::invalid_argument("Registration: linear stage '" + stage.name + "' after a B-spline stage");
+    if (!result.bsplines.empty() || result.deformation)
+      throw std::invalid_argument("Registration: linear stage '" + stage.name +
+                                  "' after a B-spline stage or deformable initial transform");
     LinearTransform::Pointer transform = MakeLinearTransform(stage.kind);
     if (result.linear)
       CopyLinearTransform(result.linear, transform);
@@ -309,25 +392,37 @@ private:
 
   void RunBSplineStage(const Stage & stage, Result & result) const
   {
-    // Pre-warp the moving data with the transforms found so far (as 3DRegBsplines -W does).
+    const BSplineSettings & b = stage.bspline;
+    auto transform = MakeBSplineTransform(m_Fixed.GetPointer(), b.gridSpacingMM, b.borderKnots, b.marginMM);
+    const unsigned int n = transform->GetNumberOfParameters();
+    const std::string name = stage.name.empty() ? ToString(stage.kind) : stage.name;
+
+    // Absorbed transforms are removed from the result, so they are never applied twice.
+    const bool deformable = result.deformation || !result.bsplines.empty();
+    const bool absorbLinear = stage.bsplineInit == BSplineInit::Approximate && result.linear;
+    if ((stage.bsplineInit != BSplineInit::Residual && deformable) || absorbLinear)
+    {
+      const auto source = Upstream(result, absorbLinear);
+      result.fits.emplace_back(name, FitBSplineToTransform(transform, source, m_Fixed));
+      if (absorbLinear)
+        result.linear = nullptr;
+      result.deformation = nullptr;
+      result.bsplines.clear();
+    }
+    else if (!m_FixedLandmarks.empty() && &stage == &m_Stages.front())
+      result.fits.emplace_back(name, FitBSplineToLandmarks(transform, m_FixedLandmarks, m_MovingLandmarks));
+
+    // Pre-warp the moving data with the remaining upstream transforms (as 3DRegBsplines -W does).
     typename ImageType::ConstPointer moving = m_Moving;
     typename LabelImageType::ConstPointer movingLabels = m_MovingLabels;
-    if (result.linear || !result.bsplines.empty())
+    if (result.linear || result.deformation || !result.bsplines.empty())
     {
-      auto current = CompositeTransformType::New();
-      if (result.linear)
-        current->AddTransform(result.linear);
-      for (const auto & b : result.bsplines)
-        current->AddTransform(b);
+      const auto current = Upstream(result, true);
       moving = Warp<ImageType, InterpolatorType>(m_Moving, current, stage.defaultPixelValue);
       if (m_MovingLabels)
         movingLabels = Warp<LabelImageType, itk::NearestNeighborInterpolateImageFunction<LabelImageType, double>>(
           m_MovingLabels, current, 0.0);
     }
-
-    const BSplineSettings & b = stage.bspline;
-    auto transform = MakeBSplineTransform(m_Fixed.GetPointer(), b.gridSpacingMM, b.borderKnots, b.marginMM);
-    const unsigned int n = transform->GetNumberOfParameters();
 
     auto optimizer = itk::LBFGSBOptimizer::New();
     optimizer->MinimizeOn();
@@ -355,7 +450,8 @@ private:
   typename ImageType::ConstPointer m_Moving;
   typename LabelImageType::ConstPointer m_FixedLabels;
   typename LabelImageType::ConstPointer m_MovingLabels;
-  LinearTransform::ConstPointer m_Initial;
+  TransformType::ConstPointer m_Initial;
+  std::vector<PointType> m_FixedLandmarks, m_MovingLandmarks;
   std::vector<Stage> m_Stages;
   mutable std::map<LevelKey, typename ImageType::ConstPointer> m_FixedLevels;
   mutable std::map<LevelKey, typename LabelImageType::ConstPointer> m_FixedLevelLabels;

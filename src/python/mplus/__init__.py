@@ -21,7 +21,7 @@ from ._mplus import CONFIG_SCHEMA, CONFIG_VERSION, ConfigError, Transform, __ver
 from . import _mplus
 
 __all__ = ["Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
-           "displacement_field", "read_transform", "to_sitk_transform", "preset_names", "__version__"]
+           "displacement_field", "displacement_transform", "read_transform", "to_sitk_transform", "preset_names", "__version__"]
 
 _IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 _LABEL_DTYPE = np.int16
@@ -73,6 +73,7 @@ class Result:
     transform: Transform
     reports: list = field(default_factory=list)  # one dict per stage level (history)
     config: dict = field(default_factory=dict)  # resolved configuration
+    fits: list = field(default_factory=list)  # B-spline initialisation fits (stage, samples, rms_mm, max_mm)
 
 
 def _image(value) -> Image:
@@ -133,18 +134,24 @@ def resolve_config(config=None, *, preset: Optional[str] = None, threads: Option
 
 def register(fixed, moving, config=None, *, preset: Optional[str] = None, threads: Optional[int] = None,
              seed: Optional[int] = None, fixed_labels=None, moving_labels=None,
-             initial: Optional[Transform] = None) -> Result:
+             initial: Optional[Transform] = None, landmarks=None) -> Result:
     """Register ``moving`` to ``fixed``; the returned transform maps fixed to moving points.
 
     ``config`` is an ``mplus.config`` v1 dict or JSON file (as used by ``mplus register -c``);
-    its input/output file entries are ignored except ``inputs.initial_transform``.
+    its input/output file entries are ignored except ``inputs.initial_transform`` and
+    ``inputs.initial_landmarks``.
+
+    ``initial`` is any fixed-to-moving transform (linear, B-spline, composite or
+    :func:`displacement_transform`). ``landmarks`` is a pair ``(fixed_points, moving_points)`` of
+    (N, 3) physical x, y, z mm arrays. B-spline stages use them according to their
+    ``initializer``: ``residual`` (default), ``refine`` or ``approximate``.
     """
     f, m = _image(fixed), _image(moving)
     if (fixed_labels is None) != (moving_labels is None):
         raise ValueError("fixed_labels and moving_labels must be given together")
     c = _merge(config, preset, threads, seed)
     c.pop("outputs", None)
-    inputs = {k: v for k, v in c.pop("inputs", {}).items() if k == "initial_transform" and v}
+    inputs = {k: v for k, v in c.pop("inputs", {}).items() if k in ("initial_transform", "initial_landmarks") and v}
     if inputs:
         c["inputs"] = inputs
     kwargs = {}
@@ -152,9 +159,12 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
         fl, ml = _image(fixed_labels), _image(moving_labels)
         kwargs = dict(fixed_labels=_labels(fl), fixed_labels_geometry=fl.geometry,
                       moving_labels=_labels(ml), moving_labels_geometry=ml.geometry)
-    transform, reports, resolved = _mplus.register(_intensity(f), f.geometry, _intensity(m), m.geometry,
-                                                   json.dumps(c), initial=initial, **kwargs)
-    return Result(transform, reports, json.loads(resolved))
+    if landmarks is not None:
+        fp, mp = (np.ascontiguousarray(p, dtype=np.float64).reshape(-1, 3) for p in landmarks)
+        kwargs.update(fixed_landmarks=fp, moving_landmarks=mp)
+    transform, reports, resolved, fits = _mplus.register(_intensity(f), f.geometry, _intensity(m), m.geometry,
+                                                         json.dumps(c), initial=initial, **kwargs)
+    return Result(transform, reports, json.loads(resolved), fits)
 
 
 def warp(image, transform: Transform, reference, interpolation: str = "linear", default_value: float = 0.0) -> Image:
@@ -175,6 +185,15 @@ def displacement_field(transform: Transform, reference) -> np.ndarray:
     """T(x) - x on the reference grid, shape (z, y, x, 3), vector components x, y, z in mm."""
     ref = _image(reference)
     return transform.displacement(ref.array.shape, ref.geometry)
+
+
+def displacement_transform(displacement, reference) -> Transform:
+    """Transform from a dense field u(x) = T(x) - x, shape (z, y, x, 3), on the ``reference`` grid."""
+    ref = _image(reference)
+    u = np.ascontiguousarray(displacement, dtype=np.float64)
+    if u.shape != tuple(ref.array.shape[:3]) + (3,):
+        raise ValueError(f"displacement shape {u.shape} does not match reference {ref.array.shape[:3]} + (3,)")
+    return Transform.from_displacement(u, ref.geometry)
 
 
 def read_transform(path) -> Transform:

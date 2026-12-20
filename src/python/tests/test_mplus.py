@@ -231,6 +231,25 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(types[-1], "BSplineTransform")
         self.assertLess(self.mapping_error(result.transform).mean(), 0.4)
 
+    def test_bspline_approximates_displacement_field(self):
+        # The registered similarity as a dense field, absorbed into the B-spline (no double application).
+        field = mplus.displacement_transform(mplus.displacement_field(self.result.transform, self.fixed), self.fixed)
+        config = {"threads": 2, "stages": [mse_stage("bspline", initializer="approximate",
+                                                     grid={"spacing_mm": 16.0, "border_knots": 1},
+                                                     optimizer={"iterations": 5, "evaluations": 5},
+                                                     levels=[{"shrink": 1, "smoothing_mm": 0.0}])]}
+        result = mplus.register(self.fixed, self.moving, config, initial=field)
+        types = [c["type"].split("_")[0] for c in result.transform.components()]
+        self.assertEqual(types, ["BSplineTransform"])
+        self.assertEqual(len(result.fits), 1)
+        self.assertLess(result.fits[0]["max_mm"], 0.05)
+        self.assertEqual(result.config["stages"][0]["initializer"], "approximate")
+
+    def test_landmark_initialisation(self):
+        f = np.random.default_rng(3).uniform(-12, 12, (8, 3))
+        result = mplus.register(self.fixed, self.moving, SIMILARITY, landmarks=(f, known(f)))
+        self.assertLess(self.mapping_error(result.transform).mean(), 0.3)
+
     def _linear_file(self):
         path = os.path.join(tempfile.mkdtemp(prefix="mplus_py_"), "linear.h5")
         self.result.transform.write(path)
