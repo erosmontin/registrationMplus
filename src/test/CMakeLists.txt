@@ -32,3 +32,10 @@ target_link_libraries(config_cli_regression PRIVATE Mplus::core)
 set_target_properties(config_cli_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME config_cli_regression
          COMMAND config_cli_regression $<TARGET_FILE:mplus> ${CMAKE_CURRENT_BINARY_DIR}/config_cli)
+
+add_executable(svf_regression svf_regression.cxx)
+target_link_libraries(svf_regression PRIVATE mplus_core)
+add_test(NAME svf_regression COMMAND svf_regression)
+add_executable(svf_cost_regression svf_cost_regression.cxx)
+target_link_libraries(svf_cost_regression PRIVATE mplus_core)
+add_test(NAME svf_cost_regression COMMAND svf_cost_regression)

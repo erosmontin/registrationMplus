@@ -75,6 +75,16 @@ struct BSplineSettings
   double upperBound = 0.0;
 };
 
+struct SVFSettings
+{
+  unsigned int squaringSteps=6;
+  double paddingMM=4,minimumJacobian=1e-6,inverseToleranceMM=.1;
+  void Validate() const
+  {
+    if(squaringSteps>12 || !std::isfinite(paddingMM) || paddingMM<0 || !std::isfinite(minimumJacobian) || minimumJacobian<=0 || !std::isfinite(inverseToleranceMM) || inverseToleranceMM<=0)
+      throw std::invalid_argument("svf: invalid squaring_steps/padding_mm/minimum_jacobian/inverse_tolerance_mm");
+  }
+};
 struct Stage
 {
   std::string name;
@@ -82,6 +92,7 @@ struct Stage
   MetricSettings metric;
   LinearOptimizerSettings linear;
   BSplineSettings bspline;
+  SVFSettings svf;
   RegularizationSettings regularization;
   // Only used by the first linear stage when no initial transform is given.
   Initializer initializer = Initializer::Moments;
@@ -161,6 +172,7 @@ public:
     if (m_Stages.empty())
       throw std::invalid_argument("Registration: no stages");
 
+    for(const auto & stage:m_Stages)if(stage.kind==TransformKind::SVF)throw std::invalid_argument("SVF stages require PairRegistration");
     Result result;
     m_FixedLevels.clear();
     m_FixedLevelLabels.clear();

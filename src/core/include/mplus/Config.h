@@ -39,6 +39,7 @@ struct Outputs
 {
   std::string image, transform, labels, displacement;
   std::string backwardTransform,inverseTransform,jacobian,backwardJacobian,inverseDisplacement,roundTripFixed,roundTripMoving;
+  std::string velocity,backwardVelocity,inverseJacobian,backwardDisplacement;
 };
 
 struct Config
@@ -56,7 +57,7 @@ struct Config
 inline const std::vector<std::string> & PresetNames()
 {
   static const std::vector<std::string> names{ "rigid", "similarity", "affine", "bspline", "similarity+bspline",
-                                               "affine+bspline" };
+                                               "affine+bspline", "svf", "similarity+svf", "affine+svf" };
   return names;
 }
 
@@ -152,7 +153,7 @@ inline const std::vector<std::pair<std::string, TransformKind>> & TransformNames
   static const std::vector<std::pair<std::string, TransformKind>> v{ { "rigid", TransformKind::Rigid },
                                                                      { "similarity", TransformKind::Similarity },
                                                                      { "affine", TransformKind::Affine },
-                                                                     { "bspline", TransformKind::BSpline } };
+                                                                     { "bspline", TransformKind::BSpline }, { "svf", TransformKind::SVF } };
   return v;
 }
 
@@ -367,7 +368,7 @@ inline Json MetricJson(const MetricSettings & m)
 
 inline void ReadOptimizer(Object & parent, Stage & s)
 {
-  const bool bspline = s.kind == TransformKind::BSpline;
+  const bool bspline = (s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF);
   parent.Mark("optimizer");
   if (!parent.Has("optimizer"))
     return;
@@ -434,7 +435,7 @@ inline void ReadOptimizer(Object & parent, Stage & s)
 
 inline Json OptimizerJson(const Stage & s)
 {
-  if (s.kind == TransformKind::BSpline)
+  if ((s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF))
   {
     const BSplineSettings & b = s.bspline;
     Json j{ { "type", "lbfgsb" },
@@ -474,7 +475,7 @@ inline Stage DefaultStage(TransformKind kind)
   Stage s;
   s.name = ToString(kind);
   s.kind = kind;
-  if (kind == TransformKind::BSpline)
+  if ((kind == TransformKind::BSpline || kind == TransformKind::SVF))
   {
     s.levels = { { 2, 0.0 }, { 1, 0.0 } };
     s.bspline.iterations = 200;
@@ -504,7 +505,7 @@ inline std::vector<Stage> PresetStages(const std::string & preset)
   const std::string first = preset.substr(0, plus);
   stages.push_back(DefaultStage(detail::OneOf("preset", first, detail::TransformNames())));
   if (plus != std::string::npos)
-    stages.push_back(DefaultStage(TransformKind::BSpline));
+    stages.push_back(DefaultStage(detail::OneOf("preset", preset.substr(plus+1), detail::TransformNames())));
   return stages;
 }
 
@@ -517,7 +518,7 @@ inline Stage ParseStage(const Json & json, const std::string & path)
     throw ConfigError(path + ".transform: required");
   Stage s = DefaultStage(detail::OneOf(o.Path("transform"), transform, detail::TransformNames()));
   o.Get("name", s.name);
-  if (s.kind != TransformKind::BSpline)
+  if ((s.kind != TransformKind::BSpline && s.kind != TransformKind::SVF))
   {
     std::string initializer = detail::NameOf(s.initializer, detail::InitializerNames());
     o.Get("initializer", initializer);
@@ -549,7 +550,7 @@ inline Stage ParseStage(const Json & json, const std::string & path)
   }
   else
     o.Mark("levels");
-  if (s.kind == TransformKind::BSpline && o.Has("grid"))
+  if ((s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF) && o.Has("grid"))
   {
     detail::Object g(o.At("grid"), o.Path("grid"));
     g.Get("spacing_mm", s.bspline.gridSpacingMM);
@@ -566,7 +567,7 @@ inline Stage ParseStage(const Json & json, const std::string & path)
   }
   if (o.Has("regularization"))
   {
-    if (s.kind != TransformKind::BSpline) throw ConfigError(o.Path("regularization") + ": B-spline stages only");
+    if ((s.kind != TransformKind::BSpline && s.kind != TransformKind::SVF)) throw ConfigError(o.Path("regularization") + ": nonlinear stages only");
     detail::Object r(o.At("regularization"), o.Path("regularization"));
     r.Get("bending", s.regularization.bending);
     r.Get("rigidity", s.regularization.rigidity);
@@ -594,6 +595,12 @@ inline Stage ParseStage(const Json & json, const std::string & path)
     try { s.regularization.Validate(); }
     catch (const std::invalid_argument & e) { throw ConfigError(e.what()); }
   }
+  if(s.kind==TransformKind::SVF)
+  {
+    if(o.Has("svf")){detail::Object v(o.At("svf"),o.Path("svf"));v.Get("squaring_steps",s.svf.squaringSteps);v.Get("padding_mm",s.svf.paddingMM);v.Get("minimum_jacobian",s.svf.minimumJacobian);v.Get("inverse_tolerance_mm",s.svf.inverseToleranceMM);v.Finish();}
+    s.svf.Validate();
+    if(s.bsplineInit!=BSplineInit::Residual)throw ConfigError("SVF supports residual initializer only");
+  }
   detail::ReadMetric(o, s.metric);
   detail::ReadOptimizer(o, s);
   o.Get("default_pixel_value", s.defaultPixelValue);
@@ -604,18 +611,18 @@ inline Stage ParseStage(const Json & json, const std::string & path)
 inline Json StageJson(const Stage & s)
 {
   Json j{ { "name", s.name }, { "transform", ToString(s.kind) } };
-  j["initializer"] = s.kind == TransformKind::BSpline ? detail::NameOf(s.bsplineInit, detail::BSplineInitNames())
+  j["initializer"] = (s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF) ? detail::NameOf(s.bsplineInit, detail::BSplineInitNames())
                                                       : detail::NameOf(s.initializer, detail::InitializerNames());
   Json levels = Json::array();
   for (const auto & l : s.levels)
     levels.push_back(Json{ { "shrink", l.shrinkFactor }, { "smoothing_mm", l.smoothingSigmaMM } });
   j["levels"] = levels;
-  if (s.kind == TransformKind::BSpline)
+  if ((s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF))
     j["grid"] = Json{ { "spacing_mm", s.bspline.gridSpacingMM },
                       { "border_knots", s.bspline.borderKnots },
                       { "margin_mm", s.bspline.marginMM },
                       { "geometry", s.bspline.geometry == BSplineGridGeometry::Legacy ? "legacy" : "exact_spacing" } };
-  if (s.kind == TransformKind::BSpline)
+  if ((s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF))
   {
     const auto & r=s.regularization;
     Json labels=Json::object();
@@ -625,6 +632,7 @@ inline Json StageJson(const Stage & s)
       {"sample_spacing_mm",r.sampleSpacingMM},{"weight_image",r.weightImage},
       {"label_image",r.labelImage},{"label_weights",labels}};
   }
+  if(s.kind==TransformKind::SVF)j["svf"]={{"squaring_steps",s.svf.squaringSteps},{"padding_mm",s.svf.paddingMM},{"minimum_jacobian",s.svf.minimumJacobian},{"inverse_tolerance_mm",s.svf.inverseToleranceMM}};
   j["metric"] = detail::MetricJson(s.metric);
   j["optimizer"] = detail::OptimizerJson(s);
   j["default_pixel_value"] = s.defaultPixelValue;
@@ -688,6 +696,8 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     out.Get("transform", config.outputs.transform);
     out.Get("labels", config.outputs.labels);
     out.Get("displacement", config.outputs.displacement);
+    out.Get("velocity",config.outputs.velocity);out.Get("backward_velocity",config.outputs.backwardVelocity);
+    out.Get("inverse_jacobian",config.outputs.inverseJacobian);out.Get("backward_displacement",config.outputs.backwardDisplacement);
     out.Get("backward_transform",config.outputs.backwardTransform);
     out.Get("inverse_transform",config.outputs.inverseTransform);
     out.Get("jacobian",config.outputs.jacobian);
@@ -741,20 +751,31 @@ inline void ResolveConfig(Config & config)
     throw ConfigError("registration: inverse consistency requires symmetric=true and valid weight/spacing");
   if(config.registration.symmetric) config.registration.bidirectional=true;
   if(!config.registration.backwardStages.empty()) config.registration.bidirectional=true;
-  if(!config.outputs.backwardTransform.empty() || !config.outputs.backwardJacobian.empty()) config.registration.bidirectional=true;
-  if(!config.outputs.inverseTransform.empty() || !config.outputs.inverseDisplacement.empty()) config.registration.computeInverse=true;
+  if(!config.outputs.backwardTransform.empty() || !config.outputs.backwardJacobian.empty() || !config.outputs.backwardVelocity.empty() || !config.outputs.backwardDisplacement.empty()) config.registration.bidirectional=true;
+  if(!config.outputs.inverseTransform.empty() || !config.outputs.inverseDisplacement.empty() || !config.outputs.inverseJacobian.empty()) config.registration.computeInverse=true;
   if((!config.outputs.roundTripFixed.empty() || !config.outputs.roundTripMoving.empty()) &&
      !config.registration.bidirectional && !config.registration.computeInverse)
     throw ConfigError("round trip outputs require bidirectional or compute_inverse registration");
+  const auto validateFlowPlan=[](const std::vector<Stage> & plan)
+  {
+    for(std::size_t i=0;i<plan.size();++i)if(plan[i].kind==TransformKind::SVF)
+    {
+      if(i+1!=plan.size())throw ConfigError("SVF must be a single final stage");
+      plan[i].svf.Validate();
+    }
+  };
+  validateFlowPlan(config.stages);validateFlowPlan(config.registration.backwardStages);
+  if(!config.outputs.velocity.empty() && config.stages.back().kind!=TransformKind::SVF)throw ConfigError("velocity output requires SVF");
+  if(!config.outputs.backwardVelocity.empty() && (config.registration.backwardStages.empty()?config.stages:config.registration.backwardStages).back().kind!=TransformKind::SVF)throw ConfigError("backward_velocity output requires backward SVF");
   for(auto & s:config.registration.backwardStages)
   { s.metric.threads=config.threads;s.metric.seed=config.seed;s.metric.cuda=config.backend=="cuda"; }
   bool seenBSpline = false;
   for (std::size_t i = 0; i < config.stages.size(); ++i)
   {
     Stage & s = config.stages[i];
-    if (seenBSpline && s.kind != TransformKind::BSpline)
+    if (seenBSpline && (s.kind != TransformKind::BSpline && s.kind != TransformKind::SVF))
       throw ConfigError("config.stages[" + std::to_string(i) + "]: linear stage after a B-spline stage");
-    seenBSpline = seenBSpline || s.kind == TransformKind::BSpline;
+    seenBSpline = seenBSpline || (s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF);
     s.metric.threads = config.threads;
     s.metric.seed = config.seed;
     s.metric.cuda = config.backend == "cuda";
@@ -801,6 +822,7 @@ inline Json ConfigJson(const Config & c)
                    { "transform", str(c.outputs.transform) },
                    { "labels", str(c.outputs.labels) },
                    { "displacement", str(c.outputs.displacement) },
+                   { "velocity",str(c.outputs.velocity) },{ "backward_velocity",str(c.outputs.backwardVelocity) },{ "inverse_jacobian",str(c.outputs.inverseJacobian) },{ "backward_displacement",str(c.outputs.backwardDisplacement) },
                    { "backward_transform",str(c.outputs.backwardTransform) },
                    { "inverse_transform",str(c.outputs.inverseTransform) },
                    { "jacobian",str(c.outputs.jacobian) },

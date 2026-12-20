@@ -261,7 +261,11 @@ int Register(int argc, char ** argv)
     if(!result.inverse) throw std::runtime_error("inverse transform unavailable: "+result.inversion.status);
     mplus::WriteTransform(config.outputs.inverseTransform,result.inverse);
   }
+  if(!config.outputs.velocity.empty()){if(!result.velocity)throw std::runtime_error("velocity output requires an SVF forward stage");mplus::WriteImage(config.outputs.velocity,result.velocity.GetPointer());}
+  if(!config.outputs.backwardVelocity.empty()){if(!result.backwardVelocity)throw std::runtime_error("backward_velocity output requires a backward SVF stage");mplus::WriteImage(config.outputs.backwardVelocity,result.backwardVelocity.GetPointer());}
+  if(!config.outputs.backwardDisplacement.empty())mplus::WriteImage(config.outputs.backwardDisplacement,mplus::DisplacementField(result.backward,moving).GetPointer());
   const auto h=config.registration.inversion.jacobianStepMM;
+  if(!config.outputs.inverseJacobian.empty()){if(!result.inverse)throw std::runtime_error("inverse Jacobian unavailable: "+result.inversion.status);mplus::WriteImage(config.outputs.inverseJacobian,mplus::JacobianDeterminants(result.inverse,moving,h).GetPointer());}
   if(!config.outputs.jacobian.empty()) mplus::WriteImage(config.outputs.jacobian,mplus::JacobianDeterminants(result.transform,fixed,h).GetPointer());
   if(!config.outputs.backwardJacobian.empty()) mplus::WriteImage(config.outputs.backwardJacobian,mplus::JacobianDeterminants(result.backward,moving,h).GetPointer());
   if(!config.outputs.inverseDisplacement.empty())
@@ -279,7 +283,8 @@ int Register(int argc, char ** argv)
   if(!quiet && config.registration.bidirectional) std::cout << "  backward: " << result.backwardKind << std::endl;
   if(!quiet) for(const auto & c:result.consistency)
     std::cout << "  inverse consistency fixed/moving RMS " << c.fixedRMSMM << "/" << c.movingRMSMM << " mm" << std::endl;
-  if(!quiet && config.registration.computeInverse) std::cout << "  inverse: " << result.inversion.status << " max node residual " << result.inversion.maxResidualMM << " mm" << std::endl;
+  if(!quiet)for(const auto & flow:result.flows)std::cout<<"  SVF sampled Jacobian min forward/negative "<<flow.forwardTopology.minimum<<"/"<<flow.inverseTopology.minimum<<", inverse max round-trip "<<std::max(flow.roundTrip.fixedMaxMM,flow.roundTrip.movingMaxMM)<<" mm"<<std::endl;
+  if(!quiet && config.registration.computeInverse && !result.velocity) std::cout << "  inverse: " << result.inversion.status << " max node residual " << result.inversion.maxResidualMM << " mm" << std::endl;
   mplus::WriteTransform(config.outputs.transform, result.transform);
   if (!config.outputs.image.empty())
     mplus::WriteImage(config.outputs.image, mplus::WarpImage(moving.GetPointer(), result.transform, fixed).GetPointer());

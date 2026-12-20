@@ -1,0 +1,46 @@
+Native SVF checks, ITK 5.4.8 / GCC 13.3 / Release / CPU.
+Final CTest: 23/23; see docs/milestone10.md.
+
+Testing: svf_regression
+21/23 Test: svf_regression
+Command: "/data/PROJECTS/registrationSuite/build-itk5/bin/svf_regression"
+Directory: /data/PROJECTS/registrationSuite/build-itk5/test
+"svf_regression" start time: Dec 20 13:47 EST
+Output:
+----------------------------------------------------------
+integration adjoint sign 1 step 0.001 9.52615e-11
+integration adjoint sign 1 step 0.0001 9.42538e-13
+integration adjoint sign 1 step 1e-05 8.42012e-14
+integration adjoint sign -1 step 0.001 1.10093e-10
+integration adjoint sign -1 step 0.0001 1.09794e-12
+integration adjoint sign -1 step 1e-05 6.41888e-14
+oblique boundary interpolation Jacobian FD error 5.09526e-12
+oblique anisotropic weighted field regularizer 0.001 8.68692e-10
+oblique anisotropic weighted field regularizer 0.0001 8.7247e-12
+oblique anisotropic weighted field regularizer 1e-05 8.31712e-13
+finite rigid motion energy 6.15477e-32
+analytic sine steps 1 mapping RMS 0.0222367 minimum Jacobian 0.705446 samples 91125
+analytic sine steps 3 mapping RMS 0.0209503 minimum Jacobian 0.71141 samples 91125
+analytic sine steps 6 mapping RMS 0.0213977 minimum Jacobian 0.713081 samples 91125
+analytic sine steps 7 mapping RMS 0.021443 minimum Jacobian 0.713199 samples 91125
+analytic flow inverse round-trip RMS/max 0.00716435/0.0122049
+coarse smooth velocity fold rejected
+<end of output>
+Test time =   0.98 sec
+----------------------------------------------------------
+Test Passed.
+
+Testing: svf_cost_regression
+22/23 Test: svf_cost_regression
+Command: "/data/PROJECTS/registrationSuite/build-itk5/bin/svf_cost_regression"
+Directory: /data/PROJECTS/registrationSuite/build-itk5/test
+"svf_cost_regression" start time: Dec 20 13:47 EST
+Output:
+----------------------------------------------------------
+integrated joint image/weighted bending/rigidity/IC 0.001 2.71909e-10
+integrated joint image/weighted bending/rigidity/IC 0.0001 3.06551e-12
+integrated joint image/weighted bending/rigidity/IC 1e-05 1.88589e-12
+<end of output>
+Test time =   2.78 sec
+----------------------------------------------------------
+Test Passed.

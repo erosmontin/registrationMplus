@@ -1,0 +1,172 @@
+#pragma once
+#include "mplus/Registration.h"
+#include "mplus/FlowRegularization.h"
+#include "itkSingleValuedCostFunction.h"
+namespace mplus
+{
+struct VelocityBasis
+{
+  struct Entry {std::array<unsigned long,64> index;std::array<double,64> weight;};
+  BSplineTransform::Pointer spline;FlowGrid grid;std::vector<Entry> basis;
+  void Initialize(const itk::ImageBase<3> * reference,const Stage & stage)
+  {
+    stage.svf.Validate();grid=FlowGrid::Padded(reference,stage.svf.paddingMM);
+    spline=MakeBSplineTransform(reference,stage.bspline.gridSpacingMM,stage.bspline.borderKnots,stage.bspline.marginMM,stage.bspline.geometry);
+    basis.clear();basis.reserve(grid.Count());
+    for(std::size_t i=0;i<grid.Count();++i)
+    {
+      BSplineTransform::WeightsType w;BSplineTransform::ParameterIndexArrayType indices;PhysicalPoint unused;bool inside=false;
+      spline->TransformPoint(grid.Point(i),unused,w,indices,inside);
+      if(!inside)throw std::invalid_argument("SVF velocity spline must cover padded integration grid; increase border_knots/margin_mm");
+      Entry e;for(int k=0;k<64;++k){e.index[k]=indices[k];e.weight[k]=w[k];}basis.push_back(e);
+    }
+  }
+  FieldParameters Sample(const FieldParameters & p) const
+  {
+    FieldParameters v(3*grid.Count());v.Fill(0);const auto n=spline->GetNumberOfParametersPerDimension();
+    if(p.Size()!=3*n)throw std::invalid_argument("SVF velocity parameter count");
+    for(std::size_t i=0;i<grid.Count();++i)for(int k=0;k<64;++k)for(int c=0;c<3;++c)v[3*i+c]+=basis[i].weight[k]*p[c*n+basis[i].index[k]];return v;
+  }
+  itk::Array<double> Adjoint(const itk::Array<double> & g) const
+  {
+    const auto n=spline->GetNumberOfParametersPerDimension();itk::Array<double> out(3*n);out.Fill(0);
+    for(std::size_t i=0;i<grid.Count();++i)for(int k=0;k<64;++k)for(int c=0;c<3;++c)out[c*n+basis[i].index[k]]+=basis[i].weight[k]*g[3*i+c];return out;
+  }
+};
+template<class TImage>
+struct FlowDirection
+{
+  using Metric=itk::Mplus<TImage,TImage>;
+  Stage stage;VelocityBasis velocity;FlowTrace trace;
+  DenseFlowTransform::Pointer transform;
+  typename Metric::Pointer metric;
+  FlowRegularizer regularizer;
+  typename TImage::ConstPointer reference,source;
+  typename itk::Image<short,3>::ConstPointer referenceLabels,sourceLabels;
+  void Initialize(const TImage * fixed,const TImage * moving,const Stage & s,
+    const itk::Image<short,3> * fl,const itk::Image<short,3> * ml,
+    const BSplineRegularizer::WeightImage * weights,const BSplineRegularizer::LabelImage * labels,const TransformType * upstream=nullptr)
+  {
+    if(!fixed || !moving || s.kind!=TransformKind::SVF || s.levels.empty())throw std::invalid_argument("SVF requires images and a nonempty SVF stage");
+    if(s.metric.cuda)throw std::invalid_argument("SVF registration currently supports CPU metrics only");
+    if(s.metric.derivativeMode!=0)throw std::invalid_argument("SVF requires derivative_mode=0");
+    if(s.bsplineInit!=BSplineInit::Residual)throw std::invalid_argument("SVF supports residual initializer only; no transform logarithm is inferred");
+    if((s.metric.label.kappa || s.metric.label.kappaDerivative) && (!fl || !ml))throw std::invalid_argument("SVF label metric requires both label maps");
+    stage=s;reference=fixed;source=moving;referenceLabels=fl;sourceLabels=ml;velocity.Initialize(fixed,s);
+    transform=DenseFlowTransform::New();transform->Configure(velocity.grid,upstream);
+    regularizer.Initialize(velocity.grid,fixed,s.regularization,weights,labels);
+  }
+  void Level(unsigned int level)
+  {
+    auto fi=MakeLevelImage<TImage>(reference,stage.levels[level]),mi=MakeLevelImage<TImage>(source,stage.levels[level]);
+    metric=Metric::New();auto ngf=fi->GetSpacing();for(int a=0;a<3;++a)ngf[a]=stage.levels[level].shrinkFactor>1?std::max(stage.metric.ngfSpacing[a],ngf[a]):stage.metric.ngfSpacing[a];
+    ConfigureMetric(metric.GetPointer(),stage.metric,fi->GetLargestPossibleRegion().GetNumberOfPixels(),ngf);
+    if(referenceLabels && sourceLabels){auto fl=MakeLevelLabels<itk::Image<short,3>>(referenceLabels,stage.levels[level]);auto ml=MakeLevelLabels<itk::Image<short,3>>(sourceLabels,stage.levels[level]);ConfigureLabelMetric(metric.GetPointer(),stage.metric.label,fi->GetLargestPossibleRegion().GetNumberOfPixels(),fl.GetPointer(),ml.GetPointer());}
+    metric->SetFixedImage(fi);metric->SetMovingImage(mi);metric->SetFixedImageRegion(fi->GetBufferedRegion());metric->SetTransform(transform);
+    metric->SetInterpolator(itk::LinearInterpolateImageFunction<TImage,double>::New());metric->Initialize();
+  }
+  void Integrate(const FieldParameters & p)
+  {velocity.spline->SetParameters(p);trace.Integrate(velocity.grid,velocity.Sample(p),stage.svf.squaringSteps);transform->SetParameters(trace.Displacement());}
+  double Evaluate(itk::Array<double> * gradient)
+  {
+    double value;if(gradient){metric->GetValueAndDerivative(trace.Displacement(),value,*gradient);value+=regularizer.Evaluate(transform,gradient);}
+    else value=metric->GetValue(trace.Displacement())+regularizer.Evaluate(transform);return value;
+  }
+  itk::Array<double> Pullback(const itk::Array<double> & gradient) const {return velocity.Adjoint(trace.Adjoint(gradient));}
+};
+template<class TImage>
+class FlowCost : public itk::SingleValuedCostFunction
+{
+public:
+  using Self=FlowCost;using Pointer=itk::SmartPointer<Self>;itkNewMacro(Self);
+  FlowDirection<TImage> * forward=nullptr,*backward=nullptr;
+  std::vector<ConsistencyPoint> fixedPoints,movingPoints;double weight=0;
+  mutable unsigned long evaluations=0;
+  unsigned int GetNumberOfParameters() const override {return forward->velocity.spline->GetNumberOfParameters()+(backward?backward->velocity.spline->GetNumberOfParameters():0);}
+  MeasureType GetValue(const ParametersType & p) const override {return Evaluate(p,nullptr);}
+  void GetDerivative(const ParametersType & p,DerivativeType & g) const override {Evaluate(p,&g);}
+  void GetValueAndDerivative(const ParametersType & p,MeasureType & v,DerivativeType & g) const override {v=Evaluate(p,&g);}
+  ConsistencyReport Consistency() const {return InverseConsistency(DenseDifferential{forward->transform},DenseDifferential{backward->transform},fixedPoints,movingPoints,weight);}
+private:
+  double Evaluate(const ParametersType & p,DerivativeType * gradient) const
+  {
+    ++evaluations;const auto nf=forward->velocity.spline->GetNumberOfParameters();FieldParameters pf(nf);for(unsigned int i=0;i<nf;++i)pf[i]=p[i];forward->Integrate(pf);
+    if(backward){FieldParameters pb(p.Size()-nf);for(unsigned int i=0;i<pb.Size();++i)pb[i]=p[nf+i];backward->Integrate(pb);}
+    DerivativeType gf,gb;const double factor=backward?.5:1;
+    double value=factor*forward->Evaluate(gradient?&gf:nullptr);
+    if(backward)value+=factor*backward->Evaluate(gradient?&gb:nullptr);
+    if(gradient){for(auto & x:gf)x*=factor;for(auto & x:gb)x*=factor;}
+    if(backward)value+=InverseConsistency(DenseDifferential{forward->transform},DenseDifferential{backward->transform},fixedPoints,movingPoints,weight,gradient?&gf:nullptr,gradient?&gb:nullptr).energy;
+    if(gradient){const auto cf=forward->Pullback(gf);gradient->SetSize(p.Size());for(unsigned int i=0;i<nf;++i)(*gradient)[i]=cf[i];if(backward){const auto cb=backward->Pullback(gb);for(unsigned int i=0;i<cb.Size();++i)(*gradient)[nf+i]=cb[i];}}
+    return value;
+  }
+};
+struct FlowArtifacts
+{
+  TransformType::Pointer forward,inverse;
+  DoubleField::Pointer velocity;
+  TopologyReport forwardTopology,inverseTopology;
+  ConsistencyReport roundTrip;
+};
+template<class TImage>
+FlowArtifacts FinishFlow(FlowDirection<TImage> & direction,const itk::ImageBase<3> * inverseDomain,const TransformType * inverseUpstream=nullptr)
+{
+  FlowArtifacts out;const auto & grid=direction.velocity.grid;
+  out.forwardTopology=CheckTopology(direction.transform,direction.reference,direction.stage.svf.minimumJacobian);
+  const auto velocity=direction.velocity.Sample(direction.velocity.spline->GetParameters());out.velocity=grid.Image(velocity);
+  FlowTrace negative;negative.Integrate(grid,velocity,direction.stage.svf.squaringSteps,-1);
+  auto positive=FieldTransform::New(),inverse=FieldTransform::New();positive->SetDisplacementField(grid.Image(direction.trace.Displacement()));inverse->SetDisplacementField(grid.Image(negative.Displacement()));
+  auto identity=itk::AffineTransform<double,3>::New();identity->SetIdentity();
+  out.forward=Compose(direction.transform->upstream?direction.transform->upstream.GetPointer():identity.GetPointer(),positive);
+  out.inverse=Compose(inverse,inverseUpstream?inverseUpstream:identity.GetPointer());
+  // Negative integration is checked on the velocity grid's original reference
+  // domain. Actual inverse/composite Jacobians are checked in target space too.
+  auto negativeDense=DenseFlowTransform::New();negativeDense->Configure(grid);negativeDense->SetParameters(negative.Displacement());
+  out.inverseTopology=CheckTopology(negativeDense,direction.reference,direction.stage.svf.minimumJacobian);
+  const auto j=Statistics(JacobianDeterminants(out.inverse,inverseDomain));
+  if(j.invalid || j.nonpositive || j.minimum<=direction.stage.svf.minimumJacobian)throw std::runtime_error("SVF rejected: invalid/folded inverse over target domain; check padding/initial transform");
+  const auto f=RoundTrip(out.forward,out.inverse,direction.reference),b=RoundTrip(out.inverse,out.forward,inverseDomain);
+  if(f.statistics.invalid || b.statistics.invalid || f.statistics.maximum>direction.stage.svf.inverseToleranceMM || b.statistics.maximum>direction.stage.svf.inverseToleranceMM)
+    throw std::runtime_error("SVF rejected: round-trip exceeds inverse_tolerance_mm or field coverage; increase padding/integration resolution explicitly");
+  out.roundTrip.fixedRMSMM=f.statistics.rms;out.roundTrip.fixedMaxMM=f.statistics.maximum;out.roundTrip.fixedSamples=f.statistics.valid;
+  out.roundTrip.movingRMSMM=b.statistics.rms;out.roundTrip.movingMaxMM=b.statistics.maximum;out.roundTrip.movingSamples=b.statistics.valid;return out;
+}
+template<class TImage>
+struct FlowRunResult
+{
+  typename Registration<TImage>::Result forward,backward;
+  FlowArtifacts forwardFlow,backwardFlow;
+  std::vector<ConsistencyReport> consistency;
+};
+template<class TImage>
+FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,const Stage & sf,const Stage * sb,
+  const itk::Image<short,3> * fl,const itk::Image<short,3> * ml,
+  const BSplineRegularizer::WeightImage * fw,const BSplineRegularizer::LabelImage * ft,
+  const BSplineRegularizer::WeightImage * bw,const BSplineRegularizer::LabelImage * bt,double weight,double spacing,
+  const TransformType * upstream=nullptr,const TransformType * inverseUpstream=nullptr)
+{
+  if(sb && (sf.levels.size()!=sb->levels.size() || sf.bspline.iterations!=sb->bspline.iterations || sf.bspline.evaluations!=sb->bspline.evaluations || sf.bspline.corrections!=sb->bspline.corrections || sf.bspline.costFunctionConvergenceFactor!=sb->bspline.costFunctionConvergenceFactor || sf.bspline.projectedGradientTolerance!=sb->bspline.projectedGradientTolerance))throw std::invalid_argument("symmetric SVF requires matching levels and shared optimizer settings");
+  FlowDirection<TImage> f,b;f.Initialize(fixed,moving,sf,fl,ml,fw,ft,upstream);if(sb)b.Initialize(moving,fixed,*sb,ml,fl,bw,bt,inverseUpstream);
+  FlowRunResult<TImage> out;auto cost=FlowCost<TImage>::New();cost->forward=&f;cost->backward=sb?&b:nullptr;cost->weight=weight;
+  cost->fixedPoints=PhysicalSamples(fixed,spacing);cost->movingPoints=PhysicalSamples(moving,spacing);
+  const auto nf=f.velocity.spline->GetNumberOfParameters(),n=cost->GetNumberOfParameters();FieldParameters p(n);p.Fill(0);
+  for(unsigned int level=0;level<sf.levels.size();++level)
+  {
+    f.Level(level);if(sb)b.Level(level);cost->evaluations=0;
+    auto optimizer=itk::LBFGSBOptimizer::New();optimizer->SetCostFunction(cost);optimizer->MinimizeOn();
+    itk::LBFGSBOptimizer::BoundSelectionType select(n);itk::LBFGSBOptimizer::BoundValueType lower(n),upper(n);
+    for(unsigned int i=0;i<n;++i){const auto & s=i<nf?sf.bspline:sb->bspline;select[i]=s.bound;lower[i]=s.lowerBound;upper[i]=s.upperBound;}
+    optimizer->SetBoundSelection(select);optimizer->SetLowerBound(lower);optimizer->SetUpperBound(upper);optimizer->SetCostFunctionConvergenceFactor(sf.bspline.costFunctionConvergenceFactor);
+    optimizer->SetProjectedGradientTolerance(sf.bspline.projectedGradientTolerance);optimizer->SetMaximumNumberOfIterations(sf.bspline.iterations);optimizer->SetMaximumNumberOfEvaluations(sf.bspline.evaluations);optimizer->SetMaximumNumberOfCorrections(sf.bspline.corrections);optimizer->SetInitialPosition(p);
+    const auto start=std::chrono::steady_clock::now();optimizer->StartOptimization();p=optimizer->GetCurrentPosition();const double value=cost->GetValue(p);
+    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+    auto report=[&](auto & direction,auto & result){LevelReport r;r.stage=direction.stage.name;r.level=level;r.spacing=direction.metric->GetFixedImage()->GetSpacing();r.size=direction.metric->GetFixedImage()->GetLargestPossibleRegion().GetSize();r.value=value;r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.seconds=seconds;r.stopCondition=optimizer->GetStopConditionDescription();r.meshSize=direction.velocity.spline->GetTransformDomainMeshSize();r.coefficientSize=direction.velocity.spline->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();for(int a=0;a<3;++a)r.knotSpacingMM[a]=direction.velocity.spline->GetTransformDomainPhysicalDimensions()[a]/r.meshSize[a];r.regularizationValue=direction.regularizer.Evaluate(direction.transform);r.regularizationSamples=direction.regularizer.Samples();result.reports.push_back(r);};
+    report(f,out.forward);if(sb){report(b,out.backward);out.consistency.push_back(cost->Consistency());}
+    // Each accepted pyramid level must pass; never return a folded intermediate
+    // level as a successful diffeomorphic optimization.
+    CheckTopology(f.transform,fixed,sf.svf.minimumJacobian);if(sb)CheckTopology(b.transform,moving,sb->svf.minimumJacobian);
+  }
+  out.forwardFlow=FinishFlow(f,moving,inverseUpstream);out.forward.transform=dynamic_cast<itk::CompositeTransform<double,3> *>(out.forwardFlow.forward.GetPointer());
+  if(sb){out.backwardFlow=FinishFlow(b,fixed,upstream);out.backward.transform=dynamic_cast<itk::CompositeTransform<double,3> *>(out.backwardFlow.forward.GetPointer());}return out;
+}
+} // namespace mplus

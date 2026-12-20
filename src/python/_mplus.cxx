@@ -91,6 +91,16 @@ OutArray<typename TImage::PixelType> ToNumpy(const TImage * image)
   return OutArray<T>(data, { size[2], size[1], size[0] }, owner);
 }
 
+nb::tuple VectorArtifact(const mplus::DoubleField * image)
+{
+  const auto size=image->GetLargestPossibleRegion().GetSize();const auto n=image->GetLargestPossibleRegion().GetNumberOfPixels();
+  auto * data=new double[3*n];for(std::size_t i=0;i<n;++i)for(int c=0;c<3;++c)data[3*i+c]=image->GetBufferPointer()[i][c];
+  nb::capsule owner(data,[](void * p) noexcept {delete[] static_cast<double *>(p);});
+  std::array<double,3> spacing,origin;std::array<double,9> direction;
+  for(int a=0;a<3;++a){spacing[a]=image->GetSpacing()[a];origin[a]=image->GetOrigin()[a];for(int b=0;b<3;++b)direction[3*a+b]=image->GetDirection()[a][b];}
+  return nb::make_tuple(OutArray<double>(data,{size[2],size[1],size[0],std::size_t(3)},owner),Geometry{spacing,origin,direction});
+}
+
 // Reference grid without pixel data (only geometry and size are used by resampling).
 ImageType::Pointer Reference(const Shape & shape, const Geometry & g)
 {
@@ -390,6 +400,17 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["fixed_samples"]=r.fixedSamples;d["moving_samples"]=r.movingSamples;consistency.append(d);
   }
   extra["consistency"]=consistency;
+  if(result.velocity)extra["_velocity"]=VectorArtifact(result.velocity);
+  if(result.backwardVelocity)extra["_backward_velocity"]=VectorArtifact(result.backwardVelocity);
+  nb::list flows;
+  for(const auto & f:result.flows)
+  {
+    nb::dict d;d["forward_min_jacobian"]=f.forwardTopology.minimum;d["forward_max_jacobian"]=f.forwardTopology.maximum;d["forward_topology_samples"]=f.forwardTopology.samples;
+    d["negative_min_jacobian"]=f.inverseTopology.minimum;d["negative_max_jacobian"]=f.inverseTopology.maximum;d["negative_topology_samples"]=f.inverseTopology.samples;
+    d["inverse_fixed_rms_mm"]=f.roundTrip.fixedRMSMM;d["inverse_moving_rms_mm"]=f.roundTrip.movingRMSMM;d["inverse_fixed_max_mm"]=f.roundTrip.fixedMaxMM;d["inverse_moving_max_mm"]=f.roundTrip.movingMaxMM;flows.append(d);
+  }
+  extra["flows"]=flows;
+  if(result.velocity)extra["inverse_max_round_trip_mm"]=std::max(result.flows.front().roundTrip.fixedMaxMM,result.flows.front().roundTrip.movingMaxMM);
   extra["inverse_method"]=result.inversion.method;extra["inverse_status"]=result.inversion.status;
   extra["inverse_failed_nodes"]=result.inversion.failed;extra["inverse_max_residual_mm"]=result.inversion.maxResidualMM;
   return nb::make_tuple(Transform{result.transform.GetPointer()},reports,mplus::ConfigJson(config).dump(),fits,
@@ -425,6 +446,16 @@ NB_MODULE(_mplus, m)
     .def("__repr__", [](const Transform & t) { return "<mplus.Transform " + std::string(t.t->GetNameOfClass()) + ">"; });
 
   m.def("preset_names", &mplus::PresetNames);
+  m.def("integrate_velocity",[](nb::ndarray<const double, nb::shape<-1,-1,-1,3>,nb::c_contig,nb::device::cpu> u,const Geometry & geometry,unsigned int steps,double minimum)
+  {
+    const auto ref=Reference({u.shape(0),u.shape(1),u.shape(2)},geometry);const auto grid=mplus::FlowGrid::Padded(ref,0);
+    mplus::FieldParameters velocity(u.size());for(std::size_t i=0;i<u.size();++i){if(!std::isfinite(u.data()[i]))throw std::invalid_argument("velocity must be finite");velocity[i]=u.data()[i];}
+    mplus::FlowTrace f,b;f.Integrate(grid,velocity,steps);b.Integrate(grid,velocity,steps,-1);
+    auto ft=mplus::FieldTransform::New(),bt=mplus::FieldTransform::New();ft->SetDisplacementField(grid.Image(f.Displacement()));bt->SetDisplacementField(grid.Image(b.Displacement()));
+    auto dense=mplus::DenseFlowTransform::New();dense->Configure(grid);dense->SetParameters(f.Displacement());const auto fj=mplus::CheckTopology(dense,ref,minimum);dense->SetParameters(b.Displacement());const auto bj=mplus::CheckTopology(dense,ref,minimum);
+    nb::dict report;report["forward_min_jacobian"]=fj.minimum;report["inverse_min_jacobian"]=bj.minimum;report["samples"]=fj.samples;
+    return nb::make_tuple(Transform{ft.GetPointer()},Transform{bt.GetPointer()},report);
+  },"velocity"_a,"geometry"_a,"squaring_steps"_a=6,"minimum_jacobian"_a=1e-6);
   m.def("resolve_config", &ResolveConfig, "json"_a, "has_labels"_a = false);
   m.def("register", &Register, "fixed"_a, "fixed_geometry"_a, "moving"_a, "moving_geometry"_a, "config"_a,
         "fixed_labels"_a = nb::none(), "fixed_labels_geometry"_a = nb::none(), "moving_labels"_a = nb::none(),

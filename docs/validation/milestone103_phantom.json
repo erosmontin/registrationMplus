@@ -1,0 +1,282 @@
+{
+  "config": {
+    "schema": "mplus.config",
+    "version": 1,
+    "preset": "custom",
+    "backend": "cpu",
+    "threads": 1,
+    "seed": 42,
+    "inputs": {
+      "fixed": null,
+      "moving": null,
+      "fixed_labels": null,
+      "moving_labels": null,
+      "initial_transform": null,
+      "initial_landmarks": null
+    },
+    "outputs": {
+      "image": null,
+      "transform": null,
+      "labels": null,
+      "displacement": null,
+      "velocity": null,
+      "backward_velocity": null,
+      "inverse_jacobian": null,
+      "backward_displacement": null,
+      "backward_transform": null,
+      "inverse_transform": null,
+      "jacobian": null,
+      "backward_jacobian": null,
+      "inverse_displacement": null,
+      "round_trip_fixed": null,
+      "round_trip_moving": null
+    },
+    "stages": [
+      {
+        "name": "svf",
+        "transform": "svf",
+        "initializer": "residual",
+        "levels": [
+          {
+            "shrink": 1,
+            "smoothing_mm": 0.0
+          }
+        ],
+        "grid": {
+          "spacing_mm": 12.0,
+          "border_knots": 1,
+          "margin_mm": 0.0,
+          "geometry": "exact_spacing"
+        },
+        "regularization": {
+          "bending": 0.05,
+          "rigidity": 0.01,
+          "sample_spacing_mm": 4.0,
+          "weight_image": "",
+          "label_image": "",
+          "label_weights": {}
+        },
+        "svf": {
+          "squaring_steps": 6,
+          "padding_mm": 4.0,
+          "minimum_jacobian": 1e-06,
+          "inverse_tolerance_mm": 0.1
+        },
+        "metric": {
+          "mi": {
+            "weight": 0.0,
+            "derivative": 0.0,
+            "sampling": 0.1
+          },
+          "ngf": {
+            "weight": 0.0,
+            "derivative": 0.0,
+            "sampling": 0.1
+          },
+          "mse": {
+            "weight": 1.0,
+            "derivative": 1.0,
+            "sampling": 1.0
+          },
+          "gd": {
+            "weight": 0.0,
+            "derivative": 0.0,
+            "sampling": 0.1
+          },
+          "nc": {
+            "weight": 0.0,
+            "derivative": 0.0,
+            "sampling": 0.1
+          },
+          "nmi": {
+            "weight": 0.0,
+            "derivative": 0.0,
+            "sampling": 0.1
+          },
+          "label": {
+            "weight": 0.0,
+            "derivative": 0.0,
+            "sampling": 0.1,
+            "distance_max_mm": 20.0,
+            "narrow_band": false,
+            "band_width_mm": 5.0,
+            "huber": false,
+            "huber_delta": 0.25
+          },
+          "sampler": "random",
+          "sampler_gradient_fraction": 0.5,
+          "mi_bins": 64,
+          "mi_implementation": "legacy",
+          "nmi_bins": 64,
+          "explicit_pdf_derivatives": false,
+          "fixed_eta": -1.0,
+          "moving_eta": -1.0,
+          "ngf_eta_estimator": "legacy",
+          "ngf_spacing_mm": [
+            4.0,
+            4.0,
+            4.0
+          ],
+          "ngf_precompute": false,
+          "ngf_reference_adjoint": false,
+          "ngf_bspline_cache": true,
+          "normalize_mse": false,
+          "normalize_gd": false,
+          "derivative_mode": 0,
+          "overlap_padding_voxels": 0,
+          "overlap_padding_mm": 2.0
+        },
+        "optimizer": {
+          "type": "lbfgsb",
+          "iterations": 40,
+          "evaluations": 80,
+          "corrections": 5,
+          "cost_convergence_factor": 100000.0,
+          "projected_gradient_tolerance": 1e-07,
+          "bounds_mm": null
+        },
+        "default_pixel_value": 0.0
+      }
+    ],
+    "registration": {
+      "symmetric": false,
+      "inverse_consistency_weight": 0.0,
+      "consistency_spacing_mm": 4.0,
+      "bidirectional": true,
+      "compute_inverse": false,
+      "inverse_tolerance_mm": 1e-05,
+      "inverse_iterations": 80,
+      "inverse_refinement": 2,
+      "jacobian_step_mm": 0.01
+    }
+  },
+  "reports": [
+    {
+      "stage": "svf",
+      "level": 0,
+      "spacing": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "size": [
+        16,
+        16,
+        16
+      ],
+      "iterations": 41,
+      "evaluations": 43,
+      "value": 0.00022123469570188537,
+      "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+      "seconds": 7.717493157,
+      "knot_spacing_mm": [
+        12.0,
+        12.0,
+        12.0
+      ],
+      "mesh_size": [
+        5,
+        5,
+        5
+      ],
+      "coefficient_size": [
+        8,
+        8,
+        8
+      ],
+      "regularization_value": 5.460776163092093e-05,
+      "regularization_samples": 512
+    }
+  ],
+  "pair_report": {
+    "backward_kind": "independently_optimized",
+    "backward_reports": [
+      {
+        "stage": "svf",
+        "level": 0,
+        "iterations": 41,
+        "evaluations": 43,
+        "value": 0.00017975214718521704,
+        "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+        "seconds": 6.975628159
+      }
+    ],
+    "consistency": [],
+    "flows": [
+      {
+        "forward_min_jacobian": 0.9494384471750623,
+        "forward_max_jacobian": 1.2966235254103153,
+        "forward_topology_samples": 91125,
+        "negative_min_jacobian": 0.769608059527739,
+        "negative_max_jacobian": 1.0536760998348838,
+        "negative_topology_samples": 91125,
+        "inverse_fixed_rms_mm": 0.00404355612318753,
+        "inverse_moving_rms_mm": 0.004705413454334491,
+        "inverse_fixed_max_mm": 0.01601864266719622,
+        "inverse_moving_max_mm": 0.01921494575116846
+      },
+      {
+        "forward_min_jacobian": 0.7969062706003684,
+        "forward_max_jacobian": 1.137215485968907,
+        "forward_topology_samples": 91125,
+        "negative_min_jacobian": 0.8833203904227189,
+        "negative_max_jacobian": 1.2533402023127747,
+        "negative_topology_samples": 91125,
+        "inverse_fixed_rms_mm": 0.00449133687581895,
+        "inverse_moving_rms_mm": 0.00415829674960699,
+        "inverse_fixed_max_mm": 0.015718027977105063,
+        "inverse_moving_max_mm": 0.013555803752864073
+      }
+    ],
+    "inverse_max_round_trip_mm": 0.01921494575116846,
+    "inverse_method": "integrated_negative_velocity",
+    "inverse_status": "accepted_sampled_topology_and_round_trip",
+    "inverse_failed_nodes": 0,
+    "inverse_max_residual_mm": 0.0
+  },
+  "seconds": 16.451278046995867,
+  "peak_process_rss_bytes": 70750208,
+  "measurements": {
+    "forward": {
+      "identity_mapping_mean_mm": 0.7598298943108736,
+      "mean_motion_mm": 0.33194548347350167,
+      "mapping_mean_mm": 0.6188957800863039,
+      "mapping_p95_mm": 0.9359484742778676,
+      "jacobian_min": 0.9557993262045149,
+      "jacobian_max": 1.2697362655324922,
+      "fold_fraction": 0.0,
+      "round_trip_rms_mm": 0.38643345696613585,
+      "round_trip_max_mm": 0.8811045087324034
+    },
+    "backward": {
+      "identity_mapping_mean_mm": 0.7555191739073698,
+      "mean_motion_mm": 0.43622522768648536,
+      "mapping_mean_mm": 0.49581645533972746,
+      "mapping_p95_mm": 0.8049493669605784,
+      "jacobian_min": 0.7984011262689574,
+      "jacobian_max": 1.0827098517761524,
+      "fold_fraction": 0.0,
+      "round_trip_rms_mm": 0.380278409783108,
+      "round_trip_max_mm": 0.8608792443790504
+    }
+  },
+  "reference_sha256": "eb758f021a598ff5e7851387d64c5fb7bf43b74a2ba49065785b1d50407ebf7d",
+  "native_sha256": "dbf7938451d057a93300a07f847344023676d4a21d2b105a2e286d224a4a15e6",
+  "script_sha256": "5ac6409eaa4918b4cf852c1bedc492e8ad4556a52dfcd8cb116e052c3c570f78",
+  "domain": "24^3 off-lattice points in [-11.5,11.5]^3 mm",
+  "acceptance": {
+    "forward": true,
+    "backward": true
+  },
+  "comparison_to_bspline": {
+    "forward": {
+      "mapping_mean_mm": -0.00534848991292769,
+      "round_trip_rms_mm": 0.012144356757676833
+    },
+    "backward": {
+      "mapping_mean_mm": -0.0001458973277695952,
+      "round_trip_rms_mm": 0.01315881267739133
+    },
+    "wall_seconds_difference": 10.40069815100287
+  }
+}

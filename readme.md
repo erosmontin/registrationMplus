@@ -21,6 +21,16 @@ For a detailed description of the method, please refer to our article:
 
 
 ![Bsplines registration example](img/registration.gif)
+## v2 integration documentation
+
+The ITK 5.4.8 integration branch preserves the historical B-spline defaults and
+adds optional [spatial bending and rigidity](docs/spatial_regularization.md),
+[direct/inverse and symmetric registration](docs/milestone10.md), and
+[stationary velocity fields](docs/diffeomorphic_registration.md). Numerical
+validation and supported-combination limitations are documented with each gate.
+[Release candidate preparation](docs/v2_release_candidate.md) records the
+remaining owner-approved release checks; this branch is not a tagged v2 release.
+
 ## Features
 
 - **Multi-metric registration:** Combines MI, NGF, MSE, NC, GD, and NMI to optimise registration accuracy.

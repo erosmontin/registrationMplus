@@ -21,6 +21,7 @@ enum class TransformKind
   Rigid,      // itk::VersorRigid3DTransform
   Similarity, // itk::Similarity3DTransform
   Affine,     // itk::AffineTransform
+  SVF,        // cubic stationary velocity, scaling and squaring
   BSpline     // itk::BSplineTransform, cubic
 };
 
@@ -39,6 +40,7 @@ inline std::string ToString(TransformKind kind)
     case TransformKind::Similarity: return "similarity";
     case TransformKind::Affine: return "affine";
     case TransformKind::BSpline: return "bspline";
+    case TransformKind::SVF: return "svf";
   }
   return "unknown";
 }
@@ -53,7 +55,7 @@ inline LinearTransform::Pointer MakeLinearTransform(TransformKind kind)
     case TransformKind::Rigid: return itk::VersorRigid3DTransform<double>::New().GetPointer();
     case TransformKind::Similarity: return itk::Similarity3DTransform<double>::New().GetPointer();
     case TransformKind::Affine: return itk::AffineTransform<double, 3>::New().GetPointer();
-    case TransformKind::BSpline: break;
+    case TransformKind::BSpline: case TransformKind::SVF: break;
   }
   throw std::invalid_argument("MakeLinearTransform: not a linear transform kind");
 }

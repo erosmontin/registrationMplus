@@ -207,7 +207,7 @@ The actual joint image+weighted-regularization+IC cost gives errors 2.52e-10 /
 2.72e-12 / 8.07e-13 and a negative-gradient step decreases it. Identity and
 multiresolution driver checks passed.
 
-**10.2 PASS.** Full CTest **21/21** (152.23 s); Pyable **12/12**.
+**10.2 PASS.** Commits: Mplus `167cad7`, Pyable `dda54f2`. Full CTest **21/21** (152.23 s); Pyable **12/12**.
 One joint run of the unchanged 10.1 phantom/stage configuration, adding only
 symmetric mode, consistency weight 0.1 and spacing 4 mm:
 
@@ -245,4 +245,145 @@ or exact inversion.
 
 ## 10.3 — stationary velocity fields
 
-Not started.
+**10.3 PASS — bounded owner-authorized gate.** See
+[SVF mathematics, settings, interfaces and supported combinations](diffeomorphic_registration.md)
+and [release candidate preparation](v2_release_candidate.md).
+
+Cubic stationary velocity coefficients are sampled on a padded physical dense
+grid and integrated by positive/negative scaling and squaring. The objective
+uses the actual integrated transformation; a complete discrete adjoint pulls
+image, spatial bending/rigidity and optional both-domain consistency forces
+through integration and the velocity basis. Physical upstream chain rules support
+one final SVF stage after existing stages. Joint symmetric SVF supports one stage
+per direction with multiresolution image levels. Existing independent defaults
+and B-spline paths remain unchanged.
+
+The new family exports forward/inverse/backward transforms, velocity and
+physical displacement fields, Jacobian maps and round-trip errors through the
+shared C++/JSON/CLI/Nanobind/Pyable implementation. Inverse method
+`integrated_negative_velocity` is distinct from numerical inversion and the
+`independently_optimized` backward estimate. Spatial priors remain optional;
+finite-strain rigidity penalizes deformation while admitting rigid motion.
+The stage and numerical limits are explicit, rather than silent substitutions.
+
+### Mathematical and interface evidence
+
+Final full CTest **23/23** (161.15 s); Pyable **13/13** (14.957 s).
+GCC 13.3, ITK 5.4.8, Release C++17, able Python 3.10, CPU; Intel Xeon
+E3-1505M v5 @ 2.80 GHz (8 logical CPUs). Registration uses one thread, seed 42.
+The native actual-cost check also verifies one/two-thread clone invariance.
+
+| Native derivative check | Error h=1e-3 | Error h=1e-4 | Error h=1e-5 |
+|---|---:|---:|---:|
+| Positive integration adjoint | 9.53e-11 | 9.43e-13 | 8.42e-14 |
+| Negative integration adjoint | 1.10e-10 | 1.10e-12 | 6.42e-14 |
+| Oblique anisotropic weighted field regularizer | 8.69e-10 | 8.72e-12 | 8.32e-13 |
+| Actual joint integrated image + priors + IC, rotated upstream | 2.72e-10 | 3.07e-12 | 1.89e-12 |
+
+The actual gradient decreases the objective. Identity, translation, both
+composition orders, finite-field initial maps, multiresolution symmetric SVF,
+physical geometry, file exports, SimpleITK conversion and Pyable defaults pass.
+Finite rigid-motion regularization energy is 6.15e-32, demonstrating freedom to
+translate and rotate. A smooth compressive velocity integrated with zero
+squarings produces a fold and is rejected.
+
+Two defects were reproduced and fixed before the timed SVF run. A rigid→SVF
+HDF5 export failed because its composite was nested; ITK's maintained flattening
+utility preserves composition order and enables HDF5/SimpleITK export. A new
+oblique boundary-tie probe exposed an interpolation derivative error of 0.105383:
+roundoff could put a tied point just outside the lattice before knot handling.
+Canonicalizing ties before the outside test reduces its FD error to 5.10e-12.
+The failing probes remain regression tests. Full suites were rerun after the
+boundary fix. A Python vector-geometry list/tuple mismatch was also corrected to
+match the existing Image geometry contract.
+
+Known analytic flow, same 2 mm fixture, independent common off-lattice region:
+
+| Squarings | Mapping RMS (mm) | Minimum sampled Jacobian |
+|---|---:|---:|
+| 1 | 0.022237 | 0.705446 |
+| 3 | 0.020950 | 0.711410 |
+| 6 | 0.021398 | 0.713081 |
+| 7 | 0.021443 | 0.713199 |
+
+Each topology check samples 91,125 cell-interior/one-sided-corner positions over
+the full reference image. Refinement increments shrink, but physical error is
+not monotone: spatial interpolation leaves an approximately 0.0214 mm RMS floor.
+Seven-squaring negative-flow round-trip RMS/max is 0.007164/0.012205 mm.
+These are integration refinement checks, not registration parameter searches.
+[Native output](validation/milestone103_native.txt).
+
+### One registration comparison
+
+The frozen 10.1 generator hash, stage metric, grid, image level, regularization
+strengths, optimizer budget and common 24³ evaluation region were checked before
+the single SVF paired run. Only transformation family and explicit integration
+settings differ: six squarings, 4 mm padding, minimum Jacobian 1e-6 and maximum
+full-domain inverse round trip 0.1 mm. Both families use actual 12 mm coefficient
+spacing, mesh 5³, coefficient dimensions 8³ (1,536 parameters per direction).
+SVF's dense integration/velocity export grid is 20³ at 2 mm spacing.
+
+| Common evaluation measurement | B-spline F / B (frozen 10.1) | SVF F / B |
+|---|---:|---:|
+| Mean mapping error (mm) | 0.62424 / 0.49596 | 0.61890 / 0.49582 |
+| Mapping p95 (mm) | 0.94290 / 0.81551 | 0.93595 / 0.80495 |
+| Mean motion (mm) | 0.32478 / 0.44119 | 0.33195 / 0.43623 |
+| Independent-pair round-trip RMS (mm) | 0.37429 / 0.36712 | 0.38643 / 0.38028 |
+| Independent-pair round-trip max (mm) | 0.90577 / 0.87801 | 0.88110 / 0.86088 |
+| Jacobian min | 0.95804 / 0.79674 | 0.95580 / 0.79840 |
+| Jacobian max | 1.26468 / 1.07914 | 1.26974 / 1.08271 |
+| Folding fraction | 0 / 0 | 0 / 0 |
+| Evaluations | 42 / 42 | 43 / 43 |
+| Native optimizer seconds | 3.254 / 2.774 | 7.717 / 6.976 |
+| Total registration wall seconds | 6.051 | 16.451 |
+
+SVF final objectives are 0.000221235/0.000179752; forward integrated-deformation
+regularization energy is 5.46078e-5 on 512 quadrature points. Both directions
+hit the 40-iteration budget (41 reported iterations, literal `Too many iterations
+... Failed user requeset`), **not convergence**. Both produce nonzero optimized
+motion and improve identity errors 0.75983/0.75552 mm, with no fallback. Differences
+versus B-spline are small and do not establish superiority. Independent SVF
+registration does not make the two optimized directions inverses; its pair RMS
+is slightly worse than independent B-splines.
+
+Separately, the forward velocity's **own negative-flow inverse** has full-domain
+round-trip RMS 0.004044/0.004705 mm and max 0.016019/0.019215 mm in the two image
+domains. This passes the predeclared 0.1 mm bound. The independently estimated
+backward velocity's own inverse has RMS 0.004491/0.004158 mm and max
+0.015718/0.013556 mm. These must not be confused with the independent-pair errors
+in the table. Full-reference cell checks find forward/negative minima
+0.949438/0.769608 for the forward estimate and 0.796906/0.883320 for the backward
+estimate, each over 91,125 positions. The actual inverse target-grid Jacobians
+also pass. These full-image checks supplement the identical comparison ROI.
+
+Peak process RSS at registration completion is 70,750,208 bytes (67.47 MiB),
+including the Python/native process. Earlier frozen runs have no RSS measurement,
+so no memory comparison is inferred. One run per direction, no retries, tuning,
+patients, benchmark matrices or performance claim. SVF wall time includes its
+additional integration, topology and inverse-accuracy checks.
+
+[Raw resolved config, hashes, reports and comparison](validation/milestone103_phantom.json).
+Reproduce only when implementation changes require a new bounded measurement:
+
+```bash
+PYTHONPATH=build-itk5/python /data/softwares/installations/miniconda/envs/able/bin/python \
+  examples/validation/diffeomorphic_flow.py \
+  --reference docs/validation/milestone101_phantom.json --output /tmp/mplus-103-phantom.json
+```
+
+Local logs: `/tmp/mplus-103-{ctest,pyable,phantom}.log`,
+`/tmp/mplus-103-boundary-{before,after}.log`, and
+`/tmp/mplus-103-prefix-{before,after}.log`.
+
+### Gate and limits
+
+Milestone 10's bounded gate is complete. Numerical positive sampled Jacobians
+are not a global injectivity proof. Finite support, integration resolution and
+interpolation constrain inverse accuracy. The validated image objective is MSE;
+other retained metrics use their existing derivative contracts and the generic
+field Jacobian, with potentially much higher cost. SVF is CPU-only, uses one
+final stage, and symmetric plans use one stage per direction. No patient,
+held-out, multimodal-matrix or GPU release validation is claimed. Those release
+candidate checks, packaging/license review and approval are prepared in
+[v2 release candidate checklist](v2_release_candidate.md); milestone 11 was not
+started. No tag, push, merge or publication was performed.

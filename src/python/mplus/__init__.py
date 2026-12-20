@@ -20,7 +20,7 @@ import numpy as np
 from ._mplus import CONFIG_SCHEMA, CONFIG_VERSION, ConfigError, Transform, __version__, preset_names
 from . import _mplus
 
-__all__ = ["Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
+__all__ = ["VectorField", "integrate_velocity", "Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
            "jacobian_determinants", "round_trip_errors", "invert_transform", "displacement_field", "displacement_transform", "read_transform", "to_sitk_transform", "preset_names", "__version__"]
 
 _IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
@@ -69,6 +69,45 @@ class Image:
 
 
 @dataclass
+class VectorField:
+    """Physical vector image: array[z,y,x,xyz], world components in millimeters."""
+    array: np.ndarray
+    spacing: tuple = (1.0, 1.0, 1.0)
+    origin: tuple = (0.0, 0.0, 0.0)
+    direction: tuple = _IDENTITY
+
+    def __post_init__(self):
+        self.array = np.ascontiguousarray(self.array, dtype=np.float64)
+        if self.array.ndim != 4 or self.array.shape[-1] != 3:
+            raise ValueError("expected vector array[z,y,x,3]")
+        geometry = Image(np.empty((1, 1, 1)), self.spacing, self.origin, self.direction)
+        self.spacing, self.origin, self.direction = geometry.geometry
+
+    @property
+    def geometry(self):
+        return self.spacing, self.origin, self.direction
+
+    def to_sitk(self):
+        import SimpleITK as sitk
+        image = sitk.GetImageFromArray(self.array, isVector=True)
+        image.SetSpacing(self.spacing)
+        image.SetOrigin(self.origin)
+        image.SetDirection(self.direction)
+        return image
+
+
+def integrate_velocity(velocity: VectorField, squaring_steps=6, minimum_jacobian=1e-6):
+    """Integrate +/- unit-time velocity; return forward, inverse and sampled topology.
+
+    Uses trilinear interpolation and constant vector continuation during integration.
+    Returned fields have finite support; no inverse accuracy guarantee outside it.
+    """
+    if not isinstance(velocity, VectorField):
+        raise TypeError("velocity must be a VectorField")
+    return _mplus.integrate_velocity(velocity.array, velocity.geometry, squaring_steps, minimum_jacobian)
+
+
+@dataclass
 class Result:
     transform: Transform
     reports: list = field(default_factory=list)  # one dict per stage level (history)
@@ -77,6 +116,8 @@ class Result:
     backward_transform: Optional[Transform] = None
     inverse_transform: Optional[Transform] = None
     pair_report: dict = field(default_factory=dict)
+    velocity_field: Optional[VectorField] = None
+    backward_velocity_field: Optional[VectorField] = None
 
     @property
     def forward_transform(self):
@@ -191,7 +232,11 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
         kwargs.update(fixed_landmarks=fp, moving_landmarks=mp)
     transform, reports, resolved, fits, backward, inverse, pair_report = _mplus.register(_intensity(f), f.geometry, _intensity(m), m.geometry,
                                                          json.dumps(c), initial=initial, return_pair=True, **kwargs)
-    return Result(transform, reports, json.loads(resolved), fits, backward, inverse, pair_report)
+    def vector(name):
+        artifact = pair_report.pop(name, None)
+        return None if artifact is None else VectorField(artifact[0], *artifact[1])
+    velocity, backward_velocity = vector("_velocity"), vector("_backward_velocity")
+    return Result(transform, reports, json.loads(resolved), fits, backward, inverse, pair_report, velocity, backward_velocity)
 
 
 def warp(image, transform: Transform, reference, interpolation: str = "linear", default_value: float = 0.0) -> Image:

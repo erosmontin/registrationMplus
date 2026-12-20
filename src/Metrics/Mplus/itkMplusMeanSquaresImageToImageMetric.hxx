@@ -2,6 +2,7 @@
 #define itkMplusMeanSquaresImageToImageMetric_hxx
 
 #include "itkBSplineBaseTransform.h"
+#include "itkSparseTransformJacobian.h"
 
 #include <algorithm>
 #include <cmath>
@@ -75,6 +76,8 @@ void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
         using BSplineType = BSplineBaseTransform<typename TransformType::ScalarType,
                                                  MovingImageType::ImageDimension, 3>;
         const auto *bspline = dynamic_cast<const BSplineType *>(transform);
+        const auto *sparse = dynamic_cast<const SparseTransformJacobian *>(transform);
+        std::vector<SparseTransformJacobian::Column> sparseColumns;
         typename BSplineType::WeightsType bsplineWeights;
         typename BSplineType::ParameterIndexArrayType bsplineIndices;
         std::vector<unsigned int> knotAxes;
@@ -109,6 +112,7 @@ void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
                 typename BSplineType::OutputPointType unused;
                 bspline->TransformPoint(fixedPoint, unused, bsplineWeights, bsplineIndices, insideSupport);
             }
+            else if (sparse) sparse->SparseJacobian(fixedPoint, sparseColumns);
             else
             {
                 transform->ComputeJacobianWithRespectToParameters(fixedPoint, jacobian);
@@ -213,6 +217,11 @@ void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
                                        [&](unsigned int axis) { return axis == d ? weight : 0.0; });
                         }
                 }
+            }
+            else if (sparse)
+            {
+                for (const auto & col : sparseColumns)
+                    accumulate(col.index, [&](unsigned int axis) { return col.value[axis]; });
             }
             else
             {

@@ -2,6 +2,7 @@
 #include "mplus/Registration.h"
 #include "mplus/TransformOps.h"
 #include "mplus/SymmetricRegistration.h"
+#include "mplus/SVFRegistration.h"
 namespace mplus
 {
 struct PairSettings
@@ -21,6 +22,8 @@ public:
   struct Result : Base::Result
   {
     TransformType::Pointer backward,inverse;
+    DoubleField::Pointer velocity,backwardVelocity;
+    std::vector<FlowArtifacts> flows;
     std::vector<LevelReport> backwardReports;
     InversionReport inversion;
     std::vector<ConsistencyReport> consistency;
@@ -52,8 +55,43 @@ public:
         if(s.regularization.Enabled() && ((forwardWeights && !backwardWeights) || (forwardLabels && !backwardLabels) ||
            !s.regularization.weightImage.empty() || !s.regularization.labelImage.empty()))
           throw std::invalid_argument("bidirectional regularization requires separate backward-space priors/stages");
+    const auto hasFlow=[](const auto & plan){return std::any_of(plan.begin(),plan.end(),[](const auto & s){return s.kind==TransformKind::SVF;});};
+    const bool forwardFlow=hasFlow(forwardStages),backwardFlow=hasFlow(backwardStages);
+    const auto runDirection=[&](const TImage * ref,const TImage * src,const auto * rl,const auto * sl,
+      const auto * weights,const auto * labels,const auto & plan,const TransformType * init,
+      const auto & landmarksRef,const auto & landmarksSrc)
+    {
+      const auto first=std::find_if(plan.begin(),plan.end(),[](const auto & s){return s.kind==TransformKind::SVF;});
+      if(first==plan.end() || first+1!=plan.end())throw std::invalid_argument("SVF must be a single final stage");
+      typename Base::Result prefix;TransformType::ConstPointer upstream=init;
+      if(first!=plan.begin())
+      {
+        Base registration;registration.SetFixedImage(ref);registration.SetMovingImage(src);registration.SetFixedLabels(rl);registration.SetMovingLabels(sl);
+        registration.SetInitialTransform(init);registration.SetInitialLandmarks(landmarksRef,landmarksSrc);registration.SetRegularizationWeights(weights);registration.SetRegularizationLabels(labels);
+        for(auto i=plan.begin();i!=first;++i)registration.AddStage(*i);prefix=registration.Run();upstream=prefix.transform;
+      }
+      else if(!landmarksRef.empty())throw std::invalid_argument("SVF landmarks require a preceding linear stage or explicit initial transform");
+      TransformType::Pointer reverse;
+      if(upstream){auto inverse=InvertTransform(upstream,ref,FlowGrid::Padded(src,first->svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("SVF upstream inversion: "+inverse.report.status);reverse=inverse.transform;}
+      auto result=RegisterFlow(ref,src,*first,static_cast<const Stage *>(nullptr),rl,sl,weights,labels,
+        static_cast<const BSplineRegularizer::WeightImage *>(nullptr),static_cast<const BSplineRegularizer::LabelImage *>(nullptr),0.,settings.consistencySpacingMM,upstream.GetPointer(),reverse.GetPointer());
+      result.forward.reports.insert(result.forward.reports.begin(),prefix.reports.begin(),prefix.reports.end());
+      result.forward.fits=prefix.fits;return result;
+    };
     Result out;
-    if(settings.symmetric)
+    if(settings.symmetric && (forwardFlow || backwardFlow))
+    {
+      if(forwardStages.size()!=1 || backwardStages.size()!=1 || !forwardFlow || !backwardFlow)
+        throw std::invalid_argument("symmetric SVF requires one SVF stage per direction");
+      if(!fp.empty())throw std::invalid_argument("symmetric SVF landmarks require an explicit initial transform");
+      TransformType::Pointer reverse;
+      if(initial){auto inverse=InvertTransform(initial,fixed,FlowGrid::Padded(moving,backwardStages.front().svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("symmetric SVF upstream inversion: "+inverse.report.status);reverse=inverse.transform;}
+      auto result=RegisterFlow(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),&backwardStages.front(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),settings.inverseConsistencyWeight,settings.consistencySpacingMM,initial.GetPointer(),reverse.GetPointer());
+      static_cast<typename Base::Result &>(out)=result.forward;out.backward=result.backward.transform;out.backwardReports=result.backward.reports;
+      out.inverse=result.forwardFlow.inverse;out.velocity=result.forwardFlow.velocity;out.backwardVelocity=result.backwardFlow.velocity;
+      out.flows={result.forwardFlow,result.backwardFlow};out.consistency=result.consistency;out.backwardKind="symmetric_jointly_optimized";
+    }
+    else if(settings.symmetric)
     {
       if(forwardStages.size()!=1 || backwardStages.size()!=1)
         throw std::invalid_argument("symmetric registration currently supports one B-spline stage per direction, with multiresolution levels");
@@ -67,9 +105,23 @@ public:
     }
     else
     {
-      static_cast<typename Base::Result &>(out)=Base::Run();
+      if(forwardFlow)
+      {
+        const auto result=runDirection(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),forwardStages,initial.GetPointer(),fp,mp);
+        static_cast<typename Base::Result &>(out)=result.forward;out.velocity=result.forwardFlow.velocity;out.inverse=result.forwardFlow.inverse;out.flows.push_back(result.forwardFlow);
+      }
+      else static_cast<typename Base::Result &>(out)=Base::Run();
       if(settings.bidirectional)
       {
+        if(backwardFlow)
+        {
+          TransformType::Pointer init;
+          if(initial){const auto inverse=InvertTransform(initial,fixed,FlowGrid::Padded(moving,backwardStages.back().svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("backward initialization: "+inverse.report.status);init=inverse.transform;}
+          const auto result=runDirection(moving.GetPointer(),fixed.GetPointer(),movingLabels.GetPointer(),fixedLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),backwardStages,init.GetPointer(),mp,fp);
+          out.backward=result.forward.transform;out.backwardReports=result.forward.reports;out.backwardVelocity=result.forwardFlow.velocity;out.flows.push_back(result.forwardFlow);
+        }
+        else
+        {
         Base reverse; reverse.SetFixedImage(moving);reverse.SetMovingImage(fixed);
         reverse.SetFixedLabels(movingLabels);reverse.SetMovingLabels(fixedLabels);
         reverse.SetRegularizationWeights(backwardWeights);reverse.SetRegularizationLabels(backwardLabels);
@@ -82,10 +134,12 @@ public:
         if(!fp.empty()) reverse.SetInitialLandmarks(mp,fp);
         for(const auto & s:backwardStages)reverse.AddStage(s);
         auto r=reverse.Run();out.backward=r.transform;out.backwardReports=r.reports;
+        }
         out.backwardKind="independently_optimized";
       }
     }
-    if(settings.computeInverse)
+    if(out.inverse && forwardFlow){out.inversion.method="integrated_negative_velocity";out.inversion.status="accepted_sampled_topology_and_round_trip";}
+    if(settings.computeInverse && !out.inverse)
     {
       const auto inverse=InvertTransform(out.transform,fixed,moving,settings.inversion);
       out.inverse=inverse.transform;out.inversion=inverse.report;

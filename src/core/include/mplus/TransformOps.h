@@ -23,6 +23,7 @@ inline itk::CompositeTransform<double,3>::Pointer Compose(const TransformType * 
   if (!outer || !inner) throw std::invalid_argument("Compose requires outer and inner transforms");
   auto out=itk::CompositeTransform<double,3>::New();
   out->AddTransform(outer->Clone()); out->AddTransform(inner->Clone());
+  out->FlattenTransformQueue(); // preserve order; nested composites cannot be serialized by ITK HDF5
   return out; // outer(inner(x)); frozen copies
 }
 inline bool DefinedAt(const TransformType * t, const PhysicalPoint & x)
