@@ -25,6 +25,8 @@ build.targets = ["_mplus"]
 install.components = ["python"]
 wheel.packages = []
 sdist.include = ["src"]
+# Historical tracked example images are not release/distribution inputs.
+sdist.exclude = ["data/**", "**/*.nii", "**/*.nii.gz", "**/*.h5", "**/*.tfm", "**/*.mha", "**/*.nrrd", "runs/**", "cache/**"]
 
 [tool.scikit-build.cmake.define]
 MPLUS_BUILD_PYTHON = "ON"

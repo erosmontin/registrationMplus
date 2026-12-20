@@ -1,0 +1,7 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "threads": 4,
+  "seed": 42,
+  "preset": "similarity"
+}

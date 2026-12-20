@@ -1,4 +1,4 @@
-# Image Registration Based on mPlus (v1.2)
+# Image Registration Based on mPlus (v2 development candidate)
 ![GitHub last commit](https://img.shields.io/github/last-commit/erosmontin/registrationMplus)
 ![GitHub issues](https://img.shields.io/github/issues/erosmontin/registrationMplus)
 
@@ -60,10 +60,15 @@ Make sure your system has the following dependencies installed. You can install 
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y cmake build-essential libinsighttoolkit4-dev
+sudo apt-get install -y cmake build-essential
 sudo apt-get install -y libpng-dev libjpeg-dev libtiff-dev libdcmtk-dev libfltk1.3-dev libeigen3-dev
 sudo apt-get install -y libboost-all-dev
 ```
+
+Build or install ITK **5.4.8** separately; ITK4 belongs to the historical 1.3
+reference. Follow the [v2 installation and local wheel instructions](docs/installation.md)
+and [six configuration examples](examples/config/release/README.md).
+The container recipes below are historical and are not certified v2 artifacts.
 
 ## Building
 ```bash

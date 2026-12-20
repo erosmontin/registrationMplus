@@ -1,0 +1,42 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "threads": 4,
+  "seed": 42,
+  "stages": [
+    {
+      "transform": "bspline",
+      "initializer": "residual",
+      "grid": {
+        "spacing_mm": 16,
+        "border_knots": 2,
+        "geometry": "exact_spacing"
+      },
+      "metric": {
+        "mi": {
+          "weight": 1
+        }
+      },
+      "regularization": {
+        "bending": 1.0,
+        "rigidity": 0.1,
+        "sample_spacing_mm": 4,
+        "label_image": "fixed_tissues.nii.gz",
+        "label_weights": {
+          "0": {
+            "bending": 0,
+            "rigidity": 0
+          },
+          "1": {
+            "bending": 1,
+            "rigidity": 1
+          },
+          "2": {
+            "bending": 10,
+            "rigidity": 20
+          }
+        }
+      }
+    }
+  ]
+}

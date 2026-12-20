@@ -1,0 +1,16 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "threads": 4,
+  "seed": 42,
+  "stages": [
+    {
+      "transform": "bspline",
+      "grid": {
+        "geometry": "legacy",
+        "spacing_mm": 16,
+        "border_knots": 2
+      }
+    }
+  ]
+}

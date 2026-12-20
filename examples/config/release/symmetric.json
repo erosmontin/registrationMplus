@@ -1,0 +1,49 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "registration": {
+    "symmetric": true,
+    "inverse_consistency_weight": 0.1,
+    "consistency_spacing_mm": 4
+  },
+  "stages": [
+    {
+      "transform": "bspline",
+      "grid": {
+        "geometry": "exact_spacing",
+        "spacing_mm": 12,
+        "border_knots": 1
+      },
+      "levels": [
+        {
+          "shrink": 2,
+          "smoothing_mm": 1
+        },
+        {
+          "shrink": 1,
+          "smoothing_mm": 0
+        }
+      ],
+      "metric": {
+        "mi": {
+          "weight": 0
+        },
+        "mse": {
+          "weight": 1,
+          "sampling": 1
+        }
+      },
+      "regularization": {
+        "bending": 0.05,
+        "rigidity": 0.01,
+        "sample_spacing_mm": 4
+      },
+      "optimizer": {
+        "iterations": 40,
+        "evaluations": 80
+      }
+    }
+  ],
+  "threads": 4,
+  "seed": 42
+}

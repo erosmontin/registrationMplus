@@ -1,0 +1,55 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "threads": 1,
+  "seed": 42,
+  "registration": {
+    "bidirectional": false,
+    "symmetric": false
+  },
+  "stages": [
+    {
+      "transform": "svf",
+      "initializer": "residual",
+      "grid": {
+        "geometry": "exact_spacing",
+        "spacing_mm": 12,
+        "border_knots": 1
+      },
+      "svf": {
+        "squaring_steps": 6,
+        "padding_mm": 4,
+        "minimum_jacobian": 1e-06,
+        "inverse_tolerance_mm": 0.1
+      },
+      "levels": [
+        {
+          "shrink": 2,
+          "smoothing_mm": 1
+        },
+        {
+          "shrink": 1,
+          "smoothing_mm": 0
+        }
+      ],
+      "metric": {
+        "mi": {
+          "weight": 0
+        },
+        "mse": {
+          "weight": 1,
+          "sampling": 1
+        }
+      },
+      "regularization": {
+        "bending": 0.05,
+        "rigidity": 0.01,
+        "sample_spacing_mm": 4
+      },
+      "optimizer": {
+        "iterations": 40,
+        "evaluations": 80
+      }
+    }
+  ]
+}

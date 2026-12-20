@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-20",
+  "gate": "WAITING_FOR_OWNER_RUN / INCOMPLETE",
+  "feature_freeze": true,
+  "build": {
+    "configuration": "Release; CPU; legacy CLI and Nanobind enabled",
+    "itk": "5.4.8",
+    "compiler": "GCC 13.3.0",
+    "python": "3.10; able environment",
+    "platform": "Linux-6.8.0-54-generic-x86_64-with-glibc2.39"
+  },
+  "regressions": {
+    "ctest": {
+      "passed": 23,
+      "failed": 0,
+      "seconds": 194.2,
+      "runs": 1
+    },
+    "harness": {
+      "passed": 50,
+      "failed": 0,
+      "seconds": 108.493,
+      "runs": 1
+    },
+    "pyable_installed_wheels": {
+      "passed": 13,
+      "failed": 0,
+      "seconds": 21.123,
+      "runs": 1
+    },
+    "new_dixon_preparation_test": {
+      "passed": 1,
+      "failed": 0,
+      "seconds": 0.192
+    }
+  },
+  "installation": {
+    "native_install": true,
+    "separate_cmake_consumer": true,
+    "no_openmp_export_consumer_configure": true,
+    "local_wheel_install": true,
+    "six_configs_cli_nanobind_equal": true,
+    "dixon_original_headers_preflight": true
+  },
+  "wheel_sha256": {
+    "mplus-2.0.0.dev0-cp310-cp310-linux_x86_64.whl": "e4ab3ad9b4458ab2245ff8164f194f8e4bb46c97eae9d6fb9dfde6d8201ea916",
+    "pyable-3.1.2-py3-none-any.whl": "b4e3b3e72fd3f4778fbb960b3d4c4cc7d6fc8e245334c5f45cf233f002cfc0c5"
+  },
+  "binary_sha256": {
+    "3DRegCalibrate": "22bb3b4d693ffd11bccc5bf878bdfb44d1efccea50a1d62fc528f1c8d29eb6cd",
+    "3DRegBsplines": "d98842f520de7b43890454e579128c9adddcd7ec18cec720756a66b3d8c1943b",
+    "3DRegSimilarity": "ae141d031bccda59940d9e0be5be2df773be093eead96be990713c94afaf4a85",
+    "mplus": "8e69957555b83c47badc45909ffbee2472c23df1decc3abc0f132c4195a393e5"
+  },
+  "not_executed": [
+    "patient registrations",
+    "Oxford full benchmark",
+    "Dixon registration",
+    "CUDA/device tests",
+    "Docker/container builds",
+    "hosted CI",
+    "merge/tag/publish"
+  ],
+  "limits": [
+    "sampled Jacobian checks are not global topology proof",
+    "CPU-only SVF; dense integration memory and generic metric Jacobian cost",
+    "single-stage symmetric/final-stage SVF constraints",
+    "historical source revision unknown",
+    "forward-only compatibility pipeline has unavailable inverse consistency",
+    "license attribution unresolved"
+  ],
+  "logs": "build-rc/validation/ (local ignored artifacts; no patient registration output)",
+  "owner_batch": "mplus-regression/runs/handoffs/20261220-v2-rc-freeze-01/",
+  "packaging": {
+    "source_and_wheel_archives": [
+      {
+        "archive": "pyable-3.1.2.tar.gz",
+        "members": 23,
+        "sha256": "77979121f11c25a7aa1b090cdd776f5fdcf31350bf14847e7cb132058eaa893a",
+        "image_data_excluded": true
+      },
+      {
+        "archive": "mplus-2.0.0.dev0.tar.gz",
+        "members": 239,
+        "sha256": "a8f7f4d4d791e7876cda9d3a069b86682f7ef33bfa4d5afd9b5a247d174af37f",
+        "image_data_excluded": true
+      },
+      {
+        "archive": "mplus-2.0.0.dev0-cp310-cp310-linux_x86_64.whl",
+        "members": 6,
+        "sha256": "e4ab3ad9b4458ab2245ff8164f194f8e4bb46c97eae9d6fb9dfde6d8201ea916",
+        "image_data_excluded": true
+      },
+      {
+        "archive": "pyable-3.1.2-py3-none-any.whl",
+        "members": 20,
+        "sha256": "b4e3b3e72fd3f4778fbb960b3d4c4cc7d6fc8e245334c5f45cf233f002cfc0c5",
+        "image_data_excluded": true
+      }
+    ],
+    "rebuilt_mplus_extension_identical_to_tested_wheel": true
+  }
+}

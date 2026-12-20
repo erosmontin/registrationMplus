@@ -1,0 +1,86 @@
+# v2 candidate installation
+
+Supported and locally checked baseline: Linux x86-64, ITK **5.4.8**, GCC 13.3,
+C++17, CMake, OpenMP, Python 3.10, NumPy, SimpleITK 2.5.5 and Nanobind 3.1.
+Python metadata permits older versions; that is not evidence of a tested matrix.
+Keep the ITK4/1.3 reference in a separate build and installation prefix.
+Version remains `2.0.0.dev0`; no release or registry upload is authorized.
+
+## Native library and command line
+
+Supply an existing ITK 5.4.8 CMake package built with the required image/transform
+IO modules. Boost program_options is required for the historical CLIs; turn
+`MPLUS_BUILD_LEGACY=OFF` to omit those binaries. OpenMP is optional; an installed
+CMake package requests it only when the producing build used it.
+
+```bash
+cmake -S src -B build-v2 -DCMAKE_BUILD_TYPE=Release \
+  -DITK_DIR=/path/to/ITK-5.4.8-build \
+  -DMPLUS_BUILD_LEGACY=ON -DMPLUS_BUILD_PYTHON=ON \
+  -DPython_EXECUTABLE="$(command -v python)" -DMPLUS_ENABLE_CUDA=OFF
+cmake --build build-v2 -j 3
+ctest --test-dir build-v2 --output-on-failure
+cmake --install build-v2 --prefix /path/to/mplus-v2
+/path/to/mplus-v2/bin/mplus --help
+```
+
+Downstream C++ projects use `find_package(Mplus 2 CONFIG REQUIRED)` and link
+`Mplus::core`; set `CMAKE_PREFIX_PATH` to the installation prefix and `ITK_DIR`
+to the compatible dependency. CTest includes an actual separate consumer build.
+Installed headers still require ITK and the compiler's OpenMP runtime where used.
+
+## Local Python wheels
+
+Build tools are explicit; use a virtual environment. ITK is a native build
+prerequisite, not the PyPI `itk` module. The Mplus wheel contains the Python
+wrapper and Nanobind extension; install the native command line separately.
+
+```bash
+python -m pip install scikit-build-core nanobind numpy SimpleITK
+ITK_DIR=/path/to/ITK-5.4.8-build CMAKE_BUILD_PARALLEL_LEVEL=2 \
+  python -m pip wheel --no-build-isolation --no-deps -w /path/to/wheels .
+python -m pip install /path/to/wheels/mplus-2.0.0.dev0-*.whl
+python -c 'import mplus; print(mplus.__version__, mplus.preset_names())'
+```
+
+These are local, platform-specific wheels, not certified manylinux/macOS/Windows
+artifacts. Inspect `ldd` on the extension and preserve compatible native runtime
+libraries; shared ITK builds can require their library paths at import time.
+No auditwheel repair or cross-platform portability claim is made.
+Source distributions exclude the historical tracked image datasets; Pyable
+source distributions include only its package and build/readme/license metadata.
+Do not redistribute example MRI files as part of either package.
+
+From the Pyable checkout:
+
+```bash
+python -m pip install hatchling
+python -m pip wheel --no-build-isolation --no-deps -w /path/to/wheels .
+python -m pip install /path/to/wheels/pyable-3.1.2-*.whl
+```
+
+Normal Pyable dependencies remain required (including its existing Git dependency
+on pynico); `--no-deps` is for an already provisioned environment. Mplus stays
+optional. Install the local Mplus wheel first, then optionally request
+`pyable[mplus]`. No claim is made that the unpublished Mplus candidate can be
+resolved from a public index. `moving.registerTo(fixed, backend="mplus")` returns
+the existing two-tuple; add `return_result=True` for reports and paired artifacts.
+
+## CUDA and containers
+
+`MPLUS_ENABLE_CUDA=ON` builds the optional seeded label-distance transform kernel.
+It does **not** move the registration optimizer, all metrics, bending/rigidity,
+symmetric registration, resampling or SVF integration onto the GPU. SVF rejects
+CUDA. This candidate gate checks CPU only; CUDA compilation, device compatibility,
+VRAM and patient performance remain unverified. Keep this backend experimental.
+
+The existing Docker/Singularity recipes and release-triggered Docker workflow
+are historical ITK4 artifacts, not v2 installation instructions. Do not publish
+them as v2 images. No container, GPU or hosted CI run was executed for this gate.
+The local source/wheel checks below are the release evidence, not that workflow.
+
+License attribution must be resolved by the owner before distribution: the root
+Mplus MIT notice still has template placeholders and Pyable's notice names the
+Python Packaging Authority. Do not invent copyright ownership during packaging.
+ITK, Boost, OpenMP, Nanobind, nlohmann JSON and Python dependency notices also
+remain applicable; binary redistribution needs a final dependency/license review.

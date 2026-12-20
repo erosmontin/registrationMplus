@@ -25,7 +25,7 @@ using ImageType = itk::Image<float, 3>;
 using RegistrationType = mplus::PairRegistration<ImageType>;
 using LabelImageType = RegistrationType::LabelImageType;
 
-constexpr const char * kVersion = "2.0.0-dev";
+constexpr const char * kVersion = "2.0.0.dev0";
 
 struct UsageError : std::runtime_error
 {
