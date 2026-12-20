@@ -21,7 +21,7 @@ from ._mplus import CONFIG_SCHEMA, CONFIG_VERSION, ConfigError, Transform, __ver
 from . import _mplus
 
 __all__ = ["Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
-           "displacement_field", "displacement_transform", "read_transform", "to_sitk_transform", "preset_names", "__version__"]
+           "jacobian_determinants", "round_trip_errors", "invert_transform", "displacement_field", "displacement_transform", "read_transform", "to_sitk_transform", "preset_names", "__version__"]
 
 _IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 _LABEL_DTYPE = np.int16
@@ -73,7 +73,14 @@ class Result:
     transform: Transform
     reports: list = field(default_factory=list)  # one dict per stage level (history)
     config: dict = field(default_factory=dict)  # resolved configuration
-    fits: list = field(default_factory=list)  # B-spline initialisation fits (stage, samples, rms_mm, max_mm)
+    fits: list = field(default_factory=list)  # B-spline initialisation fits
+    backward_transform: Optional[Transform] = None
+    inverse_transform: Optional[Transform] = None
+    pair_report: dict = field(default_factory=dict)
+
+    @property
+    def forward_transform(self):
+        return self.transform
 
 
 def _image(value) -> Image:
@@ -135,7 +142,8 @@ def resolve_config(config=None, *, preset: Optional[str] = None, threads: Option
 def register(fixed, moving, config=None, *, preset: Optional[str] = None, threads: Optional[int] = None,
              seed: Optional[int] = None, fixed_labels=None, moving_labels=None,
              initial: Optional[Transform] = None, landmarks=None,
-             regularization_weights=None, regularization_labels=None) -> Result:
+             regularization_weights=None, regularization_labels=None,
+             backward_regularization_weights=None, backward_regularization_labels=None) -> Result:
     """Register ``moving`` to ``fixed``; the returned transform maps fixed to moving points.
 
     ``config`` is an ``mplus.config`` v1 dict or JSON file (as used by ``mplus register -c``);
@@ -172,12 +180,18 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
     if regularization_labels is not None:
         rl = _image(regularization_labels)
         kwargs.update(regularization_labels=_labels(rl), regularization_labels_geometry=rl.geometry)
+    if backward_regularization_weights is not None:
+        bw=_image(backward_regularization_weights)
+        kwargs.update(backward_regularization_weights=_intensity(bw),backward_regularization_weights_geometry=bw.geometry)
+    if backward_regularization_labels is not None:
+        bl=_image(backward_regularization_labels)
+        kwargs.update(backward_regularization_labels=_labels(bl),backward_regularization_labels_geometry=bl.geometry)
     if landmarks is not None:
         fp, mp = (np.ascontiguousarray(p, dtype=np.float64).reshape(-1, 3) for p in landmarks)
         kwargs.update(fixed_landmarks=fp, moving_landmarks=mp)
-    transform, reports, resolved, fits = _mplus.register(_intensity(f), f.geometry, _intensity(m), m.geometry,
-                                                         json.dumps(c), initial=initial, **kwargs)
-    return Result(transform, reports, json.loads(resolved), fits)
+    transform, reports, resolved, fits, backward, inverse, pair_report = _mplus.register(_intensity(f), f.geometry, _intensity(m), m.geometry,
+                                                         json.dumps(c), initial=initial, return_pair=True, **kwargs)
+    return Result(transform, reports, json.loads(resolved), fits, backward, inverse, pair_report)
 
 
 def warp(image, transform: Transform, reference, interpolation: str = "linear", default_value: float = 0.0) -> Image:
@@ -226,6 +240,33 @@ def to_sitk_transform(transform: Transform):
             t.SetFixedParameters(c["fixed_parameters"])
             t.SetParameters(c["parameters"])
             parts.append(t)
+        elif c["type"].startswith("DisplacementFieldTransform"):
+            t = sitk.DisplacementFieldTransform(3)
+            t.SetFixedParameters(c["fixed_parameters"])
+            t.SetParameters(c["parameters"])
+            parts.append(t)
         else:
             raise ValueError(f"no SimpleITK equivalent for {c['type']}")
     return parts[0] if len(parts) == 1 else sitk.CompositeTransform(parts)
+
+
+def jacobian_determinants(transform, reference, step_mm=.01):
+    """Dense physical Jacobian determinant map; numerical physical difference step in mm."""
+    ref=_image(reference)
+    return Image(transform.jacobian(ref.array.shape,ref.geometry,step_mm),ref.spacing,ref.origin,ref.direction)
+
+
+def round_trip_errors(forward, backward, reference):
+    """Norm of backward(forward(x))-x in mm. Outside finite fields: NaN."""
+    ref=_image(reference)
+    return Image(forward.round_trip(backward,ref.array.shape,ref.geometry),ref.spacing,ref.origin,ref.direction)
+
+
+def invert_transform(transform, source, target, tolerance_mm=1e-5):
+    """Return (inverse_or_None, report); analytic or numerically validated target-node inverse.
+
+    Independent backward registration is returned separately by register's result.
+    Positive sampled Jacobians are a necessary numerical check, not a global proof.
+    """
+    src,dst=_image(source),_image(target)
+    return transform.inverse(src.array.shape,src.geometry,dst.array.shape,dst.geometry,tolerance_mm)

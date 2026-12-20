@@ -899,3 +899,12 @@ to zero. Historical grids remain the default; opt into exact physical knot spaci
 with `grid.geometry: "exact_spacing"`. See
 [physical units, composition limits, configuration and validation](docs/spatial_regularization.md)
 and the [example configuration](examples/config/tissue_regularization.json).
+
+
+### Direct and inverse transforms
+
+Optional `registration.bidirectional` returns an independently optimized backward
+map; `registration.compute_inverse` separately requests numerical/analytic
+inversion. Native/Python composition, displacement export, Jacobian determinant
+maps and physical round-trip errors share the C++ implementation. Existing calls
+remain unidirectional. See [milestone 10 interfaces and limits](docs/milestone10.md).

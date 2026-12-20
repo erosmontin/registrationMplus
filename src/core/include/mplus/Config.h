@@ -6,7 +6,7 @@
 // Unknown keys are rejected. Reserved extension keys are accepted by the schema but rejected with
 // the milestone that implements them, so configs stay forward compatible without silent no-ops.
 
-#include "mplus/Registration.h"
+#include "mplus/PairRegistration.h"
 
 #include <nlohmann/json.hpp>
 
@@ -38,12 +38,14 @@ struct Inputs
 struct Outputs
 {
   std::string image, transform, labels, displacement;
+  std::string backwardTransform,inverseTransform,jacobian,backwardJacobian,inverseDisplacement,roundTripFixed,roundTripMoving;
 };
 
 struct Config
 {
   std::string preset = "similarity+bspline";
   std::string backend = "cpu";
+  PairSettings registration;
   Inputs inputs;
   Outputs outputs;
   unsigned int threads = 4;
@@ -640,6 +642,25 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
   if (schema != kConfigSchema || version != kConfigVersion)
     throw ConfigError("config: unsupported schema '" + schema + "' version " + std::to_string(version) +
                       " (expected '" + kConfigSchema + "' version " + std::to_string(kConfigVersion) + ")");
+  if(o.Has("registration"))
+  {
+    detail::Object r(o.At("registration"),o.Path("registration"));
+    r.Get("bidirectional",config.registration.bidirectional);
+    r.Get("compute_inverse",config.registration.computeInverse);
+    r.Get("inverse_tolerance_mm",config.registration.inversion.toleranceMM);
+    r.Get("inverse_iterations",config.registration.inversion.iterations);
+    r.Get("inverse_refinement",config.registration.inversion.refinement);
+    r.Get("jacobian_step_mm",config.registration.inversion.jacobianStepMM);
+    r.Finish();
+  }
+  if(o.Has("backward_stages"))
+  {
+    const auto & stages=o.At("backward_stages");
+    if(!stages.is_array() || stages.empty()) throw ConfigError("backward_stages: nonempty array required");
+    config.registration.backwardStages.clear();
+    for(std::size_t i=0;i<stages.size();++i)
+      config.registration.backwardStages.push_back(ParseStage(stages[i],"backward_stages["+std::to_string(i)+"]"));
+  }
   o.Get("preset", config.preset);
   o.Get("backend", config.backend);
   o.Get("threads", config.threads);
@@ -664,6 +685,13 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     out.Get("transform", config.outputs.transform);
     out.Get("labels", config.outputs.labels);
     out.Get("displacement", config.outputs.displacement);
+    out.Get("backward_transform",config.outputs.backwardTransform);
+    out.Get("inverse_transform",config.outputs.inverseTransform);
+    out.Get("jacobian",config.outputs.jacobian);
+    out.Get("backward_jacobian",config.outputs.backwardJacobian);
+    out.Get("inverse_displacement",config.outputs.inverseDisplacement);
+    out.Get("round_trip_fixed",config.outputs.roundTripFixed);
+    out.Get("round_trip_moving",config.outputs.roundTripMoving);
     out.Finish();
   }
   else
@@ -701,6 +729,17 @@ inline void ResolveConfig(Config & config)
     config.stages = PresetStages(config.preset);
   if (config.threads < 1)
     throw ConfigError("threads: must be >= 1");
+  if(!std::isfinite(config.registration.inversion.toleranceMM) || config.registration.inversion.toleranceMM<=0 ||
+     !std::isfinite(config.registration.inversion.jacobianStepMM) || config.registration.inversion.jacobianStepMM<=0 ||
+     (config.registration.inversion.iterations==0 || config.registration.inversion.refinement<1 || config.registration.inversion.refinement>8)) throw ConfigError("registration: invalid inversion settings");
+  if(!config.registration.backwardStages.empty()) config.registration.bidirectional=true;
+  if(!config.outputs.backwardTransform.empty() || !config.outputs.backwardJacobian.empty()) config.registration.bidirectional=true;
+  if(!config.outputs.inverseTransform.empty() || !config.outputs.inverseDisplacement.empty()) config.registration.computeInverse=true;
+  if((!config.outputs.roundTripFixed.empty() || !config.outputs.roundTripMoving.empty()) &&
+     !config.registration.bidirectional && !config.registration.computeInverse)
+    throw ConfigError("round trip outputs require bidirectional or compute_inverse registration");
+  for(auto & s:config.registration.backwardStages)
+  { s.metric.threads=config.threads;s.metric.seed=config.seed;s.metric.cuda=config.backend=="cuda"; }
   bool seenBSpline = false;
   for (std::size_t i = 0; i < config.stages.size(); ++i)
   {
@@ -734,7 +773,9 @@ inline Json ConfigJson(const Config & c)
   for (const auto & s : c.stages)
     stages.push_back(StageJson(s));
   const auto str = [](const std::string & s) { return s.empty() ? Json() : Json(s); };
-  return Json{ { "schema", kConfigSchema },
+  Json backward=Json::array();
+  for(const auto & s:c.registration.backwardStages) backward.push_back(StageJson(s));
+  Json result{ { "schema", kConfigSchema },
                { "version", kConfigVersion },
                { "preset", c.preset },
                { "backend", c.backend },
@@ -751,8 +792,20 @@ inline Json ConfigJson(const Config & c)
                  { { "image", str(c.outputs.image) },
                    { "transform", str(c.outputs.transform) },
                    { "labels", str(c.outputs.labels) },
-                   { "displacement", str(c.outputs.displacement) } } },
+                   { "displacement", str(c.outputs.displacement) },
+                   { "backward_transform",str(c.outputs.backwardTransform) },
+                   { "inverse_transform",str(c.outputs.inverseTransform) },
+                   { "jacobian",str(c.outputs.jacobian) },
+                   { "backward_jacobian",str(c.outputs.backwardJacobian) },
+                   { "inverse_displacement",str(c.outputs.inverseDisplacement) },
+                   { "round_trip_fixed",str(c.outputs.roundTripFixed) },
+                   { "round_trip_moving",str(c.outputs.roundTripMoving) } } },
                { "stages", stages } };
+  result["registration"]={{"bidirectional",c.registration.bidirectional},{"compute_inverse",c.registration.computeInverse},
+     {"inverse_tolerance_mm",c.registration.inversion.toleranceMM},{"inverse_iterations",c.registration.inversion.iterations},{"inverse_refinement",c.registration.inversion.refinement},
+     {"jacobian_step_mm",c.registration.inversion.jacobianStepMM}};
+  if(!backward.empty()) result["backward_stages"]=backward;
+  return result;
 }
 
 } // namespace mplus

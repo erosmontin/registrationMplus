@@ -22,7 +22,7 @@ namespace
 {
 
 using ImageType = itk::Image<float, 3>;
-using RegistrationType = mplus::Registration<ImageType>;
+using RegistrationType = mplus::PairRegistration<ImageType>;
 using LabelImageType = RegistrationType::LabelImageType;
 
 constexpr const char * kVersion = "2.0.0-dev";
@@ -38,6 +38,8 @@ Usage:
   mplus register FIXED MOVING -o OUTPUT [options]
   mplus apply MOVING -r REFERENCE -t TRANSFORM -o OUTPUT [--interpolation linear|bspline|nearest] [--labels]
   mplus config [--config FILE] [--preset NAME]     print the resolved configuration
+  mplus compose OUTER INNER -t OUTPUT               compose OUTER(INNER(x))
+  mplus invert TRANSFORM --source SOURCE -r TARGET -t OUTPUT
   mplus presets                                    list presets
   mplus --help | --version
 
@@ -210,6 +212,7 @@ int Register(int argc, char ** argv)
   const auto fixed = mplus::ReadImage<ImageType>(config.inputs.fixed);
   const auto moving = mplus::ReadImage<ImageType>(config.inputs.moving);
   RegistrationType registration;
+  registration.SetPairSettings(config.registration);
   registration.SetFixedImage(fixed);
   registration.SetMovingImage(moving);
   LabelImageType::Pointer fixedLabels, movingLabels;
@@ -252,6 +255,29 @@ int Register(int argc, char ** argv)
                 << "  coefficients " << r.coefficientSize << "  regularization " << r.regularizationValue
                 << " (" << r.regularizationSamples << " samples)" << std::endl;
 
+  if(!config.outputs.backwardTransform.empty()) mplus::WriteTransform(config.outputs.backwardTransform,result.backward);
+  if(!config.outputs.inverseTransform.empty())
+  {
+    if(!result.inverse) throw std::runtime_error("inverse transform unavailable: "+result.inversion.status);
+    mplus::WriteTransform(config.outputs.inverseTransform,result.inverse);
+  }
+  const auto h=config.registration.inversion.jacobianStepMM;
+  if(!config.outputs.jacobian.empty()) mplus::WriteImage(config.outputs.jacobian,mplus::JacobianDeterminants(result.transform,fixed,h).GetPointer());
+  if(!config.outputs.backwardJacobian.empty()) mplus::WriteImage(config.outputs.backwardJacobian,mplus::JacobianDeterminants(result.backward,moving,h).GetPointer());
+  if(!config.outputs.inverseDisplacement.empty())
+  {
+    if(!result.inverse) throw std::runtime_error("inverse field unavailable: "+result.inversion.status);
+    mplus::WriteImage(config.outputs.inverseDisplacement,mplus::DisplacementField(result.inverse,moving).GetPointer());
+  }
+  const auto reverse=result.backward ? result.backward : result.inverse;
+  if(!config.outputs.roundTripFixed.empty() || !config.outputs.roundTripMoving.empty())
+  {
+    if(!reverse) throw std::runtime_error("round trip requires bidirectional or compute_inverse registration");
+    if(!config.outputs.roundTripFixed.empty()) mplus::WriteImage(config.outputs.roundTripFixed,mplus::RoundTrip(result.transform,reverse,fixed).errorMM.GetPointer());
+    if(!config.outputs.roundTripMoving.empty()) mplus::WriteImage(config.outputs.roundTripMoving,mplus::RoundTrip(reverse,result.transform,moving).errorMM.GetPointer());
+  }
+  if(!quiet && config.registration.bidirectional) std::cout << "  backward: " << result.backwardKind << std::endl;
+  if(!quiet && config.registration.computeInverse) std::cout << "  inverse: " << result.inversion.status << " max node residual " << result.inversion.maxResidualMM << " mm" << std::endl;
   mplus::WriteTransform(config.outputs.transform, result.transform);
   if (!config.outputs.image.empty())
     mplus::WriteImage(config.outputs.image, mplus::WarpImage(moving.GetPointer(), result.transform, fixed).GetPointer());
@@ -296,6 +322,31 @@ int Apply(int argc, char ** argv)
   return EXIT_SUCCESS;
 }
 
+int TransformOperation(int argc,char ** argv,bool inversion)
+{
+  const Args args(argc,argv,{{"-t","--transform"},{"-r","--reference"}},
+      {"transform","reference","source"},{});
+  if(args.Get("transform").empty()) throw UsageError("transform operation requires -t OUTPUT");
+  if(!inversion)
+  {
+    if(args.positional.size()!=2) throw UsageError("compose needs OUTER INNER -t OUTPUT");
+    const auto outer=mplus::ReadInitialTransform(args.positional[0]),inner=mplus::ReadInitialTransform(args.positional[1]);
+    mplus::WriteTransform(args.Get("transform"),mplus::Compose(outer,inner));
+  }
+  else
+  {
+    if(args.positional.size()!=1 || !args.Has("source") || !args.Has("reference"))
+      throw UsageError("invert needs TRANSFORM --source SOURCE -r TARGET -t OUTPUT");
+    const auto input=mplus::ReadInitialTransform(args.positional[0]);
+    const auto source=mplus::ReadImage<ImageType>(args.Get("source")),target=mplus::ReadImage<ImageType>(args.Get("reference"));
+    const auto inverse=mplus::InvertTransform(input,source,target);
+    std::cout<<inverse.report.status<<" residual "<<inverse.report.maxResidualMM<<" mm, failed nodes "<<inverse.report.failed<<std::endl;
+    if(!inverse.transform) return 1;
+    mplus::WriteTransform(args.Get("transform"),inverse.transform);
+  }
+  return 0;
+}
+
 int PrintConfig(int argc, char ** argv)
 {
   const Args args(argc, argv, { { "-c", "--config" }, { "-p", "--preset" } },
@@ -337,6 +388,8 @@ int main(int argc, char ** argv)
       return Register(argc, argv);
     if (command == "apply")
       return Apply(argc, argv);
+    if(command=="compose") return TransformOperation(argc,argv,false);
+    if(command=="invert") return TransformOperation(argc,argv,true);
     if (command == "config")
       return PrintConfig(argc, argv);
     throw UsageError("unknown command '" + command + "'");

@@ -25,7 +25,7 @@ using namespace nb::literals;
 namespace
 {
 using ImageType = itk::Image<float, 3>;
-using RegistrationType = mplus::Registration<ImageType>;
+using RegistrationType = mplus::PairRegistration<ImageType>;
 using LabelImageType = RegistrationType::LabelImageType;
 using LabelPixel = LabelImageType::PixelType;
 using Geometry = std::tuple<std::array<double, 3>, std::array<double, 3>, std::array<double, 9>>;
@@ -129,6 +129,19 @@ struct Transform
     auto t = mplus::DisplacementFieldTransformType::New();
     t->SetDisplacementField(field);
     return { t.GetPointer() };
+  }
+  Transform Compose(const Transform & inner) const { return {mplus::Compose(t,inner.t).GetPointer()}; }
+  OutArray<double> Jacobian(const Shape & shape,const Geometry & geometry,double step) const
+  { return ToNumpy(mplus::JacobianDeterminants(t,Reference(shape,geometry),step).GetPointer()); }
+  OutArray<double> RoundTrip(const Transform & reverse,const Shape & shape,const Geometry & geometry) const
+  { return ToNumpy(mplus::RoundTrip(t,reverse.t,Reference(shape,geometry)).errorMM.GetPointer()); }
+  nb::tuple Inverse(const Shape & sourceShape,const Geometry & sourceGeometry,const Shape & targetShape,const Geometry & targetGeometry,double tolerance) const
+  {
+    mplus::InversionSettings settings;settings.toleranceMM=tolerance;
+    const auto r=mplus::InvertTransform(t,Reference(sourceShape,sourceGeometry),Reference(targetShape,targetGeometry),settings);
+    nb::dict report; report["method"]=r.report.method;report["status"]=r.report.status;
+    report["failed"]=r.report.failed;report["max_residual_mm"]=r.report.maxResidualMM;
+    return nb::make_tuple(r.transform ? nb::cast(Transform{r.transform}) : nb::none(),report);
   }
   void Write(const std::string & path) const { mplus::WriteTransform(path, t); }
 
@@ -255,13 +268,16 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
                    std::optional<nb::ndarray<const double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>> fixedPoints,
                    std::optional<nb::ndarray<const double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>> movingPoints,
                    std::optional<InArray<float>> regularizationWeights, std::optional<Geometry> rwg,
-                   std::optional<InArray<LabelPixel>> regularizationLabels, std::optional<Geometry> rlg)
+                   std::optional<InArray<LabelPixel>> regularizationLabels, std::optional<Geometry> rlg,
+                   bool returnPair, std::optional<InArray<float>> backwardWeights,std::optional<Geometry> bwg,
+                   std::optional<InArray<LabelPixel>> backwardLabels,std::optional<Geometry> blg)
 {
   if (fixedLabels.has_value() != movingLabels.has_value())
     throw std::invalid_argument("fixed_labels and moving_labels must be given together");
   const mplus::Config config = Resolve(json, fixedLabels.has_value());
 
   RegistrationType registration;
+  registration.SetPairSettings(config.registration);
   const auto f = ToItk<ImageType>(fixed, fg);
   const auto m = ToItk<ImageType>(moving, mg);
   registration.SetFixedImage(f);
@@ -286,6 +302,10 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     rl = ToItk<mplus::BSplineRegularizer::LabelImage>(*regularizationLabels, rlg.value_or(fg));
     registration.SetRegularizationLabels(rl);
   }
+  mplus::BSplineRegularizer::WeightImage::Pointer bw;
+  mplus::BSplineRegularizer::LabelImage::Pointer bl;
+  if(backwardWeights) { bw=ToItk<mplus::BSplineRegularizer::WeightImage>(*backwardWeights,bwg.value_or(mg));registration.SetBackwardRegularizationWeights(bw); }
+  if(backwardLabels) { bl=ToItk<mplus::BSplineRegularizer::LabelImage>(*backwardLabels,blg.value_or(mg));registration.SetBackwardRegularizationLabels(bl); }
   mplus::TransformType::Pointer init = initial ? initial->t : nullptr;
   if (!init && !config.inputs.initialTransform.empty())
     init = mplus::ReadInitialTransform(config.inputs.initialTransform);
@@ -352,7 +372,21 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["max_mm"] = fit.maxErrorMM;
     fits.append(d);
   }
-  return nb::make_tuple(Transform{ result.transform.GetPointer() }, reports, mplus::ConfigJson(config).dump(), fits);
+  if(!returnPair) return nb::make_tuple(Transform{ result.transform.GetPointer() }, reports, mplus::ConfigJson(config).dump(), fits);
+  nb::dict extra; extra["backward_kind"]=result.backwardKind;
+  nb::list backwardReports;
+  for(const auto & r:result.backwardReports)
+  {
+    nb::dict d;d["stage"]=r.stage;d["level"]=r.level;d["iterations"]=r.iterations;
+    d["evaluations"]=r.evaluations;d["value"]=r.value;d["stop"]=r.stopCondition;d["seconds"]=r.seconds;
+    backwardReports.append(d);
+  }
+  extra["backward_reports"]=backwardReports;
+  extra["inverse_method"]=result.inversion.method;extra["inverse_status"]=result.inversion.status;
+  extra["inverse_failed_nodes"]=result.inversion.failed;extra["inverse_max_residual_mm"]=result.inversion.maxResidualMM;
+  return nb::make_tuple(Transform{result.transform.GetPointer()},reports,mplus::ConfigJson(config).dump(),fits,
+      result.backward ? nb::cast(Transform{result.backward}) : nb::none(),
+      result.inverse ? nb::cast(Transform{result.inverse}) : nb::none(),extra);
 }
 } // namespace
 
@@ -369,6 +403,10 @@ NB_MODULE(_mplus, m)
     .def_static("from_displacement", &Transform::FromDisplacement, "displacement"_a, "geometry"_a,
                 "Displacement field transform from u(x) = T(x) - x, shape (z, y, x, 3), x, y, z mm.")
     .def("write", &Transform::Write, "path"_a)
+    .def("compose", &Transform::Compose,"inner"_a)
+    .def("jacobian", &Transform::Jacobian,"shape"_a,"geometry"_a,"step_mm"_a=.01)
+    .def("round_trip", &Transform::RoundTrip,"reverse"_a,"shape"_a,"geometry"_a)
+    .def("inverse", &Transform::Inverse,"source_shape"_a,"source_geometry"_a,"target_shape"_a,"target_geometry"_a,"tolerance_mm"_a=1e-5)
     .def("transform_points", &Transform::TransformPoints, "points"_a, "Map (N, 3) fixed points (x, y, z mm).")
     .def("components", &Transform::Components)
     .def("warp", &Transform::Warp, "image"_a, "geometry"_a, "reference_shape"_a, "reference_geometry"_a,
@@ -385,5 +423,7 @@ NB_MODULE(_mplus, m)
         "moving_labels_geometry"_a = nb::none(), "initial"_a = nb::none(), "fixed_landmarks"_a = nb::none(),
         "moving_landmarks"_a = nb::none(), "regularization_weights"_a = nb::none(),
         "regularization_weights_geometry"_a = nb::none(), "regularization_labels"_a = nb::none(),
-        "regularization_labels_geometry"_a = nb::none());
+        "regularization_labels_geometry"_a = nb::none(), "return_pair"_a=false,
+        "backward_regularization_weights"_a=nb::none(),"backward_regularization_weights_geometry"_a=nb::none(),
+        "backward_regularization_labels"_a=nb::none(),"backward_regularization_labels_geometry"_a=nb::none());
 }

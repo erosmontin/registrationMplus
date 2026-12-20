@@ -1,0 +1,7 @@
+{
+  "schema":"mplus.config",
+  "version":1,
+  "preset":"bspline",
+  "registration":{"bidirectional":true,"compute_inverse":true,"inverse_refinement":2},
+  "outputs":{"transform":"forward.h5","backward_transform":"backward.h5","inverse_transform":"inverse.h5","jacobian":"jacobian.nii.gz","round_trip_fixed":"round_trip_mm.nii.gz"}
+}
