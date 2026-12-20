@@ -31,3 +31,7 @@ an artifact-specific linkage/redistribution check; none is published here.
 Maintainer attribution is complete for this local candidate. Owner approval of
 the release and any broader redistribution remains required. No statement here
 asserts copyright ownership of third-party code or relicenses it.
+
+The CPU candidate does not bundle the NVIDIA SDK or CUDA runtime. A future CUDA
+binary distribution would also require the applicable NVIDIA notices/terms and
+its own device/linkage validation; this inventory does not certify such an artifact.

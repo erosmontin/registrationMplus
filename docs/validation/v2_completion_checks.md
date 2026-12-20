@@ -13,7 +13,7 @@ publication workflow; no hosted workflow was executed.
 Focused new harness tests:4 guard/adoption checks (completed success/failure reuse,
 missing case scheduling, identity mismatch refusal, active-runner exclusion) and
 1 preparation check (v2/cached-comparison jobs only, original Dixon file preserved,
-executed plan SHA recovered). No long test matrix, tuning or registration.
+executed plan SHA recovered), repeated after final manifest wording review. No long test matrix, tuning or registration.
 
 Final wheel/source archives were checked for project and inherited notices and
 absence of MRI/transform files. Native installation supplies
