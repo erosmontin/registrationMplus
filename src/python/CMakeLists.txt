@@ -12,6 +12,8 @@ set_target_properties(_mplus PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${MPLUS_PY_DIR}
 configure_file(mplus/__init__.py ${MPLUS_PY_DIR}/__init__.py COPYONLY)
 install(TARGETS _mplus LIBRARY DESTINATION mplus COMPONENT python)
 install(FILES mplus/__init__.py DESTINATION mplus COMPONENT python)
+install(FILES ${PROJECT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.md DESTINATION mplus/licenses COMPONENT python)
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/licenses/ DESTINATION mplus/licenses COMPONENT python)
 
 if(BUILD_TESTING)
   add_test(NAME python_api COMMAND ${Python_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests -v)

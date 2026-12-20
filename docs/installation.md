@@ -79,8 +79,49 @@ are historical ITK4 artifacts, not v2 installation instructions. Do not publish
 them as v2 images. No container, GPU or hosted CI run was executed for this gate.
 The local source/wheel checks below are the release evidence, not that workflow.
 
-License attribution must be resolved by the owner before distribution: the root
-Mplus MIT notice still has template placeholders and Pyable's notice names the
-Python Packaging Authority. Do not invent copyright ownership during packaging.
-ITK, Boost, OpenMP, Nanobind, nlohmann JSON and Python dependency notices also
-remain applicable; binary redistribution needs a final dependency/license review.
+Project and inherited attributions are complete in [LICENSE](../LICENSE) and
+[the dependency inventory](../THIRD_PARTY_NOTICES.md). Verbatim upstream notices
+are included in source archives, `mplus/licenses` inside wheels and
+`share/licenses/Mplus` in native installations. Owner release approval is still
+required; no platform portability or automatic publication is implied.
+
+## Isolated installation for this local candidate
+
+Do not alter the environment used by an outstanding benchmark. With an existing
+provisioned Python environment, create a separate environment that can see its
+existing dependencies, then install the two local wheels without index access:
+
+```bash
+python -m venv --system-site-packages /path/to/review-venv
+/path/to/review-venv/bin/python -m pip install --ignore-installed --no-index --no-deps \
+  /path/to/final-wheels/mplus-2.0.0.dev0-*.whl \
+  /path/to/final-wheels/pyable-3.1.2-*.whl
+```
+
+`--system-site-packages` reuses dependencies of that Python interpreter.
+`--ignore-installed` forces the requested local candidate into this new environment
+even when an inherited package has the same version. It does not alter the parent
+environment when used with this new virtual environment's interpreter. In a
+clean environment, install the normal dependencies first using the source-build
+instructions above. Do not assume `pyable[mplus]` can obtain an unpublished wheel.
+
+```python
+import SimpleITK as sitk
+from pyable.imaginable import Imaginable
+fixed = Imaginable(image=sitk.ReadImage("fixed.nii.gz"))
+moving = Imaginable(image=sitk.ReadImage("moving.nii.gz"))
+registered, transform, result = moving.registerTo(
+    fixed, backend="mplus", config={"preset": "similarity+bspline"},
+    return_result=True)
+sitk.WriteImage(registered.getImage(), "registered.nii.gz")
+sitk.WriteTransform(transform, "forward.h5")
+print(result.reports)
+```
+
+The transform maps fixed physical points to moving physical points. The image is
+resampled onto the fixed grid. Omitting `return_result=True` preserves the existing
+two-tuple. Advanced priors and output choices remain explicit in versioned JSON.
+
+The historical Docker publication job now skips `v2.*`/`2.*` release tags.
+It remains available for historical releases; no uncertified v2 container is
+automatically published by that recipe. No hosted workflow was run here.

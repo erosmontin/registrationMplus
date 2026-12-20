@@ -1,0 +1,8 @@
+{
+  "ITK5": "https://github.com/InsightSoftwareConsortium/ITK/tree/v5.4.8",
+  "ITK3": "https://itk.org/files/v3.20/InsightToolkit-3.20.1.tar.gz",
+  "nanobind": "https://github.com/wjakob/nanobind/blob/v3.1.0/LICENSE",
+  "Boost": "Ubuntu libboost1.83-dev /usr/share/doc/libboost1.83-dev/copyright",
+  "GCC": "Ubuntu libgomp1 /usr/share/doc/libgomp1/copyright; includes runtime exception",
+  "nlohmann": "vendored src/third_party/nlohmann/LICENSE.MIT"
+}

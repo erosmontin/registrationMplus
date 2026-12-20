@@ -1,6 +1,6 @@
 # v2.0 release candidate gate
 
-Milestone 10 is **accepted by the owner**, 2026-12-20. The v2 feature set is
+Milestones 00–10 are **accepted by the owner**, 2026-12-20. The v2 feature set is
 frozen. No additional algorithm or optimization cycle is authorized. Milestone
 11 status is **WAITING_FOR_OWNER_RUN / INCOMPLETE**. No merge, tag, push,
 publication or patient registration has been performed by this preparation.
@@ -49,14 +49,17 @@ final response. Review `plan.json` before executing `run.sh` from a terminal.
 
 - Only the two owner-selected frozen cases; full original inputs and original
   0.3 mm ROI, both 16/8 mm grids, complete level1→level2 chains.
-- Copied historical/v2 executables and native dependencies, copied runtime
+- Copied v2 executables and native dependencies, copied runtime
   Pyable/Mplus/harness code, source/build/input/config hashes; externally
   provisioned Python dependencies content-fingerprinted before execution/resume.
-- Sequential fresh historical/v2 replay, seed42, identical per-stage resources
-  and budgets. Cached historical quality remains a separate reference.
+- Sequential missing-v2-only continuation, seed42 and unchanged per-stage
+  resources/budgets. Cached historical transforms are the quality reference;
+  the identical frozen evaluator and samples are reused. Historical replay
+  failures remain separate diagnostics and are not scheduled again.
 - Per-case/per-label independent Dice, NCC, physical Jacobian samples, wall
   time, peak process RSS, native argv and stop reasons; fallback does not pass
-  as accepted deformable optimization. No historical runtime inferred from cache.
+  as accepted deformable optimization. Cached historical data supply no valid
+  runtime/RSS comparison; failed replay costs are reported separately.
 - The compatibility pipeline emits forward maps only. Its inverse consistency
   is explicitly unavailable; native paired/SVF examples expose this where
   applicable. No extra patient registration family matrix is scheduled.
@@ -66,17 +69,28 @@ final response. Review `plan.json` before executing `run.sh` from a terminal.
 - One run per case/build is an observation, not a speed/reproducibility claim.
   The runner does not mark the release approved even if all comparisons pass.
 
-The separate private `dixon/run.sh` is an optional owner-run original MRI example,
-not part of the Oxford launcher. Neither has been executed as a registration.
+The original Dixon example completed. Its executed budget is100/150; a later
+200/300 edit is preserved separately with a byte-verified provenance audit.
+A new guarded continuation schedules only missing v2 Oxford cases and compares
+against cached historical QC. A separate optional tissue trial reuses the saved
+linear stage; no completed similarity or baseline registration is repeated.
 Read artifacts on a later owner turn; do not poll or wait for expensive jobs.
 
 ## Remaining release blockers and approval
 
-1. Execute/review owner benchmark evidence, including all failures/caps/retries.
-2. Resolve root MIT attribution placeholders and Pyable's template copyright
-   attribution with the owner; finish redistribution notice review.
+1. Execute/review missing v2 Oxford cases and cached-reference comparisons,
+   including all failures/caps/retries. Historical replay failures are separate.
+2. Review the completed project/inherited attribution and packaged dependency
+   notices; source/native/wheel checks are documented in the readiness report.
 3. Treat CUDA and historical containers as unvalidated/experimental for this
    candidate; do not ship them as certified v2 artifacts.
 4. Obtain explicit owner approval before merging, tagging or publishing v2.0.
 
 Post-v2 research remains outside this gate.
+
+[Current release-readiness report](release_readiness.md) separates required
+release evidence from declared/deferred limitations. No defaults or algorithms
+changed. Private handoff: `mplus-regression/runs/handoffs/20261220-v2-rc-completion-01/`;
+optional tissue trial: `20261220-v2-rc-dixon-tissue-01/`. Do not resume the old batch
+with the edited Dixon config. The guarded continuation refuses concurrent source
+runners and reuses any subsequently completed candidate case.

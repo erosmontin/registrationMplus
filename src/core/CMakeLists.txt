@@ -11,6 +11,10 @@ set_target_properties(mplus_metrics PROPERTIES EXPORT_NAME metrics)
 set_target_properties(mplus_core PROPERTIES EXPORT_NAME core)
 
 include(GNUInstallDirs)
+install(FILES ${PROJECT_SOURCE_DIR}/../LICENSE ${PROJECT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.md
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/Mplus)
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/licenses/
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/Mplus/third_party)
 include(CMakePackageConfigHelpers)
 install(DIRECTORY include/mplus DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/nlohmann DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/mplus/third_party)

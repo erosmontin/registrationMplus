@@ -6,6 +6,8 @@ on:
 
 jobs:
   build-and-push:
+    # This recipe is the historical ITK4 image, not a certified v2 artifact.
+    if: ${{ !startsWith(github.event.release.tag_name, 'v2.') && !startsWith(github.event.release.tag_name, '2.') }}
     runs-on: ubuntu-22.04
 
     steps:

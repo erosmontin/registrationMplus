@@ -70,9 +70,22 @@ cached transforms provide quality evidence, not runtime/memory; fresh binary
 replays measure those. One observation per case is not a speed or reproducibility
 claim. Forward-only compatibility jobs cannot report inverse consistency.
 
-Distribution blockers: owner confirmation of Mplus/Pyable license attribution;
-final native/dependency redistribution notice review; owner review of benchmark
-results and explicit merge/tag/publication approval. Existing ITK4 container and
-Docker publication workflow are not validated v2 artifacts. No publication is
-performed or authorized by these notes. No additional algorithms, tuning cycle,
-patient matrix, pathology/FEM/learned-feature or uncertainty work is included.
+Distribution remains gated on completed candidate Oxford quality comparisons and
+explicit owner approval. Project MIT attribution and inherited third-party
+notices are now packaged; see [inventory](../THIRD_PARTY_NOTICES.md).
+The edited Dixon plan has a byte-verified executed-plan audit, rather than
+relabeling old results with a new optimizer budget. Fresh historical replay
+failures are separate diagnostics; cached transforms are the quality reference.
+An optional single bone-prior Dixon investigation reuses the saved linear stage;
+it is neither a new default nor a completed validation claim.
+
+Advanced tissue/symmetric/SVF patient validation is deferred and experimental;
+accepted bounded tests establish only their documented mathematical/synthetic
+scope. Existing ITK4 containers and Docker publication workflow are not validated
+v2 artifacts. No publication is authorized here. No additional algorithms,
+tuning cycle, patient matrix, pathology/FEM/learned-feature or uncertainty work is
+included. See [release readiness](release_readiness.md) for blockers versus limits.
+
+The historical Docker publication job now skips `v2.*`/`2.*` release tags.
+It remains available for historical releases; no uncertified v2 container is
+automatically published by that recipe. No hosted workflow was run here.
