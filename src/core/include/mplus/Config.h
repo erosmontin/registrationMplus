@@ -646,6 +646,9 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
   {
     detail::Object r(o.At("registration"),o.Path("registration"));
     r.Get("bidirectional",config.registration.bidirectional);
+    r.Get("symmetric",config.registration.symmetric);
+    r.Get("inverse_consistency_weight",config.registration.inverseConsistencyWeight);
+    r.Get("consistency_spacing_mm",config.registration.consistencySpacingMM);
     r.Get("compute_inverse",config.registration.computeInverse);
     r.Get("inverse_tolerance_mm",config.registration.inversion.toleranceMM);
     r.Get("inverse_iterations",config.registration.inversion.iterations);
@@ -732,6 +735,11 @@ inline void ResolveConfig(Config & config)
   if(!std::isfinite(config.registration.inversion.toleranceMM) || config.registration.inversion.toleranceMM<=0 ||
      !std::isfinite(config.registration.inversion.jacobianStepMM) || config.registration.inversion.jacobianStepMM<=0 ||
      (config.registration.inversion.iterations==0 || config.registration.inversion.refinement<1 || config.registration.inversion.refinement>8)) throw ConfigError("registration: invalid inversion settings");
+  if(!std::isfinite(config.registration.inverseConsistencyWeight) || config.registration.inverseConsistencyWeight<0 ||
+     !std::isfinite(config.registration.consistencySpacingMM) || config.registration.consistencySpacingMM<=0 ||
+     (!config.registration.symmetric && config.registration.inverseConsistencyWeight!=0))
+    throw ConfigError("registration: inverse consistency requires symmetric=true and valid weight/spacing");
+  if(config.registration.symmetric) config.registration.bidirectional=true;
   if(!config.registration.backwardStages.empty()) config.registration.bidirectional=true;
   if(!config.outputs.backwardTransform.empty() || !config.outputs.backwardJacobian.empty()) config.registration.bidirectional=true;
   if(!config.outputs.inverseTransform.empty() || !config.outputs.inverseDisplacement.empty()) config.registration.computeInverse=true;
@@ -801,7 +809,8 @@ inline Json ConfigJson(const Config & c)
                    { "round_trip_fixed",str(c.outputs.roundTripFixed) },
                    { "round_trip_moving",str(c.outputs.roundTripMoving) } } },
                { "stages", stages } };
-  result["registration"]={{"bidirectional",c.registration.bidirectional},{"compute_inverse",c.registration.computeInverse},
+  result["registration"]={{"symmetric",c.registration.symmetric},{"inverse_consistency_weight",c.registration.inverseConsistencyWeight},
+     {"consistency_spacing_mm",c.registration.consistencySpacingMM},{"bidirectional",c.registration.bidirectional},{"compute_inverse",c.registration.computeInverse},
      {"inverse_tolerance_mm",c.registration.inversion.toleranceMM},{"inverse_iterations",c.registration.inversion.iterations},{"inverse_refinement",c.registration.inversion.refinement},
      {"jacobian_step_mm",c.registration.inversion.jacobianStepMM}};
   if(!backward.empty()) result["backward_stages"]=backward;

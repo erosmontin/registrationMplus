@@ -382,6 +382,14 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     backwardReports.append(d);
   }
   extra["backward_reports"]=backwardReports;
+  nb::list consistency;
+  for(const auto & r:result.consistency)
+  {
+    nb::dict d;d["energy"]=r.energy;d["fixed_rms_mm"]=r.fixedRMSMM;d["moving_rms_mm"]=r.movingRMSMM;
+    d["fixed_max_mm"]=r.fixedMaxMM;d["moving_max_mm"]=r.movingMaxMM;
+    d["fixed_samples"]=r.fixedSamples;d["moving_samples"]=r.movingSamples;consistency.append(d);
+  }
+  extra["consistency"]=consistency;
   extra["inverse_method"]=result.inversion.method;extra["inverse_status"]=result.inversion.status;
   extra["inverse_failed_nodes"]=result.inversion.failed;extra["inverse_max_residual_mm"]=result.inversion.maxResidualMM;
   return nb::make_tuple(Transform{result.transform.GetPointer()},reports,mplus::ConfigJson(config).dump(),fits,

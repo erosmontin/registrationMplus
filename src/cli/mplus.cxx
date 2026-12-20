@@ -277,6 +277,8 @@ int Register(int argc, char ** argv)
     if(!config.outputs.roundTripMoving.empty()) mplus::WriteImage(config.outputs.roundTripMoving,mplus::RoundTrip(reverse,result.transform,moving).errorMM.GetPointer());
   }
   if(!quiet && config.registration.bidirectional) std::cout << "  backward: " << result.backwardKind << std::endl;
+  if(!quiet) for(const auto & c:result.consistency)
+    std::cout << "  inverse consistency fixed/moving RMS " << c.fixedRMSMM << "/" << c.movingRMSMM << " mm" << std::endl;
   if(!quiet && config.registration.computeInverse) std::cout << "  inverse: " << result.inversion.status << " max node residual " << result.inversion.maxResidualMM << " mm" << std::endl;
   mplus::WriteTransform(config.outputs.transform, result.transform);
   if (!config.outputs.image.empty())

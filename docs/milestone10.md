@@ -158,7 +158,90 @@ sampled-domain validation and can reject otherwise valid unsupported maps.
 
 ## 10.2 — inverse consistency
 
-Not started.
+Opt in with `registration.symmetric: true`. This also enables both directions.
+The objective is
+
+```
+0.5 * (E_fixed_to_moving + R_fixed + E_moving_to_fixed + R_moving)
++ inverse_consistency_weight / 2 * (
+    mean_fixed |B(F(x))-x|^2 + mean_moving |F(B(y))-y|^2)
+```
+
+`inverse_consistency_weight` defaults to zero and has units mm⁻² relative to the
+image objective. `consistency_spacing_mm` defaults to 4 and specifies a fixed
+reference-space quadrature lattice in each original image, independent of image
+pyramid levels and metric samples. Each domain has its own sample-count
+normalization. The displayed RMS/max errors are physical mm, not weighted or
+squared losses. The two maps remain distinct estimates; finite consistency
+penalties do not construct an exact inverse.
+
+Both spline coefficient vectors are optimized jointly with ITK L-BFGS-B. Each
+image objective retains its configured metrics and independent derivative
+weights; use consistent image derivatives for an exact total objective.
+`derivative_mode=0` is required. The two regularizers keep their own fixed-space
+scalar maps, segmentation strengths and full physical cubic derivatives.
+Neither optimizer-gradient reweighting nor displacement averaging is used.
+The consistency gradient includes the outer map's spatial Jacobian and each
+map's local coefficient basis, for both compositions. Spatial derivatives are
+analytic in physical coordinates, including oriented, unequal knot spacings.
+
+The bounded joint driver currently supports one B-spline stage per direction,
+with configured multiresolution image levels and separate physical spline grids.
+The stage pair must have matching level counts and shared optimizer settings;
+per-direction bounds, metrics and priors can differ. A supplied initial map must
+use `initializer=approximate` (or `refine` for a pure B-spline), making absorption
+explicit and reporting forward fit errors. Arbitrary retained upstream nonrigid
+composition is not silently approximated. Existing multistage unidirectional and
+independent bidirectional paths remain unchanged.
+
+See [JSON example](../examples/config/inverse_consistent.json). The same config
+works through CLI, Nanobind and Pyable. `pair_report["consistency"]` contains
+per-level energy, both RMS/max errors and sample counts. Forward/backward level
+reports describe the same joint optimization; do not sum their elapsed times or
+interpret their identical total objective as separate image similarity scores.
+
+Native checks passed: both-domain IC derivative errors 2.10e-10 / 2.09e-12 /
+4.70e-13 for steps 1e-3/1e-4/1e-5 on unequal anisotropic oblique domains;
+analytic spline spatial Jacobians agree with independent physical differences.
+The actual joint image+weighted-regularization+IC cost gives errors 2.52e-10 /
+2.72e-12 / 8.07e-13 and a negative-gradient step decreases it. Identity and
+multiresolution driver checks passed.
+
+**10.2 PASS.** Full CTest **21/21** (152.23 s); Pyable **12/12**.
+One joint run of the unchanged 10.1 phantom/stage configuration, adding only
+symmetric mode, consistency weight 0.1 and spacing 4 mm:
+
+| Measurement | Forward | Jointly optimized backward |
+|---|---:|---:|
+| Mapping mean (mm) | 0.51871 | 0.51607 |
+| Mapping p95 (mm) | 0.76194 | 0.75122 |
+| Mean motion (mm) | 0.30093 | 0.29761 |
+| Independent evaluation round-trip RMS (mm) | 0.003087 | 0.003144 |
+| Round-trip max (mm) | 0.009007 | 0.008878 |
+| Jacobian min/max | 0.96702/1.10464 | 0.90205/1.02979 |
+| Folding fraction | 0 | 0 |
+
+Wall time 8.243 s; shared native joint time 8.013 s, 49 evaluations,
+41 reported iterations at the 40-iteration cap, **not convergence**.
+The joint objective was 0.000287799. Both mapping errors improve identity;
+forward error improves versus independent registration while backward mean
+error is slightly worse (0.516 versus 0.496 mm). Both round-trip RMS values
+are below the predeclared 80% of independent-registration RMS bound.
+No tuning, retries, fallbacks, patients or speed claim.
+
+[Raw resolved config, reports and measurements](validation/milestone102_phantom.json).
+The runner verifies the unchanged fixture hash and stage configuration against
+10.1 before registration:
+
+```bash
+PYTHONPATH=build-itk5/python /data/softwares/installations/miniconda/envs/able/bin/python \
+  examples/validation/consistent_flow.py \
+  --reference docs/validation/milestone101_phantom.json --output /tmp/mplus-102-phantom.json
+```
+
+Local logs: `/tmp/mplus-102-{math,cost,ctest,pyable,phantom}.log`.
+Finite penalties enforce approximate consistency and do not establish topology
+or exact inversion.
 
 ## 10.3 — stationary velocity fields
 

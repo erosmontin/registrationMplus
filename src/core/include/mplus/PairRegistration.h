@@ -1,11 +1,13 @@
 #pragma once
 #include "mplus/Registration.h"
 #include "mplus/TransformOps.h"
+#include "mplus/SymmetricRegistration.h"
 namespace mplus
 {
 struct PairSettings
 {
-  bool bidirectional=false,computeInverse=false;
+  bool bidirectional=false,computeInverse=false,symmetric=false;
+  double inverseConsistencyWeight=0,consistencySpacingMM=4;
   InversionSettings inversion;
   std::vector<Stage> backwardStages;
 };
@@ -21,6 +23,7 @@ public:
     TransformType::Pointer backward,inverse;
     std::vector<LevelReport> backwardReports;
     InversionReport inversion;
+    std::vector<ConsistencyReport> consistency;
     std::string backwardKind="not_requested";
   };
   void SetPairSettings(const PairSettings & s) { settings=s; }
@@ -38,42 +41,58 @@ public:
   void SetRegularizationLabels(const BSplineRegularizer::LabelImage * x) { forwardLabels=x;Base::SetRegularizationLabels(x); }
   Result Run() const
   {
-    if(settings.bidirectional && settings.backwardStages.empty())
-      for(const auto & s:Base::GetStages())
-        if(s.regularization.Enabled() && ((forwardWeights && !backwardWeights) || (forwardLabels && !backwardLabels)))
-          throw std::invalid_argument("bidirectional regularization requires separate backward-space priors");
-    Result out; static_cast<typename Base::Result &>(out)=Base::Run();
+    if(!std::isfinite(settings.inverseConsistencyWeight) || settings.inverseConsistencyWeight<0 ||
+       !std::isfinite(settings.consistencySpacingMM) || settings.consistencySpacingMM<=0 ||
+       (!settings.symmetric && settings.inverseConsistencyWeight!=0))
+      throw std::invalid_argument("inverse consistency requires symmetric registration and valid weight/spacing");
+    const auto & forwardStages=Base::GetStages();
+    const auto & backwardStages=settings.backwardStages.empty() ? forwardStages:settings.backwardStages;
+    if((settings.bidirectional || settings.symmetric) && settings.backwardStages.empty())
+      for(const auto & s:forwardStages)
+        if(s.regularization.Enabled() && ((forwardWeights && !backwardWeights) || (forwardLabels && !backwardLabels) ||
+           !s.regularization.weightImage.empty() || !s.regularization.labelImage.empty()))
+          throw std::invalid_argument("bidirectional regularization requires separate backward-space priors/stages");
+    Result out;
+    if(settings.symmetric)
+    {
+      if(forwardStages.size()!=1 || backwardStages.size()!=1)
+        throw std::invalid_argument("symmetric registration currently supports one B-spline stage per direction, with multiresolution levels");
+      const auto result=RegisterSymmetric(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),backwardStages.front(),
+        fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),
+        backwardWeights.GetPointer(),backwardLabels.GetPointer(),settings.inverseConsistencyWeight,
+        settings.consistencySpacingMM,initial.GetPointer(),fp,mp);
+      static_cast<typename Base::Result &>(out)=result.forward;
+      out.backward=result.backward.transform;out.backwardReports=result.backward.reports;
+      out.consistency=result.consistency;out.backwardKind="symmetric_jointly_optimized";
+    }
+    else
+    {
+      static_cast<typename Base::Result &>(out)=Base::Run();
+      if(settings.bidirectional)
+      {
+        Base reverse; reverse.SetFixedImage(moving);reverse.SetMovingImage(fixed);
+        reverse.SetFixedLabels(movingLabels);reverse.SetMovingLabels(fixedLabels);
+        reverse.SetRegularizationWeights(backwardWeights);reverse.SetRegularizationLabels(backwardLabels);
+        if(initial)
+        {
+          const auto inverse=InvertTransform(initial,fixed,moving,settings.inversion);
+          if(!inverse.transform) throw std::invalid_argument("backward initialization: "+inverse.report.status);
+          reverse.SetInitialTransform(inverse.transform);
+        }
+        if(!fp.empty()) reverse.SetInitialLandmarks(mp,fp);
+        for(const auto & s:backwardStages)reverse.AddStage(s);
+        auto r=reverse.Run();out.backward=r.transform;out.backwardReports=r.reports;
+        out.backwardKind="independently_optimized";
+      }
+    }
     if(settings.computeInverse)
     {
       const auto inverse=InvertTransform(out.transform,fixed,moving,settings.inversion);
-      out.inverse=inverse.transform; out.inversion=inverse.report;
-      // Report rejection without substituting independent backward registration.
-    }
-    if(settings.bidirectional)
-    {
-      Base reverse; reverse.SetFixedImage(moving);reverse.SetMovingImage(fixed);
-      reverse.SetFixedLabels(movingLabels);reverse.SetMovingLabels(fixedLabels);
-      reverse.SetRegularizationWeights(backwardWeights);reverse.SetRegularizationLabels(backwardLabels);
-      if(initial)
-      {
-        const auto inverse=InvertTransform(initial,fixed,moving,settings.inversion);
-        if(!inverse.transform) throw std::invalid_argument("backward initialization: "+inverse.report.status);
-        reverse.SetInitialTransform(inverse.transform);
-      }
-      if(!fp.empty()) reverse.SetInitialLandmarks(mp,fp);
-      const auto & stages=settings.backwardStages.empty() ? Base::GetStages() : settings.backwardStages;
-      for(const auto & s:stages)
-      {
-        if(settings.backwardStages.empty() && s.regularization.Enabled() &&
-           (!s.regularization.weightImage.empty() || !s.regularization.labelImage.empty()))
-          throw std::invalid_argument("bidirectional registration requires backward_stages with moving-space prior paths");
-        reverse.AddStage(s);
-      }
-      auto r=reverse.Run();out.backward=r.transform;out.backwardReports=r.reports;
-      out.backwardKind="independently_optimized";
+      out.inverse=inverse.transform;out.inversion=inverse.report;
     }
     return out;
   }
+
 private:
   PairSettings settings;
   typename TImage::ConstPointer fixed,moving;
