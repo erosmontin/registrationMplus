@@ -1138,12 +1138,8 @@ int main(int argc, char *argv[])
 
 	if (TOUT != "N")
 	{
-#if (ITK_VERSION_MAJOR == 4 && ITK_VERSION_MINOR >= 5) || ITK_VERSION_MAJOR > 4
 		itk::TransformFileWriterTemplate<double>::Pointer twriter =
 			itk::TransformFileWriterTemplate<double>::New();
-#else
-		itk::TransformFileWriter::Pointer twriter = itk::TransformFileWriter::New();
-#endif
 		if (initialLinearTransform)
 		{
 			// Write both transforms so the composite can be reconstructed

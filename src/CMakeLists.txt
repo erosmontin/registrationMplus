@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(Mplus VERSION 2.0.0 LANGUAGES CXX)
 
-find_package(ITK 5.4 REQUIRED)
+find_package(ITK 5.4.8 REQUIRED)
 # ITK_USE_FILE registers the ImageIO/TransformIO factories used by the CLIs and tests.
 include(${ITK_USE_FILE})
 option(MPLUS_BUILD_LEGACY "Build the legacy 3DReg* executables (needs Boost)" ON)

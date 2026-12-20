@@ -777,12 +777,8 @@ if (method == "translation") {
 
 	if (TOUT!="N")
 			{
-			#if (ITK_VERSION_MAJOR == 4 && ITK_VERSION_MINOR >= 5) || ITK_VERSION_MAJOR > 4
 				itk::TransformFileWriterTemplate<double>::Pointer writer =
 						itk::TransformFileWriterTemplate<double>::New();
-	#else
-				itk::TransformFileWriter::Pointer writer = itk::TransformFileWriter::New();
-	#endif
 				writer->SetInput(registration->GetOutput()->Get());
 				writer->SetFileName(TOUT);
 				writer->Update();

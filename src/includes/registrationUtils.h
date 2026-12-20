@@ -306,11 +306,7 @@ typename TDeformationFieldType::Pointer TransformToDeformationField(typename TTr
 template<typename TTransformType>
 void WriteTransform(const std::string& fileName, typename TTransformType::Pointer transform)
 {
-    #if (ITK_VERSION_MAJOR == 4 && ITK_VERSION_MINOR >= 5) || ITK_VERSION_MAJOR > 4
         typedef itk::TransformFileWriterTemplate<typename TTransformType::ParametersValueType> WriterType;
-    #else
-        typedef itk::TransformFileWriter WriterType;
-    #endif
 
     typename WriterType::Pointer writer = WriterType::New();
     writer->SetInput(transform);
@@ -322,11 +318,7 @@ void WriteTransform(const std::string& fileName, typename TTransformType::Pointe
 
 itk::TransformBase::Pointer ReadTransformGeneric(const std::string& fileName)
 {
-    #if (ITK_VERSION_MAJOR == 4 && ITK_VERSION_MINOR >= 5) || ITK_VERSION_MAJOR > 4
         typedef itk::TransformFileReaderTemplate<double> ReaderType;
-    #else
-        typedef itk::TransformFileReader ReaderType;
-    #endif
 
     ReaderType::Pointer reader = ReaderType::New();
     reader->SetFileName(fileName);
@@ -340,11 +332,7 @@ itk::TransformBase::Pointer ReadTransformGeneric(const std::string& fileName)
 template<typename TTransformType>
 typename TTransformType::Pointer ReadTransform(const std::string& fileName)
 {
-    #if (ITK_VERSION_MAJOR == 4 && ITK_VERSION_MINOR >= 5) || ITK_VERSION_MAJOR > 4
         typedef itk::TransformFileReaderTemplate<typename TTransformType::ParametersValueType> ReaderType;
-    #else
-        typedef itk::TransformFileReader ReaderType;
-    #endif
 
     typename ReaderType::Pointer reader = ReaderType::New();
     reader->SetFileName(fileName);
