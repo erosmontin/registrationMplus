@@ -279,10 +279,20 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   o.Get("sampler_gradient_fraction", m.samplerGradientFraction);
   RequireFraction(o.Path("sampler_gradient_fraction"), m.samplerGradientFraction);
   o.Get("mi_bins", m.miBins);
+  std::string mattes = m.mattesV4 ? "v4" : "legacy";
+  o.Get("mi_implementation", mattes);
+  if (mattes != "legacy" && mattes != "v4")
+    throw ConfigError(o.Path("mi_implementation") + ": expected 'legacy' or 'v4'");
+  m.mattesV4 = mattes == "v4";
   o.Get("nmi_bins", m.nmiBins);
   o.Get("explicit_pdf_derivatives", m.explicitPDFDerivatives);
   o.Get("fixed_eta", m.fixedEta);
   o.Get("moving_eta", m.movingEta);
+  std::string etaEstimator = m.uniformForegroundEta ? "foreground" : "legacy";
+  o.Get("ngf_eta_estimator", etaEstimator);
+  if (etaEstimator != "legacy" && etaEstimator != "foreground")
+    throw ConfigError(o.Path("ngf_eta_estimator") + ": expected 'legacy' or 'foreground'");
+  m.uniformForegroundEta = etaEstimator == "foreground";
   o.Get("ngf_spacing_mm", m.ngfSpacing);
   o.Get("ngf_precompute", m.ngfPrecompute);
   o.Get("ngf_reference_adjoint", m.ngfReferenceAdjoint);
@@ -328,10 +338,12 @@ inline Json MetricJson(const MetricSettings & m)
                { "sampler", NameOf(m.sampler, SamplerNames()) },
                { "sampler_gradient_fraction", m.samplerGradientFraction },
                { "mi_bins", m.miBins },
+               { "mi_implementation", m.mattesV4 ? "v4" : "legacy" },
                { "nmi_bins", m.nmiBins },
                { "explicit_pdf_derivatives", m.explicitPDFDerivatives },
                { "fixed_eta", m.fixedEta },
                { "moving_eta", m.movingEta },
+               { "ngf_eta_estimator", m.uniformForegroundEta ? "foreground" : "legacy" },
                { "ngf_spacing_mm", m.ngfSpacing },
                { "ngf_precompute", m.ngfPrecompute },
                { "ngf_reference_adjoint", m.ngfReferenceAdjoint },

@@ -639,160 +639,33 @@ namespace itk
 			typename MovingImageType::Pointer scaledMoving = rmv->GetOutput();
 			scaledMoving->DisconnectPipeline();
 
-			if (this->m_AutoEstimateEta || m_FixedEta < 0 || m_MovingEta < 0)
+			double fixedNoise = m_FixedEta;
+			double movingNoise = m_MovingEta;
+			bool precompute = m_NGFPrecomputeGradient;
+			m_FixedNoiseEstimate = {};
+			m_MovingNoiseEstimate = {};
+			if (this->m_AutoEstimateEta || fixedNoise < 0 || movingNoise < 0)
 			{
-				std::cout << "Auto-estimating η for NGF metric..." << std::endl;
-				constexpr double kMinEta = 1e-8;
-				// Foreground-aware estimator:
-				//   1) determine a foreground intensity threshold from the
-				//      intensity range (5% above the min);
-				//   2) restrict the gradient-magnitude population to voxels
-				//      whose intensity is above that threshold;
-				//   3) use the MEDIAN of those gradients as η (robust to
-				//      outliers and to large background regions caused by
-				//      pre-warping / FOV mismatch).
-				constexpr double kPercentile      = 0.50;
-				constexpr double kFgIntensityFrac = 0.05;
-				constexpr double kSampleFraction  = 0.05;
-
-				bool etaMAtFloor = false;
-
-				// ── Fixed image η ──────────────────────────────────────────
+				if (m_AutoEstimateEta || fixedNoise < 0)
 				{
-					using GradFilterType = itk::GradientMagnitudeImageFilter<FixedImageType, FixedImageType>;
-					typename GradFilterType::Pointer gradFilter = GradFilterType::New();
-					gradFilter->SetInput(scaledFixed);
-					gradFilter->Update();
-
-					const unsigned long totalPix = scaledFixed->GetLargestPossibleRegion().GetNumberOfPixels();
-					const size_t maxSamples = std::max(static_cast<size_t>(20000),
-					                                   static_cast<size_t>(totalPix * kSampleFraction));
-
-					double minVal =  std::numeric_limits<double>::max();
-					double maxVal = -std::numeric_limits<double>::max();
-					{
-						itk::ImageRegionConstIterator<FixedImageType> it(
-							scaledFixed, scaledFixed->GetLargestPossibleRegion());
-						size_t cnt = 0;
-						for (; !it.IsAtEnd(); ++it, ++cnt)
-						{
-							double v = static_cast<double>(it.Get());
-							if (v < minVal) minVal = v;
-							if (v > maxVal) maxVal = v;
-						}
-					}
-					const double range = maxVal - minVal;
-					const double fgThreshold = (range > 0.0)
-					    ? (minVal + kFgIntensityFrac * range) : minVal;
-
-					std::vector<double> mags;
-					mags.reserve(maxSamples);
-					{
-						itk::ImageRegionConstIterator<FixedImageType> itImg(
-							scaledFixed, scaledFixed->GetLargestPossibleRegion());
-						itk::ImageRegionConstIterator<FixedImageType> itGrad(
-							gradFilter->GetOutput(),
-							gradFilter->GetOutput()->GetLargestPossibleRegion());
-						size_t cnt = 0;
-						for (; !itImg.IsAtEnd() && mags.size() < maxSamples;
-						     ++itImg, ++itGrad, ++cnt)
-						{
-							if (static_cast<double>(itImg.Get()) > fgThreshold)
-								mags.push_back(static_cast<double>(itGrad.Get()));
-						}
-					}
-
-					double etaF;
-					bool atFloor = false;
-					if (mags.empty()) { etaF = kMinEta; atFloor = true; }
-					else
-					{
-						std::sort(mags.begin(), mags.end());
-						etaF = mags[static_cast<size_t>(kPercentile * mags.size())];
-						if (etaF < kMinEta) { etaF = kMinEta; atFloor = true; }
-					}
-					this->SetFixedEta(etaF);
-					std::cout << "  Fixed  η: "
-					          << std::scientific << std::setprecision(6) << etaF
-					          << std::defaultfloat
-					          << "   (fg voxels: " << mags.size() << "/" << maxSamples
-					          << ", range [" << minVal << ", " << maxVal
-					          << "], fg thr " << fgThreshold << ")"
-					          << (atFloor ? " [WARNING: floor — degenerate fixed image]" : "")
-					          << std::endl;
+					m_FixedNoiseEstimate = mplus::EstimateNGFNoise(scaledFixed.GetPointer(), m_UniformForegroundEta);
+					fixedNoise = m_FixedNoiseEstimate.coefficient;
+					if (m_FixedNoiseEstimate.atFloor)
+						itkWarningMacro("NGF fixed noise coefficient at floor: degenerate foreground");
 				}
-
-				// ── Moving image η ─────────────────────────────────────────
+				if (m_AutoEstimateEta || movingNoise < 0)
 				{
-					using GradFilterType = itk::GradientMagnitudeImageFilter<MovingImageType, MovingImageType>;
-					typename GradFilterType::Pointer gradFilter = GradFilterType::New();
-					gradFilter->SetInput(scaledMoving);
-					gradFilter->Update();
-
-					const unsigned long totalPix = scaledMoving->GetLargestPossibleRegion().GetNumberOfPixels();
-					const size_t maxSamples = std::max(static_cast<size_t>(20000),
-					                                   static_cast<size_t>(totalPix * kSampleFraction));
-
-					double minVal =  std::numeric_limits<double>::max();
-					double maxVal = -std::numeric_limits<double>::max();
+					m_MovingNoiseEstimate = mplus::EstimateNGFNoise(scaledMoving.GetPointer(), m_UniformForegroundEta);
+					movingNoise = m_MovingNoiseEstimate.coefficient;
+					if (m_MovingNoiseEstimate.atFloor)
 					{
-						itk::ImageRegionConstIterator<MovingImageType> it(
-							scaledMoving, scaledMoving->GetLargestPossibleRegion());
-						size_t cnt = 0;
-						for (; !it.IsAtEnd(); ++it, ++cnt)
+						itkWarningMacro("NGF moving noise coefficient at floor: degenerate foreground");
+						if (precompute)
 						{
-							double v = static_cast<double>(it.Get());
-							if (v < minVal) minVal = v;
-							if (v > maxVal) maxVal = v;
+							itkWarningMacro("Disabling NGF precompute for this level because moving noise is at floor");
+							precompute = false;
 						}
 					}
-					const double range = maxVal - minVal;
-					const double fgThreshold = (range > 0.0)
-					    ? (minVal + kFgIntensityFrac * range) : minVal;
-
-					std::vector<double> mags;
-					mags.reserve(maxSamples);
-					{
-						itk::ImageRegionConstIterator<MovingImageType> itImg(
-							scaledMoving, scaledMoving->GetLargestPossibleRegion());
-						itk::ImageRegionConstIterator<MovingImageType> itGrad(
-							gradFilter->GetOutput(),
-							gradFilter->GetOutput()->GetLargestPossibleRegion());
-						size_t cnt = 0;
-						for (; !itImg.IsAtEnd() && mags.size() < maxSamples;
-						     ++itImg, ++itGrad, ++cnt)
-						{
-							if (static_cast<double>(itImg.Get()) > fgThreshold)
-								mags.push_back(static_cast<double>(itGrad.Get()));
-						}
-					}
-
-					double etaM;
-					if (mags.empty()) { etaM = kMinEta; etaMAtFloor = true; }
-					else
-					{
-						std::sort(mags.begin(), mags.end());
-						etaM = mags[static_cast<size_t>(kPercentile * mags.size())];
-						if (etaM < kMinEta) { etaM = kMinEta; etaMAtFloor = true; }
-					}
-					this->SetMovingEta(etaM);
-					std::cout << "  Moving η: "
-					          << std::scientific << std::setprecision(6) << etaM
-					          << std::defaultfloat
-					          << "   (fg voxels: " << mags.size() << "/" << maxSamples
-					          << ", range [" << minVal << ", " << maxVal
-					          << "], fg thr " << fgThreshold << ")"
-					          << (etaMAtFloor ? " [WARNING: floor — degenerate moving image]" : "")
-					          << std::endl;
-				}
-
-				// Safety: precomputing the moving NGF with a degenerate η produces
-				// huge ratios in the gradient buffer that lead to NaN/Inf and
-				// access violations on the first GetDerivative call.  Auto-disable.
-				if (etaMAtFloor && this->m_NGFPrecomputeGradient)
-				{
-					std::cout << "  [SAFETY] Auto-disabling --ngfprecompute because moving η is at floor." << std::endl;
-					this->m_NGFPrecomputeGradient = false;
 				}
 			}
 			// Set downsampled + rescaled images on NGF
@@ -806,8 +679,8 @@ namespace itk
 			m_NGF->SetUseCachingOfBSplineWeights(this->m_UseCachingOfBSplineWeights);
 			m_NGF->UseAllPixelsOff();
 			RegionType ngfFullRegion = m_NGF->GetFixedImage()->GetLargestPossibleRegion();
-			m_NGF->SetFixedNoise(this->m_FixedEta);
-			m_NGF->SetMovingNoise(this->m_MovingEta);
+			m_NGF->SetFixedNoise(fixedNoise);
+			m_NGF->SetMovingNoise(movingNoise);
 			// Map the overlap region from original image space to downsampled NGF space
 			{
 				RegionType ngfOverlap;
@@ -862,7 +735,7 @@ namespace itk
 			}
 
 			m_NGF->ReinitializeSeed(this->GetMetricSamplingSeed(1));
-			m_NGF->SetPrecomputeGradient(this->m_NGFPrecomputeGradient);
+			m_NGF->SetPrecomputeGradient(precompute);
 			m_NGF->SetReferenceAdjoint(this->m_NGFReferenceAdjoint);
 			m_NGF->SetUseBSplineGridCache(this->m_NGFUseBSplineGridCache);
 			m_NGF->Initialize();
@@ -2453,4 +2326,3 @@ namespace itk
 } // end namespace itk
 
 #endif
-

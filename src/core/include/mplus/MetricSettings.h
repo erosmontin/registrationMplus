@@ -53,10 +53,12 @@ struct MetricSettings
   bool cuda = false;
 
   unsigned int miBins = 64;
+  bool mattesV4 = false;
   unsigned int nmiBins = 64;
   bool explicitPDFDerivatives = false;
   double fixedEta = -1.0;  // -1: automatic estimation
   double movingEta = -1.0; // -1: automatic estimation
+  bool uniformForegroundEta = false;
   int ngfEvaluator = 0;
   // NGF grid spacing (mm). Never finer than the working image spacing (see Registration).
   std::vector<double> ngfSpacing{ 4.0, 4.0, 4.0 };
@@ -106,6 +108,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
     throw std::invalid_argument("ConfigureMetric: null metric");
   metric->SetUseCachingOfBSplineWeights(s.useBSplineWeightCaching);
   metric->SetUseExplicitPDFDerivatives(s.explicitPDFDerivatives);
+  metric->SetUseMattesV4(s.mattesV4);
   metric->SetNumberOfThreads(s.threads);
   metric->SetSamplingSeed(s.seed);
   metric->SetFixedSampler(static_cast<int>(s.sampler));
@@ -124,6 +127,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
 
   metric->SetFixedEta(s.fixedEta);
   metric->SetMovingEta(s.movingEta);
+  metric->SetUniformForegroundEta(s.uniformForegroundEta);
   metric->SetEvaluator(s.ngfEvaluator);
   metric->SetLambda(s.ngf.weight);
   metric->SetLambdaDerivative(s.ngf.derivative);
@@ -132,8 +136,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   metric->SetNGFPrecomputeGradient(s.ngfPrecompute);
   metric->SetNGFReferenceAdjoint(s.ngfReferenceAdjoint);
   metric->SetNGFUseBSplineGridCache(s.ngfBSplineGridCache);
-  if ((s.ngf.weight != 0.0 || s.ngf.derivative != 0.0) && (s.fixedEta == -1.0 || s.movingEta == -1.0))
-    metric->SetAutoEstimateEta(true);
+  metric->SetAutoEstimateEta(false); // Each negative coefficient requests its own estimate.
 
   metric->SetMSENumberOfSamples(SampleCount(s.mse.sampling, numberOfPixels));
   metric->SetNormalizeMSE(s.normalizeMSE);

@@ -229,6 +229,8 @@ Performance options (milestone 07). All are optional, and the defaults reproduce
 | Key | Values (default first) | Effect |
 |---|---|---|
 | `metric.sampler` | `random`, `stratified`, `gradient` | Fixed MI/NMI sample selection; `gradient` uses `sampler_gradient_fraction` (0.5) of samples weighted by the fixed-image gradient magnitude |
+| `metric.mi_implementation` | `legacy`, `v4` | Opt-in ITK5 Mattes v4, with a sign adapter for existing optimizers; see limitations below |
+| `metric.ngf_eta_estimator` | `legacy`, `foreground` | First capped foreground voxels, or deterministic samples spanning all foreground ranks |
 | `metric.ngf_bspline_cache` | `true`, `false` | Cache B-spline weights per grid point for NGF warping |
 | `metric.ngf_reference_adjoint` | `false`, `true` | Use the slower reference NGF adjoint (validation only) |
 | linear `optimizer.type` | `rsgd`, `lbfgs` | `lbfgs` requires `scales: physical_shift`; options `line_search_accuracy` (0.9) and `default_step_length` (1.0) |
@@ -240,6 +242,95 @@ evaluation from convergence. The `mplus_bench` tool measures the cost per evalua
 term. In milestone 07 tests, `stratified`/`gradient` sampling, `physical_shift` scales, `lbfgs`
 and `cuda` showed no robust accuracy or speed gain over the defaults. They are kept for
 experiments.
+
+#### ITK5 Mattes migration gate
+
+The build and installed package require ITK 5.4.8 or newer. Obsolete ITK4 transform-I/O
+branches are removed; historical ITK4 stays on branch `1.3`. Legacy metric algorithms,
+NMI, NGF, label distances and optimizers remain available. Boost is still needed only
+for the optional legacy CLIs.
+
+`mi_implementation: "v4"` selects maintained
+`itk::MattesMutualInformationImageToImageMetricv4`. The adapter preserves the existing
+sampler/seed and hard/soft ROI policy, negates v4's descent direction to obtain `dE/dp`,
+and leaves independent Mplus value/derivative weights, scales and composition unchanged.
+It currently requires linear image interpolation. Existing CLI/JSON/Python interfaces
+share this native implementation; NMI is unaffected.
+
+This is **not an exact-objective replacement**: ITK v4 determines the fixed histogram
+range from sampled points, whereas legacy Mattes uses the buffered image (or hard mask).
+Its sparse point coordinates are float, including on oblique grids. Both paths use
+central-difference image gradients rather than exact linear-cell derivatives for arbitrary
+images. Finite-difference checks on a multilinear fixture verify sign and scaling without
+that interpolation approximation; no general claim of exact derivative equivalence is made.
+`explicit_pdf_derivatives` and B-spline weight caching still control the legacy path;
+native v4 manages its own derivatives and does not use the legacy weight cache.
+
+On one 32³ known-deformation phantom (seed 42, 4 threads, identical budgets; 3 repeats):
+
+| Measurement | Legacy | v4 |
+|---|---:|---:|
+| Similarity stage median | 0.213 s / 13 evaluations | 0.147 s / 12 evaluations |
+| B-spline stage median | 1.798 s / 71 evaluations | 10.870 s / 71 evaluations |
+| Whole registration median (range) | 2.029 s (1.935–2.083) | 11.081 s (11.037–11.270) |
+| Mean mapping error, similarity / final | 0.224 / 0.707 mm | 0.228 / 0.209 mm |
+| Peak RSS | 16–17 MiB | 629 MiB |
+
+Both B-spline runs reached the evaluation budget, **not convergence**. The legacy B-spline
+step worsened mapping error despite improving its objective. Neither result establishes
+a general accuracy advantage. Warm value+derivative measurements (3 calls, 4 threads) were
+13.56 / 11.67 ms for similarity and 30.40 / 244.26 ms for B-spline (legacy / v4).
+At 1 thread they were 12.23 / 14.53 ms and 32.79 / 218.78 ms: no useful B-spline scaling.
+V4 eliminates repeated Jacobians per histogram bin but still uses dense
+parameters × bins² storage and dense parameter loops for B-splines.
+**Keep legacy as default**, especially for deformable registration.
+
+The modern `RegularStepGradientDescentOptimizerv4` and `ImageRegistrationMethodv4`
+offer native scales estimators, physical-unit pyramids and transform adaptors. Replacing
+the current driver would require bridging every Mplus component's derivative convention
+and reproducing the existing residual prewarp/composition. That unvalidated migration is
+deferred; no optimizer, multiresolution schedule or convergence criterion changes here.
+
+#### Automatic NGF noise coefficient versus effective eta
+
+`fixed_eta` / `moving_eta` are historical names for the **noise coefficient** `c`.
+A negative value requests estimation for that image; explicit values are no longer
+overwritten merely because the other image requests estimation. Initialization no longer
+mutates these settings, so a reused metric re-estimates correctly at a new level.
+The explicit C++ `SetAutoEstimateEta(true)` override still forces estimation of both
+coefficients for legacy callers; the JSON API uses the per-image negative-value requests.
+
+Both images are resampled to the existing NGF working grid and independently min/max
+normalized to [0,1]. Foreground means intensity strictly above 5% of the normalized
+range, not an anatomical mask. The legacy median uses the first
+`max(20000, floor(0.05 * total_voxels))` foreground voxels, capped by availability.
+Thus the former `fg voxels: 20000/20000` meant sampled / budget, **not foreground / image**.
+The optional `foreground` estimator spreads the same sample budget across foreground ranks,
+removing the leading-raster bias without randomness. C++ `GetFixedNoiseEstimate()` and
+`GetMovingNoiseEstimate()` expose actual sampled, foreground and total counts. Routine
+estimator messages are removed; degenerate-image warnings remain explicit.
+
+The objective uses `eta_effective = c * mean(norm(gradient))` over the **full NGF field**.
+The coefficient is estimated once per `Initialize()`/level, not per optimizer evaluation.
+Fixed NGF/eta are cached; warp-then-gradient moving eta is recomputed only when parameters
+change. Its existing dynamic-eta chain rule is unchanged. Precomputed NGF retains its
+accepted approximation and fixed native moving-field eta.
+
+In the focused padding/reflection test, legacy coefficients were 0.001487 / 0.038866
+after reversing voxel order; `foreground` returned 0.016860 in both orders and with added
+background. Here the effective eta was 0.000774, not 0.016860. This does **not** make the
+objective invariant to FOV, cropping or resolution: background dilutes the full-field
+mean, cropping changes tissue/range, and spacing/resampling changes gradients.
+Known moving-grid/FOV limitations remain documented in the roadmap, not silently fixed.
+
+Focused native checks are `mattes_v4_regression` and `ngf_eta_regression`.
+The short recovery comparison can be reproduced with
+`build-itk5/tests/mattes_v4_regression registration legacy 4` and the same command
+with `v4`; each reports JSON with timings, memory, recovery and optimizer stop reasons.
+For owner-run Dixon profiling, `mplus_bench` accepts
+`--mi-implementation legacy|v4` in addition to the existing config/image/stage options.
+The profiler's similarity perturbation now targets translation parameters 3/4, not
+parameter 6 (scale); old similarity microbench timings are not a like-for-like baseline.
 
 ### Python API (`mplus`, nanobind)
 

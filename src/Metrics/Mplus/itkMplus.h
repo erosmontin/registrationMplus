@@ -6,6 +6,8 @@ Eta is defined as the Habe rdefinition of NGF, different by the itk implemntatio
 
 #include "itkImageToImageMetric.h"
 #include "itkMattesMutualInformationImageToImageMetric.h"
+#include "itkMplusMattesMetric.h"
+#include "NGFNoiseEstimate.h"
 #include "../NGF/NGFImageMetric/NGFImageToImageMetric/Code/itkNormalizedGradientFieldImageToImageMetric.h"
 #include "itkLinearInterpolateImageFunction.h"
 #include "itkVectorLinearInterpolateImageFunction.h"
@@ -66,6 +68,9 @@ public:
 
 	itkGetMacro( UseExplicitPDFDerivatives, bool);
 	itkSetMacro( UseExplicitPDFDerivatives, bool);
+
+	void SetUseMattesV4(bool value) { m_MA->SetUseV4(value); }
+	bool GetUseMattesV4() const { return m_MA->GetUseV4(); }
 
 	/** Derivative merge mode:
 	 *   0 = consistent weighted sum (safe for LBFGS-B, default)
@@ -139,6 +144,10 @@ public:
 
 	itkGetMacro( AutoEstimateEta, bool );
 	itkSetMacro( AutoEstimateEta, bool );
+	itkSetMacro( UniformForegroundEta, bool );
+	itkGetConstMacro( UniformForegroundEta, bool );
+	const mplus::NGFNoiseEstimate & GetFixedNoiseEstimate() const { return m_FixedNoiseEstimate; }
+	const mplus::NGFNoiseEstimate & GetMovingNoiseEstimate() const { return m_MovingNoiseEstimate; }
 
 	itkGetMacro( NumberOfThreads, unsigned int);
 	itkSetMacro( NumberOfThreads, unsigned int);
@@ -467,6 +476,9 @@ protected:
 	int  m_DerivativeMode;     // 0=consistent, 1=normalized, 2=main-metric
 	int  m_MainMetricIndex;    // 0=MI,1=NGF,2=MSE,3=NC,4=Label,5=GD,6=NMI
 	bool   m_AutoEstimateEta;
+	bool   m_UniformForegroundEta = false;
+	mplus::NGFNoiseEstimate m_FixedNoiseEstimate;
+	mplus::NGFNoiseEstimate m_MovingNoiseEstimate;
 	bool m_ComputeOverlap;
 	bool m_NGFPrecomputeGradient;
 	bool m_NGFReferenceAdjoint;
@@ -537,7 +549,7 @@ protected:
 		const std::uint64_t seed = static_cast<std::uint64_t>(m_SamplingSeed) + stream;
 		return static_cast<int>(seed % static_cast<std::uint64_t>(std::numeric_limits<int>::max()));
 	}
-	typedef MattesMutualInformationImageToImageMetric<FixedImageType,MovingImageType> MattesType;
+	typedef MplusMattesMetric<FixedImageType,MovingImageType> MattesType;
 	typedef NormalizedGradientFieldImageToImageMetric<FixedImageType,MovingImageType> NGFType;
 	typedef LinearInterpolateImageFunction<FixedImageType,double > LFType;
 	typedef MplusMeanSquaresImageToImageMetric<FixedImageType,MovingImageType> MSEType;

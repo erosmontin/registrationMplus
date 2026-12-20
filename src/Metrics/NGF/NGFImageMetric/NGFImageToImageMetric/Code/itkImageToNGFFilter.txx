@@ -9,6 +9,7 @@ NS_BEGIN(itk)
 template <class TInputImage>
 ImageToNGFFilter<TInputImage>::ImageToNGFFilter()//:m_Noise(-1.0)
 {
+	m_Noise = -1.0;
 	m_EffectiveEta = 0.0;
 	m_PreserveRawGradient = false;
 }

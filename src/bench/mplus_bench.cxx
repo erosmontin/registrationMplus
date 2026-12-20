@@ -4,6 +4,7 @@
 //             [--size n] [--spacing mm] [--evals N] [--threads t] [--terms all,mi,ngf,...]
 //             [--ngf-reference-adjoint 0|1] [--ngf-bspline-cache 0|1]
 //             [--sampler config|random|stratified|gradient]
+//             [--mi-implementation config|legacy|v4]
 //
 // Without -f/-m an analytical phantom is used. For each term the metric is configured exactly as
 // Registration::RunLevel does for the chosen stage/level, the transform is set to a fixed
@@ -102,7 +103,7 @@ int main(int argc, char ** argv)
   std::map<std::string, std::string> a{ { "stage", "0" },  { "level", "-1" }, { "size", "96" }, { "spacing", "1.0" },
                                         { "evals", "10" }, { "threads", "" }, { "terms", "all" },
                                         { "ngf-reference-adjoint", "0" }, { "ngf-bspline-cache", "1" },
-                                        { "sampler", "config" } };
+                                        { "sampler", "config" }, { "mi-implementation", "config" } };
   for (int i = 1; i + 1 < argc; i += 2)
   {
     std::string k = argv[i];
@@ -163,8 +164,9 @@ int main(int argc, char ** argv)
       mplus::InitializeLinearTransform(l.GetPointer(), mplus::Initializer::Geometry, fixedFull.GetPointer(),
                                        movingFull.GetPointer());
       auto p = l->GetParameters();
-      p[p.size() - 3] += 1.0;
-      p[p.size() - 2] -= 0.5;
+      const unsigned int translation = stage.kind == mplus::TransformKind::Affine ? 9 : 3;
+      p[translation] += 1.0;
+      p[translation + 1] -= 0.5;
       l->SetParameters(p);
       transform = l;
     }
@@ -179,6 +181,12 @@ int main(int argc, char ** argv)
     for (const std::string & term : Split(a["terms"]))
     {
       mplus::MetricSettings settings = OnlyTerm(stage.metric, term);
+      if (a["mi-implementation"] != "config")
+      {
+        if (a["mi-implementation"] != "legacy" && a["mi-implementation"] != "v4")
+          throw std::invalid_argument("--mi-implementation: expected config, legacy or v4");
+        settings.mattesV4 = a["mi-implementation"] == "v4";
+      }
       if (a["sampler"] != "config")
         settings.sampler = mplus::detail::OneOf(a["sampler"], a["sampler"], mplus::detail::SamplerNames());
       const auto t0 = Clock::now();
@@ -217,6 +225,7 @@ int main(int argc, char ** argv)
                                 { "ngf_reference_adjoint", a["ngf-reference-adjoint"] == "1" },
                                 { "ngf_bspline_cache", a["ngf-bspline-cache"] == "1" },
                                 { "sampler", mplus::detail::NameOf(settings.sampler, mplus::detail::SamplerNames()) },
+                                { "mi_implementation", settings.mattesV4 ? "v4" : "legacy" },
                                 { "setup_s", setup },
                                 { "value_ms", 1e3 * Median(tv) },
                                 { "value_derivative_ms", 1e3 * Median(tvd) },

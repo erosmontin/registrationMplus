@@ -2,7 +2,7 @@ set(MPLUS_NATIVE_TESTS
   metric_config_regression disabled_metric_regression sampling_seed_regression
   ngf_kernel_derivative_regression mplus_transform_derivative_regression
   registration_core_regression ngf_adjoint_fast_regression sampler_regression
-  optimizer_regression cuda_distance_regression)
+  optimizer_regression cuda_distance_regression mattes_v4_regression ngf_eta_regression)
 
 foreach(test ${MPLUS_NATIVE_TESTS})
   add_executable(${test} ${test}.cxx)
