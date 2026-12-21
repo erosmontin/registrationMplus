@@ -18,6 +18,7 @@ Eta is defined as the Habe rdefinition of NGF, different by the itk implemntatio
 #include "itkGradientDifferenceImageToImageMetric.h"
 #include "itkNMIFromMattes.h"
 #include <map>
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -230,6 +231,15 @@ public:
 	itkSetMacro( UseCUDA, bool);
     void SetCudaExecutionOptions(bool automatic, mplus::cuda::Options options)
     { m_CudaAutomatic=automatic; m_CudaOptions=options; }
+    // Optional snapshot of the last joint value/gradient evaluation. No extra
+    // metric evaluations and no optimizer observer side effects.
+    using MetricDiagnostics=std::map<std::string,std::array<double,3>>;
+    void SetMetricDiagnostics(bool enabled) { m_MetricDiagnosticsEnabled=enabled; }
+    bool GetMetricDiagnostics() const { return m_MetricDiagnosticsEnabled; }
+    const MetricDiagnostics& GetMetricDiagnosticTerms() const { return m_MetricDiagnosticTerms; }
+    const typename Superclass::ParametersType& GetMetricDiagnosticParameters() const { return m_MetricDiagnosticParameters; }
+    void AddMetricDiagnostic(const std::string& name,double value,double rawNorm,double effectiveNorm) const
+    { if(m_MetricDiagnosticsEnabled)m_MetricDiagnosticTerms[name]={{value,rawNorm,effectiveNorm}}; }
     void SetHybridExecution(bool enabled,const std::map<std::string,std::string>& backends)
     { m_CudaHybrid=enabled;m_ComponentBackends=backends; }
     bool ComponentCuda(const std::string& name) const
@@ -535,6 +545,9 @@ protected:
 	double       m_SamplerGradientFraction;
 	bool         m_UseCUDA;
     bool m_CudaAutomatic=false;
+    bool m_MetricDiagnosticsEnabled=false;
+    mutable MetricDiagnostics m_MetricDiagnosticTerms;
+    mutable ParametersType m_MetricDiagnosticParameters;
     bool m_CudaHybrid=false;
     std::map<std::string,std::string> m_ComponentBackends;
     mplus::cuda::Options m_CudaOptions;

@@ -50,7 +50,7 @@ register options:
   -p, --preset NAME           stage plan when the config has no stages (default similarity+bspline)
       --threads N             worker threads (default 4)
       --seed N                sampling seed (default 42)
-      --backend NAME          compute backend (cpu)
+      --backend NAME          compute backend (cpu|cuda|hybrid|auto)
       --fixed-labels FILE     fixed label map
       --moving-labels FILE    moving label map
       --warped-labels FILE    moving labels resampled with nearest neighbour
@@ -255,6 +255,12 @@ int Register(int argc, char ** argv)
                 << "  coefficients " << r.coefficientSize << "  regularization " << r.regularizationValue
                 << " (" << r.regularizationSamples << " samples)  execution: " << r.execution
                 << "  CUDA owned peak " << r.cudaStatistics.peakOwnedBytes << " bytes" << std::endl;
+
+  if(!quiet)for(const auto & r:result.reports)if(!r.metricDiagnostics.empty())
+  {
+    std::cout<<"  diagnostics: last joint evaluation, at returned parameters="<<r.diagnosticsAtReturnedParameters<<std::endl;
+    for(const auto & term:r.metricDiagnostics)std::cout<<"    "<<term.first<<" value="<<term.second[0]<<" raw_gradient_norm="<<term.second[1]<<" effective_gradient_norm="<<term.second[2]<<std::endl;
+  }
 
   if(!config.outputs.backwardTransform.empty()) mplus::WriteTransform(config.outputs.backwardTransform,result.backward);
   if(!config.outputs.inverseTransform.empty())

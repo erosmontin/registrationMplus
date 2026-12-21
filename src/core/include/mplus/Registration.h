@@ -116,6 +116,9 @@ struct LevelReport
   double seconds = 0.0;
   std::string execution;
   cuda::Statistics cudaStatistics;
+  std::map<std::string,std::array<double,3>> metricDiagnostics;
+  bool diagnosticsAtReturnedParameters=false;
+  std::size_t regularizerCachedBytes=0;
   itk::Vector<double,3> knotSpacingMM{};
   itk::Size<3> meshSize{};
   itk::Size<3> coefficientSize{};
@@ -388,6 +391,9 @@ private:
     report.execution=metric->GetExecutionDescription();
     if(stage.regularization.Enabled()) report.execution+="; CPU spatial regularization";
     report.cudaStatistics=metric->GetCudaStatistics();
+    report.metricDiagnostics=metric->GetMetricDiagnosticTerms();
+    report.diagnosticsAtReturnedParameters=metric->GetMetricDiagnosticParameters()==last;
+    report.regularizerCachedBytes=metric->regularizer.CachedBytes();
     result.reports.push_back(report);
   }
 

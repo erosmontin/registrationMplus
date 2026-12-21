@@ -91,6 +91,7 @@ namespace itk
 		m_FixedSampler = 0;
 		m_UseCUDA = false;
 		m_NumberOfEvaluations = 0;
+        m_MetricDiagnosticTerms.clear();m_MetricDiagnosticParameters.SetSize(0);
 		m_SamplerGradientFraction = 0.5;
 		m_FixedImageThreshold   = 0.0;
 		m_UseFixedImageThreshold = false;
@@ -1784,6 +1785,18 @@ namespace itk
 			this->m_LastValNMI   *= this->m_ScaleNMI;
 		}
         this->m_LastValTotal=Value;
+        if(m_MetricDiagnosticsEnabled)
+        {
+            m_MetricDiagnosticParameters=parameters;m_MetricDiagnosticTerms.clear();
+            const std::pair<const char*,double> terms[]={{"MI",m_LastValMI},{"NGF",m_LastValNGF},{"MSE",m_LastValMSE},
+                {"GD",m_LastValGD},{"NC",m_LastValNC},{"NMI",m_LastValNMI},{"Label",m_LastValLabel}};
+            for(const auto & term:terms)
+            {
+                const auto raw=m_LastDerivativeStats.find(term.first),weighted=m_LastWeightedDerivativeStats.find(term.first);
+                AddMetricDiagnostic(term.first,term.second,raw==m_LastDerivativeStats.end()?0:raw->second.norm,
+                    weighted==m_LastWeightedDerivativeStats.end()?0:weighted->second.norm);
+            }
+        }
 	}
 
 	template <class TImageType, class TMovingImage>

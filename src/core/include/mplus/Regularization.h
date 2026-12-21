@@ -253,7 +253,13 @@ public:
   void GetDerivative(const ParametersType & p, DerivativeType & g) const override
   { Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g); }
   void GetValueAndDerivative(const ParametersType & p, MeasureType & v, DerivativeType & g) const override
-  { Superclass::GetValueAndDerivative(p,v,g); v += regularizer.Evaluate(p,&g); }
+  {
+    Superclass::GetValueAndDerivative(p,v,g);
+    if(!this->GetMetricDiagnostics()){v+=regularizer.Evaluate(p,&g);return;}
+    const auto imageGradient=g;const double value=regularizer.Evaluate(p,&g);v+=value;
+    double norm=0;for(unsigned int i=0;i<g.Size();++i){const double delta=g[i]-imageGradient[i];norm+=delta*delta;}
+    this->AddMetricDiagnostic("regularization",value,std::sqrt(norm),std::sqrt(norm));
+  }
 protected:
   RegularizedMetric() = default;
 };

@@ -371,7 +371,18 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     cuda["peak_owned_bytes"]=cs.peakOwnedBytes;cuda["allocations"]=cs.allocations;
     cuda["evaluations"]=cs.evaluations;cuda["uploaded_bytes"]=cs.uploadedBytes;cuda["downloaded_bytes"]=cs.downloadedBytes;
     cuda["upload_ms"]=cs.uploadMS;cuda["compute_ms"]=cs.computeMS;cuda["download_ms"]=cs.downloadMS;
+    cuda["compute_capability"]=std::array<int,2>{cs.computeMajor,cs.computeMinor};
+    cuda["total_device_bytes"]=cs.totalDeviceBytes;cuda["free_device_bytes_at_initialization"]=cs.freeDeviceBytesAtInitialization;
+    cuda["runtime_version"]=cs.runtimeVersion;cuda["driver_version"]=cs.driverVersion;
     d["cuda"]=cuda;
+    if(!r.metricDiagnostics.empty())
+    {
+      nb::dict terms;
+      for(const auto & item:r.metricDiagnostics){nb::dict term;term["weighted_value"]=item.second[0];term["raw_gradient_norm"]=item.second[1];term["effective_gradient_norm"]=item.second[2];terms[nb::str(item.first.c_str())]=term;}
+      nb::dict diagnostics;diagnostics["scope"]="last_joint_value_gradient_evaluation";
+      diagnostics["at_returned_parameters"]=r.diagnosticsAtReturnedParameters;diagnostics["terms"]=terms;d["metric_diagnostics"]=diagnostics;
+    }
+    d["regularizer_cached_bytes"]=r.regularizerCachedBytes;
     d["knot_spacing_mm"] = std::array<double,3>{r.knotSpacingMM[0],r.knotSpacingMM[1],r.knotSpacingMM[2]};
     d["mesh_size"] = std::array<std::size_t,3>{r.meshSize[0],r.meshSize[1],r.meshSize[2]};
     d["coefficient_size"] = std::array<std::size_t,3>{r.coefficientSize[0],r.coefficientSize[1],r.coefficientSize[2]};
@@ -403,7 +414,18 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     cuda["peak_owned_bytes"]=cs.peakOwnedBytes;cuda["allocations"]=cs.allocations;cuda["evaluations"]=cs.evaluations;
     cuda["uploaded_bytes"]=cs.uploadedBytes;cuda["downloaded_bytes"]=cs.downloadedBytes;
     cuda["upload_ms"]=cs.uploadMS;cuda["compute_ms"]=cs.computeMS;cuda["download_ms"]=cs.downloadMS;
+    cuda["compute_capability"]=std::array<int,2>{cs.computeMajor,cs.computeMinor};
+    cuda["total_device_bytes"]=cs.totalDeviceBytes;cuda["free_device_bytes_at_initialization"]=cs.freeDeviceBytesAtInitialization;
+    cuda["runtime_version"]=cs.runtimeVersion;cuda["driver_version"]=cs.driverVersion;
     d["cuda"]=cuda;
+    if(!r.metricDiagnostics.empty())
+    {
+      nb::dict terms;
+      for(const auto & item:r.metricDiagnostics){nb::dict term;term["weighted_value"]=item.second[0];term["raw_gradient_norm"]=item.second[1];term["effective_gradient_norm"]=item.second[2];terms[nb::str(item.first.c_str())]=term;}
+      nb::dict diagnostics;diagnostics["scope"]="last_joint_value_gradient_evaluation";
+      diagnostics["at_returned_parameters"]=r.diagnosticsAtReturnedParameters;diagnostics["terms"]=terms;d["metric_diagnostics"]=diagnostics;
+    }
+    d["regularizer_cached_bytes"]=r.regularizerCachedBytes;
     backwardReports.append(d);
   }
   extra["backward_reports"]=backwardReports;

@@ -136,6 +136,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
     throw std::invalid_argument("ConfigureMetric: null metric");
   s.ValidateExecution();
   metric->SetHybridExecution(s.cudaHybrid,s.backends);
+  metric->SetMetricDiagnostics(s.diagnostics);
   metric->SetUseCachingOfBSplineWeights(s.useBSplineWeightCaching);
   metric->SetUseExplicitPDFDerivatives(s.explicitPDFDerivatives);
   metric->SetUseMattesV4(s.mattesV4);

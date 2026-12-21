@@ -119,3 +119,10 @@ to exceed 30 seconds is normally an immutable standalone owner-run handoff, with
 configs/fingerprints, structured results, logs and resumability. No polling or
 waiting for owner runs. Commit each independent correction and update roadmap;
 report unvalidated gates honestly, retain simple shared interfaces.
+
+Hybrid/resource sub-gate: short combined CPU MI/NMI + CUDA MSE/NGF + CPU
+regularization parity PASS; CPU-only fallback and shared interfaces verified.
+Auto stays CPU with no accepted workload/hardware evidence; per-context caps are
+not a whole-registration memory limit. Do not claim global shared image storage,
+NGF trajectory acceptance or accelerated SVF. Stop for the frozen owner Dixon
+robustness/anatomical pair before advancing invalid trajectories.

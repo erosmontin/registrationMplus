@@ -433,7 +433,7 @@ struct BSplineMSE::Impl
       voxels=CheckedBytes(voxels,g.size[a]);
     }
     // Bound device storage before staging support arrays. No dense Jacobian.
-    const auto estimate=CheckedBytes(voxels,sizeof(float))+CheckedBytes(n,480)+CheckedBytes(nc,40);
+    const auto estimate=CheckedBytes(voxels,sizeof(float))+CheckedBytes(n,480)+CheckedBytes(nc,64)+64;
     context.RequireMemory(estimate);
     cudaFuncAttributes attributes{};Check(cudaFuncGetAttributes(&attributes,EvaluatePoints));
     const auto support=BuildCubicSupport(samples,nc);row=support.row;plane=support.plane;

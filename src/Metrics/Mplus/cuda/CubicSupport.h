@@ -22,7 +22,10 @@ struct CubicSupport
 };
 inline CubicSupport BuildCubicSupport(const std::vector<Sample>& samples,std::size_t nc)
 {
-  CubicSupport out;const auto n=samples.size();out.bases.assign(n,-1);if(n>std::numeric_limits<std::size_t>::max()/12)throw std::overflow_error("cubic cache size overflow");out.factors.assign(n*12,0);out.offsets.assign(nc+1,0);
+  const auto n=samples.size();
+  if(!nc || nc>static_cast<std::size_t>(std::numeric_limits<int>::max()) || n>static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    throw std::invalid_argument("CUDA cubic support dimensions exceed integer range");
+  CubicSupport out;out.bases.assign(n,-1);if(n>std::numeric_limits<std::size_t>::max()/12)throw std::overflow_error("cubic cache size overflow");out.factors.assign(n*12,0);out.offsets.assign(nc+1,0);
   const double tolerance=128*std::numeric_limits<double>::epsilon();
   const auto fail=[](std::size_t i,int k,const char * why,int index,double weight) {
     std::ostringstream text;text.precision(17);text<<"CUDA invalid cubic support cache: sample "<<i<<" corner "<<k<<" "<<why<<" index="<<index<<" weight="<<weight;
@@ -39,6 +42,10 @@ inline CubicSupport BuildCubicSupport(const std::vector<Sample>& samples,std::si
     const long long row=static_cast<long long>(s.index[4])-s.index[0],plane=static_cast<long long>(s.index[16])-s.index[0];
     if(row<4 || plane<4*row || plane%row || nc%plane || (out.row && (out.row!=row || out.plane!=plane)))
       fail(i,0,"invalid grid strides",s.index[0],s.weight[0]);
+    if(s.index[0]<0 || s.index[0]%row>row-4 || (s.index[0]%plane)/row>plane/row-4 ||
+       static_cast<std::size_t>(s.index[0]/plane)+3>=nc/plane)
+      fail(i,0,"support crosses coefficient boundary",s.index[0],s.weight[0]);
+    for(double coordinate:s.point)if(!std::isfinite(coordinate))fail(i,0,"nonfinite physical point",s.index[0],s.weight[0]);
     out.row=row;out.plane=plane;out.bases[i]=s.index[0];
     double f[12]{},mass=0;
     for(int k=0;k<64;++k)

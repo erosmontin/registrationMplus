@@ -124,7 +124,9 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
       r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.value=value;r.seconds=seconds;
       r.stopCondition=optimizer->GetStopConditionDescription();r.meshSize=t->GetTransformDomainMeshSize();
       r.execution=m->GetExecutionDescription()+"; CPU inverse consistency and regularization";
-      r.cudaStatistics=m->GetCudaStatistics();
+      r.cudaStatistics=m->GetCudaStatistics();r.metricDiagnostics=m->GetMetricDiagnosticTerms();
+      r.diagnosticsAtReturnedParameters=m->GetMetricDiagnosticParameters()==t->GetParameters();
+      r.regularizerCachedBytes=m->regularizer.CachedBytes();
       r.coefficientSize=t->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();
       for(int a=0;a<3;++a)r.knotSpacingMM[a]=t->GetTransformDomainPhysicalDimensions()[a]/r.meshSize[a];
       r.regularizationValue=m->regularizer.Evaluate(t->GetParameters());r.regularizationSamples=m->regularizer.Samples();return r;

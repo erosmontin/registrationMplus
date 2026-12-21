@@ -15,8 +15,9 @@ and publication remain owner-controlled.
 | 21.0 | Existing CUDA audit, small CPU profile, architecture and test plan | Accepted by owner 2026-12-21 |
 | 21.1 | Shared device/stream/memory/capability infrastructure; B-spline evaluation, interpolation and sparse derivatives | Accepted by owner 2026-12-21; recovery limitation and RAM increase retained |
 | 21.2 | MI/NMI histograms and CPU-compatible derivatives | Owner-accepted parity/interfaces; M1200 workload speed/RAM FAIL retained; auto selects CPU |
-| 21.3 | NGF, automatic eta and explicit precomputed mode | In progress, authorized despite MI/NMI performance limitation |
-| 21.3h | Four execution modes, combined CPU/GPU derivatives and optional diagnostics | Pending after NGF |
+| 21.3 | NGF, automatic eta and explicit precomputed mode | Component parity PASS; final mapping parity FAIL; experimental, auto CPU |
+| 21.3h | Four execution modes, combined CPU/GPU derivatives and optional diagnostics | Targeted mixed objective, CPU-only and interfaces PASS; real-image owner gate pending |
+| 21.3r | Dixon cubic-cache robustness and regularization memory | Short checks PASS; owner real-image validation pending |
 | 21.4 | Label distance metrics and spatial bending/rigidity | Pending |
 | 21.5 | SVF scaling/squaring, actual integration derivatives and inverse consistency | Pending |
 | 21.6 | Historical debug visualization and adaptive snapshots / animation | Pending after SVF |
@@ -162,3 +163,11 @@ objective unchanged; no Dixon RSS claim until owner-run. Regularization/IC/joint
 symmetric/integrated SVF native derivatives PASS, each check capped30s. SVF guard
 preserved, rejection gains determinant/location diagnostics. Poor real symmetric
 trajectory and SVF rejection remain correctness limitations; no acceleration yet.
+
+Hybrid sub-gate: CPU MI/NMI + CUDA MSE/NGF + CPU bending/rigidity parity value
+4.02e-10/gradient1.82e-11; inherited directional FD discrepancy2.24e-4 remains.
+CPU-only hybrid exact parity, CLI/JSON/Nanobind/Pyable PASS, <30s/check; no timing
+claim. Optional last-joint-evaluation diagnostics with parameter provenance and
+runtime CC/free VRAM reporting. Auto CPU conservative, explicit mixed placement
+available. Owner validation pending; advanced acceleration/debug/calibration not
+started across this gate. See docs/hybrid_execution.md / validation/v21_hybrid.json.

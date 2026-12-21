@@ -90,7 +90,7 @@ bool MplusMeanSquaresImageToImageMetric<F,M>::PrepareCuda() const
         }
         return true;
 #else
-        if(m_CudaRequested) itkExceptionMacro("CUDA B-spline MSE requires MPLUS_ENABLE_CUDA=ON");
+        if(m_CudaRequested && !m_CudaAutomatic) itkExceptionMacro("CUDA B-spline MSE requires MPLUS_ENABLE_CUDA=ON");
         m_Execution="CPU MSE (auto: CPU-only build)";
 #endif
     }

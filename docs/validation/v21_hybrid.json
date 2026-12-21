@@ -1,0 +1,23 @@
+{
+  "status": "targeted PASS; owner Dixon validation pending",
+  "combined_max_value_error": 4.011746490562018e-10,
+  "combined_max_gradient_error": 1.813219973473279e-11,
+  "inherited_directional_FD_discrepancy_approx": 0.0002236,
+  "CPU_only_parity": "exact",
+  "tests": {
+    "hybrid-native.log": "combined CPU/hybrid value_error=4.0117464905620182e-10 gradient_max=1.813219973473279e-11 regularizer_cache_bytes=159744\nCUDA B-spline evaluation / linear interpolation / sparse transpose / MSE on Quadro M1200; CPU MI (auto: CPU; CUDA speed/RAM benefit unproven for MI/NMI); CUDA NGF warp / physical gradient / dynamic eta adjoint / sparse transpose on Quadro M1200 (CPU noise estimation and initialization); CPU NMI (auto: CPU; CUDA speed/RAM benefit unproven for MI/NMI)\nstep=0.001 FD_parity=2.5576873952104506e-08 inherited_total_FD_error=0.00022357105911674025\nstep=0.0001 FD_parity=2.2077895067695863e-07 inherited_total_FD_error=0.00022310593562146564\nhybrid targeted checks passed\n",
+    "hybrid-cpu.log": "combined CPU/hybrid value_error=0 gradient_max=0 regularizer_cache_bytes=159744\nCPU MSE (auto: CPU-only build); CPU MI (auto: CPU; CUDA speed/RAM benefit unproven for MI/NMI); CPU NGF (auto: CPU; CUDA performance unproven for NGF); CPU NMI (auto: CPU; CUDA speed/RAM benefit unproven for MI/NMI)\nstep=0.001 FD_parity=0 inherited_total_FD_error=0.00022354548240168448\nstep=0.0001 FD_parity=0 inherited_total_FD_error=0.00022288515682968501\nhybrid targeted checks passed\n",
+    "hybrid-support.log": "native cubic negative weights=1280 min=-1.1775482646583068e-16 factored max error=2.7755575615628914e-16\nfactored GPU mapping_error=1.4210854715202004e-14 owned_bytes=2061228\nsupport corruption checks passed\n",
+    "hybrid-cpu-support.log": "native cubic negative weights=1280 min=-1.1775482646583068e-16 factored max error=2.7755575615628914e-16\nsupport corruption checks passed\n",
+    "hybrid-pyable.log": ".\n----------------------------------------------------------------------\nRan 1 test in 4.488s\n\nOK\n",
+    "hybrid-cli.log": "mplus register: 1 stage(s), preset custom, 1 threads\n  bspline level 0  spacing 2 mm  iterations 2  evaluations 4  value -1.54732  0.356427 s  stop: Too many iterations. Iterations = 2\nLBFGSBOptimizer: Failed user requeset  knot spacing [12, 12, 12] mm  mesh [5, 5, 5]  coefficients [8, 8, 8]  regularization 0 (0 samples)  execution: CUDA B-spline evaluation / linear interpolation / sparse transpose / MSE on Quadro M1200; CPU MI (auto: CPU; CUDA speed/RAM benefit unproven for MI/NMI)  CUDA owned peak 1962520 bytes\n  diagnostics: last joint evaluation, at returned parameters=1\n    GD value=0 raw_gradient_norm=0 effective_gradient_norm=0\n    Label value=0 raw_gradient_norm=0 effective_gradient_norm=0\n    MI value=-1.54751 raw_gradient_norm=0.0551307 effective_gradient_norm=0.0385915\n    MSE value=0.000191155 raw_gradient_norm=0.000214295 effective_gradient_norm=8.57182e-05\n    NC value=0 raw_gradient_norm=0 effective_gradient_norm=0\n    NGF value=0 raw_gradient_norm=0 effective_gradient_norm=0\n    NMI value=0 raw_gradient_norm=0 effective_gradient_norm=0\n    regularization value=0 raw_gradient_norm=0 effective_gradient_norm=0\n  wrote transform build-v21-validation/hybrid-cli.tfm\n"
+  },
+  "limits": [
+    "No new timing or registration-quality acceptance",
+    "Auto CPU without matching accepted performance evidence",
+    "NGF end-to-end mapping parity failure remains",
+    "Per-context memory cap, not aggregate",
+    "SVF/symmetric real-image correctness unresolved",
+    "Diagnostics last joint evaluation, may differ from returned parameters"
+  ]
+}

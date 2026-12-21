@@ -34,7 +34,7 @@ int main(){try{
   double error=0;for(std::size_t i=0;i<samples.size();++i)for(int k=0;k<64;++k)error=std::max(error,std::abs(samples[i].weight[k]-support.Weight(i,k)));
   std::cout.precision(17);std::cout<<"native cubic negative weights="<<negatives<<" min="<<minimum<<" factored max error="<<error<<'\n';
   Require(negatives>0,"fixture must reproduce native signed boundary roundoff");Require(error<1e-14,"factorization error");
-  for(int failure=0;failure<4;++failure){auto bad=samples;switch(failure){case 0:bad[0].weight[0]=-.001;break;case 1:bad[0].weight[0]=std::numeric_limits<double>::quiet_NaN();break;case 2:bad[0].index[2]+=1;break;case 3:bad[0].weight[20]+=.01;break;}
+  for(int failure=0;failure<5;++failure){auto bad=samples;switch(failure){case 0:bad[0].weight[0]=-.001;break;case 1:bad[0].weight[0]=std::numeric_limits<double>::quiet_NaN();break;case 2:bad[0].index[2]+=1;break;case 3:bad[0].weight[20]+=.01;break;case 4:{const int shift=support.row-2-bad[0].index[0]%support.row;for(auto & index:bad[0].index)index+=shift;break;}}
     bool failed=false;try{mplus::cuda::BuildCubicSupport(bad,t->GetNumberOfParametersPerDimension());}catch(const std::invalid_argument&){failed=true;}Require(failed,"corrupt support accepted");}
 #ifdef MPLUS_WITH_CUDA
   image->FillBuffer(0);
