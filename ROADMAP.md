@@ -200,3 +200,21 @@ slightly worsens. No anatomical-quality acceptance. Symmetric/SVF excluded and
 remain unresolved. Detailed report: core docs/dixon_robustness_review.md; private
 structured extraction in runs/reviews/v21-dixon-robustness-01/review.json.
 Status PARTIAL PASS / OWNER REVIEW; no automatic advance, no tuning or reruns.
+
+
+Owner accepts Dixon robustness as PARTIAL PASS and authorizes continuation.
+NGF fixed-solution diagnosis and physical regularization scaling/optional quality
+safeguards next; preserve MI/MSE/hybrid/cache successes. Continue spatial CUDA,
+symmetric/SVF correctness/resources before acceleration, adaptive snapshots and
+quality-constrained time-budget calibration; unresolved experimental features do
+not indefinitely block independent development. No registration repetitions.
+
+NGF fixed-solution diagnosis: initial/CPU/CUDA saved states share bitwise warped
+intensities/raw physical gradients, matching noise and eta to6.3e-18. Confirmed
+CUDA dot-product accumulation precision differs from ITK; corrected to double
+accumulation of float products, then float result. Synthetic precision improves
+value1.31e-9→3.44e-15 / gradient2.60e-11→5.21e-18; five built-in kernels in both
+modes PASS. Real saved CPU-endpoint gradient agreement1.63e-19 after correction.
+No optimization rerun;7.35mm end-to-end failure not waived, NGF experimental and
+auto CPU. See docs/cuda_ngf.md / validation/v21_ngf_precision.json. Remaining work
+continues under owner partial acceptance without claiming trajectory correctness.

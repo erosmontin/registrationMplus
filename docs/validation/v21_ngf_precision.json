@@ -1,0 +1,17 @@
+{
+  "gate": "NGF dot-product precision correction; trajectory acceptance deferred",
+  "confirmed_bug": "float accumulation instead of ITK float products / double accumulation / float result",
+  "synthetic_before": {
+    "value_abs_error": 1.3113867769476428e-09,
+    "gradient_max_error": 2.5970492032942327e-11
+  },
+  "synthetic_after": {
+    "value_abs_error": 3.4416913763379853e-15,
+    "gradient_max_error": 5.204170427930421e-18
+  },
+  "all_five_kernels_dynamic_precomputed": "PASS",
+  "registrations_executed": 0,
+  "auto": "CPU",
+  "cuda_ngf": "experimental; no final trajectory acceptance",
+  "real_saved_state_precision": "local private reports; no patient artifacts committed"
+}

@@ -132,3 +132,17 @@ mapping parity PASS, NGF trajectory FAIL7.349mm. Memory reduction/absolute quali
 remain unmet; corrected bone-prior initialization does not remove compression or
 folds. See docs/dixon_robustness_review.md. Preserve completed evidence and stop
 for owner gate review; do not interpret successful process exits as acceptance.
+
+
+Owner continuation after robustness partial acceptance (2026-12-21): cache/budget,
+MI/MSE and short hybrid implementations are preserved. Investigate NGF with fixed
+saved initialization/CPU/CUDA solutions, physical geometry/composition, eta,
+interpolation and gradients; no repeated optimization. Confirmed bugs require
+short reproducing tests. Sensitivity alone requires evidence, not assumption;
+CUDA NGF remains experimental/auto CPU until acceptance. Review physical metric/
+regularizer gradient scales and optional quality rejection without default changes.
+Continue authorized roadmap milestones independently; unresolved experimental NGF
+and advanced real-image trajectories must be explicit limitations, not indefinite
+blocks to unrelated development. Calibration must reject unacceptable deformations.
+Only short checks; >30s experiments are resumable owner handoffs. No Oxford or
+successful-registration reruns, tuning, v2.0 edits, merge/tag/publication.

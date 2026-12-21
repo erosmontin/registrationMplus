@@ -66,3 +66,41 @@ Resource-budget failure/fallback, cache reuse/invalidation, voxel-knot parity,
 CPU-only, capped CLI and Pyable composition checks pass. Larger tests were not run.
 [Structured evidence](validation/v21_ngf_cuda.json) and original immutable results
 `build-v21-validation/ngf-comparison-20261221` retain both successes and failure.
+
+
+## Saved-image discrepancy investigation and precision correction
+
+Owner accepted the robustness batch as a partial pass. Read-only native inspection
+of initialization, cached CPU final and CUDA final states reproduced their original
+objectives using the same cached similarity prewarp and residual B-spline. Upstream
+maps differ by at most3.18e-14mm on64 physical probes. Warped float intensities and
+raw physical gradients match bitwise at all three states; noise estimates match,
+effective eta differs at most6.3e-18. Before correction, objective discrepancies
+were≤6.21e-11, gradient max≤1.01e-12. This is evidence of numerical trajectory
+sensitivity, not proof that a7.35mm final discrepancy is acceptable or uniquely
+explained by optimizer behavior.
+
+A confirmed implementation mismatch was found: `CovariantVector<float>::operator*`
+uses float products accumulated in double, then rounds once to float. CUDA NGF
+used float accumulation. Corrected the shared built-in kernel dot product; CPU
+objective, sampling, physical geometry, optimizer and defaults are unchanged.
+The existing tiny near-pi-direction phantom failed a new1e-12 precision condition
+before the fix (value1.31e-9, gradient2.60e-11); after the fix value3.44e-15,
+gradient5.21e-18. All five dynamic/precomputed native kernel checks pass after
+this relevant change, each test capped30s. No registrations were repeated.
+
+At the saved real CPU final state, corrected value error7.57e-14, gradient max
+1.63e-19. CPU evaluation reproduces the saved terminal objective exactly. Fixed
+parameter agreement is not an end-to-end trajectory acceptance: CUDA NGF remains
+experimental and excluded from auto. A future owner-only single changed-kernel
+NGF registration can assess that gate; do not rerun successful MI/MSE/bone cases.
+
+Tool: `build-v21-gpu/tests/saved_objective_inspect BATCH POINT OUTPUT.json`,
+POINT initialization/cpu/cuda/control/bone. It constructs no optimizer; validates
+this frozen one-level layout/composition; exports objective/gradient differences,
+warped/raw-field differences, noise/eta, or CPU image/prior gradient scale. With
+no arguments it runs only the shared tiny phantom precision check. Inspection
+buffer downloads are explicit and absent from normal registration. Private saved
+reports are under runs/reviews/v21-dixon-robustness-01/objectives[-dot-fixed]; native
+logs under build-v21-validation/ngf-{inspect,dot}*. Larger diagnostics must be
+standalone owner-run rather than weakening the30s bound.

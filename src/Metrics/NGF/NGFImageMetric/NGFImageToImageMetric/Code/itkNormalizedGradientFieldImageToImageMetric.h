@@ -27,9 +27,7 @@
 #include <itkZeroFluxNeumannBoundaryCondition.h>
 
 #include "../../../../Mplus/cuda/Execution.h"
-#ifdef MPLUS_WITH_CUDA
 #include "../../../../Mplus/cuda/BSplineMSE.h"
-#endif
 #include "itkMyDefines.h"
 #include "itkImageToNGFFilter.h" 
 #include "itkNGFMetricKernel.h" 
@@ -198,6 +196,24 @@ public:
     if(m_Cuda) return m_Cuda->Stats();
 #endif
     return {};
+  }
+
+  // Explicit developer diagnostics after a joint evaluation; never optimizer work.
+  mplus::cuda::NGFInspection InspectDynamicNGF() const
+  {
+#ifdef MPLUS_WITH_CUDA
+    if(m_Cuda)return m_Cuda->InspectNGF();
+#endif
+    if(m_PrecomputeGradient)throw std::invalid_argument("inspection requires dynamic NGF");
+    mplus::cuda::NGFInspection out;out.noise=m_MovingNGFEvaluator->GetNoise();
+    out.effectiveEta=m_MovingNGFEvaluator->GetEffectiveEta();
+    const auto input=m_MovingNGFEvaluator->GetInput();
+    const auto raw=m_MovingNGFEvaluator->GetRawGradient();
+    const auto n=input->GetBufferedRegion().GetNumberOfPixels();
+    out.warped.assign(input->GetBufferPointer(),input->GetBufferPointer()+n);
+    out.raw.resize(3*n);
+    for(std::size_t i=0;i<n;++i)for(int d=0;d<3;++d)out.raw[3*i+d]=raw->GetBufferPointer()[i][d];
+    return out;
   }
 
 protected:

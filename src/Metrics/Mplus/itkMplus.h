@@ -147,6 +147,7 @@ public:
 	itkSetMacro( AutoEstimateEta, bool );
 	itkSetMacro( UniformForegroundEta, bool );
 	itkGetConstMacro( UniformForegroundEta, bool );
+  auto GetNGFMetricForDiagnostics() const { return m_NGF; }
 	const mplus::NGFNoiseEstimate & GetFixedNoiseEstimate() const { return m_FixedNoiseEstimate; }
 	const mplus::NGFNoiseEstimate & GetMovingNoiseEstimate() const { return m_MovingNoiseEstimate; }
 

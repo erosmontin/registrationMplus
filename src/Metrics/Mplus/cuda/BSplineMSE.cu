@@ -291,7 +291,12 @@ __global__ void NGFRaw(const float * warped,std::size_t n,NGFSettings settings,f
 __global__ void NGFSetEta(const double * result,double noise,double * eta,int slot)
 { eta[slot]=result[0]*noise; }
 __device__ float DotF(const float * a,const float * b)
-{ float v=0;for(int d=0;d<3;++d)v+=a[d]*b[d];return v; }
+{
+  // ITK CovariantVector<float>::operator*: float products, double
+  // NumericTraits<float>::AccumulateType, then one rounding to float.
+  double v=0;for(int d=0;d<3;++d)v+=static_cast<double>(a[d]*b[d]);
+  return static_cast<float>(v);
+}
 __device__ double NGFKernel(int kind,const float * m,const float * f,float * derivative)
 {
   double mf=DotF(m,f),mm=DotF(m,m),ff=DotF(f,f),value=0;
@@ -532,6 +537,20 @@ void BSplineMSE::ConfigureNGF(NGFSettings settings,const std::vector<float> & fi
   if(settings.precomputed){p.ngfMoving=p.Allocate<float>(3*movingPixels);p.context.Upload(p.ngfMoving,movingVectors.data(),CheckedBytes(3*movingPixels,sizeof(float)));}
   p.context.Synchronize();
 }
+NGFInspection BSplineMSE::InspectNGF() const
+{
+  auto & p=*m_Impl;
+  if(!p.ngfFixed || p.ngf.precomputed)throw std::invalid_argument("NGF inspection requires dynamic NGF");
+  auto lock=p.context.Acquire();Context::DeviceScope scope(p.context.Stats().device);
+  NGFInspection out;out.noise=p.ngf.noise;
+  out.warped.resize(p.n);out.raw.resize(3*p.n);
+  p.context.Download(out.warped.data(),p.ngfWarped,sizeof(float)*p.n);
+  p.context.Download(out.raw.data(),p.ngfRaw,sizeof(float)*3*p.n);
+  p.context.Download(&out.effectiveEta,p.ngfEta,sizeof(double));
+  p.context.Synchronize();
+  return out;
+}
+
 double BSplineMSE::EvaluateNGF(const double * coefficients,double * derivative)
 {
   auto & p=*m_Impl;auto lock=p.context.Acquire();Context::DeviceScope scope(p.context.Stats().device);

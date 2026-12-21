@@ -39,3 +39,11 @@ add_test(NAME svf_regression COMMAND svf_regression)
 add_executable(svf_cost_regression svf_cost_regression.cxx)
 target_link_libraries(svf_cost_regression PRIVATE mplus_core)
 add_test(NAME svf_cost_regression COMMAND svf_cost_regression)
+
+# Explicit fixed-parameter diagnostic; patient invocation is never a CTest.
+add_executable(saved_objective_inspect saved_objective_inspect.cxx)
+target_link_libraries(saved_objective_inspect PRIVATE Mplus::core)
+set_target_properties(saved_objective_inspect PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+if(MPLUS_ENABLE_CUDA)
+  add_test(NAME ngf_saved_precision_phantom COMMAND saved_objective_inspect)
+endif()

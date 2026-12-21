@@ -31,6 +31,11 @@ struct NGFSettings
   int evaluator=0;
   bool precomputed=false;
 };
+struct NGFInspection
+{
+  double effectiveEta=0, noise=0;
+  std::vector<float> warped, raw;
+};
 struct Probe
 {
   double point[3]{}, value = 0, sensitivity[3]{};
@@ -53,6 +58,7 @@ public:
                     const std::vector<unsigned char> & metricRegion,
                     const std::vector<float> & movingVectors = {});
   double EvaluateNGF(const double * coefficients, double * derivative = nullptr);
+  NGFInspection InspectNGF() const; // explicit diagnostics only; downloads buffers
   std::vector<double> HistogramPDF() const; // explicit export only
   std::vector<Probe> Probes() const; // explicit testing/export only, never optimizer path
   const Statistics & Stats() const;
