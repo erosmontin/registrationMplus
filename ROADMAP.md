@@ -17,8 +17,8 @@ and publication remain owner-controlled.
 | 21.2 | MI/NMI histograms and CPU-compatible derivatives | Owner-accepted parity/interfaces; M1200 workload speed/RAM FAIL retained; auto selects CPU |
 | 21.3 | NGF, automatic eta and explicit precomputed mode | Component parity PASS; final mapping parity FAIL; experimental, auto CPU |
 | 21.3h | Four execution modes, combined CPU/GPU derivatives and optional diagnostics | Targeted mixed objective, CPU-only and interfaces PASS; real-image mixed objective not tested |
-| 21.3r | Dixon cubic-cache robustness and regularization memory | Three owner CUDA cache/budget cases PASS; NGF trajectory and quality FAIL |
-| 21.4 | Label distance metrics and spatial bending/rigidity | Pending |
+| 21.3r | Dixon cubic-cache robustness and regularization memory | Owner accepts PARTIAL PASS; NGF trajectory and anatomical quality unresolved |
+| 21.4 | Label distance metrics and spatial bending/rigidity | 21.4s unidirectional spatial CUDA targeted/phantom PASS; real performance pending; label objective work remains |
 | 21.5 | SVF scaling/squaring, actual integration derivatives and inverse consistency | Pending |
 | 21.6 | Historical debug visualization and adaptive snapshots / animation | Pending after SVF |
 | 21.6a | Resampling, Gaussian smoothing and image pyramids | Retained integration work; no new scientific objective |
@@ -240,3 +240,15 @@ sampled lower bound. Performance provisional, RAM goal unmet, auto CPU. See
 core docs/cuda_spatial.md / validation/v21_cuda_spatial.json. Owner intermediate
 commit373eb70 preserved; completed tests and non-patient evidence not rerun.
 Symmetric/SVF remain CPU pending correctness/resource work; debug/calibration pending.
+
+Frozen changed-component owner batch prepared, hash/config verified without
+registration: runs/handoffs/v21-ngf-spatial-01/run.sh (testing workspace), source
+b0f18cf. Exactly3jobs: corrected NGF +two new CPU MI/CUDA prior counterparts to
+cached CPU anatomical pair. No CPU/MI/MSE registrations repeated, same256MiB cap,
+no changed scientific settings. Mapping tolerance1e-5mm and sampled topology
+reported separately; old anatomical folds remain unacceptable even if parity PASS.
+Status WAITING_FOR_OWNER_RUN; exact command/limitations in core
+[docs/ngf_spatial_owner_validation.md](docs/ngf_spatial_owner_validation.md).
+Next remains symmetric/SVF CPU correctness/resources before acceleration, adaptive
+debugging and quality-constrained calibration. No completion/release claims for
+those pending features, no v2.0 changes or publication. No agent polling.

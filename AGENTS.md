@@ -157,3 +157,12 @@ small phantom; one timing pair only, RAM increases, auto remains CPU. Native
 regularization_cuda statistics are separate from image-metric cuda statistics;
 per-context cap is not aggregate. Symmetric/SVF still CPU, no acceleration claims.
 Preserve owner intermediate commit373eb70 and saved benchmark successes.
+
+Changed-component batch v21-ngf-spatial-01 is immutable and WAITING_FOR_OWNER_RUN:
+corrected NGF and new CUDA-prior counterparts only, reusing cached CPU outputs.
+Do not modify snapshots or rerun completed jobs; review results on owner reply.
+Fixed-parameter precision is not NGF trajectory acceptance. Approximate-matched
+prior parity does not make the known folded anatomical maps acceptable. See core
+docs/ngf_spatial_owner_validation.md. Symmetric/SVF GPU, adaptive debug and automatic
+calibration remain pending, explicitly separate from the preserved successful CUDA
+components. No repeated Oxford/patient registrations by the agent.
