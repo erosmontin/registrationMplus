@@ -188,6 +188,8 @@ typename NMIFromMattesMetric<TFixedImage, TMovingImage>::MeasureType
 NMIFromMattesMetric<TFixedImage, TMovingImage>
 ::GetValue(const ParametersType & parameters) const
 {
+    MeasureType gpuValue;
+    if(this->TryCuda(parameters,gpuValue,nullptr)) return gpuValue;
     // Let Mattes fill the joint PDF
     this->Superclass::GetValue(parameters);
 
@@ -212,6 +214,7 @@ NMIFromMattesMetric<TFixedImage, TMovingImage>
                         MeasureType          & value,
                         DerivativeType       & derivative) const
 {
+    if(this->TryCuda(parameters,value,&derivative)) return;
     // Let Mattes fill the joint PDF and its derivatives in one pass
     MeasureType    unusedMI;
     DerivativeType unusedDeriv(parameters.Size());

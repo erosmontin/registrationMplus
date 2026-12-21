@@ -1,6 +1,6 @@
 #pragma once
 
-#include "itkMattesMutualInformationImageToImageMetric.h"
+#include "itkCudaMattesAdapter.h"
 #include "itkMattesMutualInformationImageToImageMetricv4.h"
 #include "itkLinearInterpolateImageFunction.h"
 
@@ -9,11 +9,11 @@ namespace itk
 // Bridges the maintained v4 metric to Mplus's existing cost-function contract.
 // Sampling stays in ITK's legacy sampler so ROI, seeds and biased index lists agree.
 template <typename TFixedImage, typename TMovingImage>
-class MplusMattesMetric : public MattesMutualInformationImageToImageMetric<TFixedImage, TMovingImage>
+class MplusMattesMetric : public CudaMattesAdapter<TFixedImage, TMovingImage>
 {
 public:
   using Self = MplusMattesMetric;
-  using Superclass = MattesMutualInformationImageToImageMetric<TFixedImage, TMovingImage>;
+  using Superclass = CudaMattesAdapter<TFixedImage, TMovingImage>;
   using ImageMetric = ImageToImageMetric<TFixedImage, TMovingImage>;
   using V4Metric = MattesMutualInformationImageToImageMetricv4<TFixedImage, TMovingImage>;
   using Pointer = SmartPointer<Self>;
@@ -27,11 +27,13 @@ public:
 
   void Initialize() override
   {
+    this->m_Disabled=m_UseV4;
     if (!m_UseV4)
     {
       Superclass::Initialize();
       return;
     }
+    this->DisableCuda("CPU MI (ITK v4; CUDA unsupported)");
     if (!dynamic_cast<LinearInterpolateImageFunction<TMovingImage, double> *>(this->m_Interpolator.GetPointer()))
       itkExceptionMacro("Mattes v4 currently requires a linear moving-image interpolator; use legacy otherwise");
     ImageMetric::Initialize();
@@ -66,6 +68,8 @@ public:
 
   MeasureType GetValue(const ParametersType & parameters) const override
   {
+    MeasureType gpuValue;
+    if (!m_UseV4 && this->TryCuda(parameters,gpuValue,nullptr)) return gpuValue;
     if (!m_UseV4)
       return Superclass::GetValue(parameters);
     this->m_Transform->SetParameters(parameters);
@@ -81,6 +85,7 @@ public:
   void GetValueAndDerivative(const ParametersType & parameters, MeasureType & value,
                             DerivativeType & derivative) const override
   {
+    if (!m_UseV4 && this->TryCuda(parameters,value,&derivative)) return;
     if (!m_UseV4)
     {
       Superclass::GetValueAndDerivative(parameters, value, derivative);

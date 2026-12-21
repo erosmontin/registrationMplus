@@ -230,15 +230,29 @@ public:
 	itkSetMacro( UseCUDA, bool);
     void SetCudaExecutionOptions(bool automatic, mplus::cuda::Options options)
     { m_CudaAutomatic=automatic; m_CudaOptions=options; }
-    mplus::cuda::Statistics GetCudaStatistics() const { return m_MSE->CudaStatistics(); }
+    mplus::cuda::Statistics GetCudaStatistics() const
+    {
+        mplus::cuda::Statistics total;
+        const auto add=[&](const mplus::cuda::Statistics & s) {
+            if(s.device<0)return;
+            total.device=s.device;total.deviceName=s.deviceName;
+            total.peakOwnedBytes+=s.peakOwnedBytes;total.uploadedBytes+=s.uploadedBytes;total.downloadedBytes+=s.downloadedBytes;
+            total.allocations+=s.allocations;total.evaluations+=s.evaluations;
+            total.uploadMS+=s.uploadMS;total.computeMS+=s.computeMS;total.downloadMS+=s.downloadMS;
+        };
+        if(m_Nu!=0 || m_NuDerivative!=0)add(m_MSE->CudaStatistics());
+        if(m_Alpha!=0 || m_AlphaDerivative!=0)add(m_MA->CudaStatistics());
+        if(m_Sigma!=0 || m_SigmaDerivative!=0)add(m_NMI->CudaStatistics());
+        return total;
+    }
     std::string GetExecutionDescription() const
     {
         std::string result;
         if(m_Nu!=0 || m_NuDerivative!=0) result=m_MSE->ExecutionDescription();
         const auto add=[&](const char * term) { if(!result.empty()) result+="; "; result+=term; };
-        if(m_Alpha!=0 || m_AlphaDerivative!=0) add("CPU MI");
+        if(m_Alpha!=0 || m_AlphaDerivative!=0) add(m_MA->ExecutionDescription().c_str());
         if(m_Lambda!=0 || m_LambdaDerivative!=0) add("CPU NGF");
-        if(m_Sigma!=0 || m_SigmaDerivative!=0) add("CPU NMI");
+        if(m_Sigma!=0 || m_SigmaDerivative!=0) add(m_NMI->ExecutionDescription().c_str());
         if(m_Rho!=0 || m_RhoDerivative!=0) add("CPU GD");
         if(m_Yota!=0 || m_YotaDerivative!=0) add("CPU NC");
         if(m_LabelKappa!=0 || m_LabelKappaDerivative!=0) add(("CPU label metric; "+m_CudaDistanceExecution).c_str());

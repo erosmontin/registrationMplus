@@ -40,7 +40,7 @@ remaining owner-approved release checks; this branch is not a tagged v2 release.
 - **Rigid & affine transforms:** Similarity (7-DOF) and affine (12-DOF) transforms for global alignment.
 - **Multi-resolution affine:** `3DRegAffineMultiLevel` applies a coarse-to-fine multi-resolution pyramid to the affine registration.
 - **Three derivative-merging modes:**
-  - *Mode 0 (consistent)* — raw weighted sum, safe for all optimisers including LBFGS-B. **(default)**
+  - *Mode 0 (raw weighted sum)* — mathematical consistency requires matching value/derivative weights and exact component derivatives. **(default)**
   - *Mode 1 (normalised)* — normalise each metric gradient to unit length before merging; suitable only for gradient-descent optimisers.
   - *Mode 2 (main-metric adaptive)* — automatically scale all gradients to match one designated "main" metric's magnitude, then merge; safe for LBFGS-B and frees the user from manual weight tuning.
 - **Modality presets:** `--modality multimodal` (MI+NGF) or `--modality singlemodal` (MSE+NC) apply sensible default weights; any weight explicitly supplied on the command line overrides the preset.
@@ -928,3 +928,7 @@ map; `registration.compute_inverse` separately requests numerical/analytic
 inversion. Native/Python composition, displacement export, Jacobian determinant
 maps and physical round-trip errors share the C++ implementation. Existing calls
 remain unidirectional. See [milestone 10 interfaces and limits](docs/milestone10.md).
+
+On `v2.1-dev`, optional [CUDA MI/NMI](docs/cuda_mattes.md) reuses the
+[resident B-spline pipeline](docs/cuda_bspline.md). CPU defaults and frozen v2.0
+remain preserved; this development branch is unpublished.

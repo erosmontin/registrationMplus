@@ -83,7 +83,9 @@ On `v2.1-dev`, the shared CUDA context and cubic B-spline MSE pipeline add optio
 GPU transformation evaluation, interpolation and sparse derivatives. See
 [CUDA B-spline installation and limitations](cuda_bspline.md) for CUDA12.6,
 architecture50 (Quadro M1200), `cpu`/`cuda`/`auto`, device/memory selection and
-actual execution reports. CPU-only builds remain supported. The frozen v2.0
+actual execution reports. [MI/NMI CUDA](cuda_mattes.md) uses the same build and
+backend controls, with sparse histogram derivatives and documented restrictions.
+CPU-only builds remain supported. The frozen v2.0
 artifacts are preserved; no v2.1 GPU wheel/container is published by this gate.
 
 Project and inherited attributions are complete in [LICENSE](../LICENSE) and

@@ -12,8 +12,16 @@
 - Preserve CPU defaults and fixed-to-moving physical geometry; JSON/CLI/Nanobind
   and existing Pyable configuration/results expose optional execution selection.
 - Correct metric microbenchmark grid selection. Numerical and bounded performance
-  evidence: [CUDA B-spline gate](docs/cuda_bspline.md). MI/NMI, NGF and later GPU
-  components are pending; no patient registrations or GPU release publication.
+  evidence: [CUDA B-spline gate](docs/cuda_bspline.md). Accepted separately from
+  the failed absolute recovery and increased RAM for its MSE configuration.
+- GPU legacy MI/NMI histograms, entropies and sparse derivatives reuse the
+  resident B-spline pipeline. Avoid NMI's dense PDF/parameter tensor on CUDA;
+  retain the original sampler and physical central-difference gradient convention.
+  See [MI/NMI CUDA gate](docs/cuda_mattes.md) for numerical/performance evidence
+  and inherited derivative approximation. This gate fails speed/RAM goals on
+  the small M1200 case (6.6% slower, 12.7% more RAM); it is experimental.
+  NGF and later GPU components remain
+  pending; no patient registrations or GPU release publication.
 
 ## 2.0.0.dev0 — frozen, unpublished candidate
 

@@ -395,6 +395,7 @@ namespace itk
 
 		if ((this->m_Alpha!=0.0) || (this->m_AlphaDerivative!=0.0))
 		{
+		m_MA->SetCudaExecution(m_UseCUDA,m_CudaAutomatic,m_CudaOptions);
 		m_MA->SetFixedImage(this->m_FixedImage);
 		m_MA->SetMovingImage(this->m_MovingImage);
 		m_MA->SetInterpolator(this->m_Interpolator);
@@ -551,6 +552,7 @@ namespace itk
 				dynamic_cast<InterpolatorType*>(this->GetInterpolator()->CreateAnother().GetPointer());
 			if (!nmiInterp) nmiInterp = this->GetInterpolator();
 			m_NMI = NMIType::New();
+			m_NMI->SetCudaExecution(m_UseCUDA,m_CudaAutomatic,m_CudaOptions);
 			m_NMI->SetFixedImage(this->GetFixedImage());
 			m_NMI->SetMovingImage(this->GetMovingImage());
 			m_NMI->SetTransform(this->GetTransform());
@@ -1880,7 +1882,7 @@ namespace itk
 	    if (m_UseCUDA)
 	    {
 #ifdef MPLUS_WITH_CUDA
-	        if constexpr (TFixedImage::ImageDimension == 3)
+	        if constexpr (TFixedImage::ImageDimension == 3 && std::is_same_v<typename TFixedImage::PixelType,float>)
 	        {
 	            // Same contour seeds as SignedMaurerDistanceMapImageFilter; only the
 	            // separable EDT runs on the GPU.
@@ -1934,6 +1936,7 @@ namespace itk
 	            std::cout << "[LabelMetric] WARNING: CUDA distance map failed (" << error
 	                      << "); falling back to CPU" << std::endl;
 	        }
+            else m_CudaDistanceExecution="CPU distance preprocessing (CUDA supports float3 only)";
 #else
 	        itkExceptionMacro("UseCUDA requires a build with MPLUS_ENABLE_CUDA=ON");
 #endif

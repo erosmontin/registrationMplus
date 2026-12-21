@@ -14,7 +14,7 @@ and publication remain owner-controlled.
 | --- | --- | --- |
 | 21.0 | Existing CUDA audit, small CPU profile, architecture and test plan | Accepted by owner 2026-12-21 |
 | 21.1 | Shared device/stream/memory/capability infrastructure; B-spline evaluation, interpolation and sparse derivatives | Accepted by owner 2026-12-21; recovery limitation and RAM increase retained |
-| 21.2 | MI/NMI histograms and consistent derivatives | In progress: resident MI/NMI histograms and sparse derivatives |
+| 21.2 | MI/NMI histograms and CPU-compatible derivatives | Numerical/interfaces PASS; end-to-end speed and RAM gate FAIL; stop here |
 | 21.3 | NGF, automatic eta and explicit precomputed mode | Pending |
 | 21.3h | Four execution modes, combined CPU/GPU derivatives and optional diagnostics | Pending after NGF |
 | 21.4 | Label distance metrics and spatial bending/rigidity | Pending |
@@ -89,3 +89,22 @@ triggers, configurable size/path/frame cap, animation utility and trajectory
 invariance. No untested hardware claims; larger HPC benchmarks owner-run.
 Preserve successful evidence after shutdown; local checks remain bounded to one
 phantom and at most three timing repeats. LNCC/MIND/new multimodal features v2.2.
+
+
+Gate21.2 evidence: [MI/NMI report](docs/cuda_mattes.md),
+[structured results](docs/validation/v21_mattes_cuda.json). Three matched pairs:
+registration+warp CPU1.72255s / CUDA1.83685s (0.938×, 6.6% slower), RAM105.13 /
+118.46MiB (+12.7%), sampled process VRAM32MiB lower bound, owned3.448MiB.
+Mapping parity3.61e-9mm, component derivative parity3.10e-16, combined regularized
+parity1.12e-16. Exact-cell FD8.41e-11; general inherited spatial-stencil error
+remains (combined directional FD discrepancy2.31e-4). Absolute recovery fails
+at0.923062mm versus identity0.759830mm; both stop at40-iteration cap, not convergence.
+Sampled Jacobians0.515769–2.026062 positive, no global topology claim.
+GPU compute1.614s dominates transfers~0.04s. Serial histogram entropy/force
+reduction and binwise rescans are suspected, not separately profiled. No tuning,
+patients, extra timing runs or NGF work. Implementation is experimental and
+committed for review, **not accepted as a performance improvement**. Stop at this
+failed gate; next work remains GPU histogram reduction under a new bounded plan.
+Recovery preserved old results, repaired damaged build artifacts and saved new
+logs persistently. Native/interface and CPU-only targeted checks pass; full suite
+not repeated. Newly documented portability/hybrid/debug requirements remain pending.

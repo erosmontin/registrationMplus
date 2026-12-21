@@ -23,18 +23,18 @@
 #ifndef __itkNMIFromMattes_h
 #define __itkNMIFromMattes_h
 
-#include "itkMattesMutualInformationImageToImageMetric.h"
+#include "itkCudaMattesAdapter.h"
 
 namespace itk
 {
 
 template <class TFixedImage, class TMovingImage>
 class ITK_EXPORT NMIFromMattesMetric
-    : public MattesMutualInformationImageToImageMetric<TFixedImage, TMovingImage>
+    : public CudaMattesAdapter<TFixedImage, TMovingImage>
 {
 public:
     typedef NMIFromMattesMetric                                          Self;
-    typedef MattesMutualInformationImageToImageMetric<TFixedImage,
+    typedef CudaMattesAdapter<TFixedImage,
                                                      TMovingImage>      Superclass;
     typedef SmartPointer<Self>                                           Pointer;
     typedef SmartPointer<const Self>                                     ConstPointer;
@@ -61,7 +61,7 @@ public:
                        DerivativeType       & derivative) const ITK_OVERRIDE;
 
 protected:
-    NMIFromMattesMetric() {}
+    NMIFromMattesMetric() { this->m_Normalized=true; }
     virtual ~NMIFromMattesMetric() {}
 
 private:

@@ -9,13 +9,19 @@ struct Geometry
 {
   int size[3]{};
   long start[3]{};
-  double origin[3]{}, physicalToIndex[9]{};
+  double origin[3]{}, physicalToIndex[9]{}, spacing[3]{1,1,1};
 };
 struct Sample
 {
   double point[3]{}, fixedValue = 0;
   int index[64]{}; // -1 means outside coefficient support, identity map there
   double weight[64]{};
+};
+struct Histogram
+{
+  int bins = 64;
+  double minimum = 0, maximum = 1;
+  bool normalized = false;
 };
 struct Probe
 {
@@ -33,6 +39,9 @@ public:
   BSplineMSE(const BSplineMSE &) = delete;
   BSplineMSE & operator=(const BSplineMSE &) = delete;
   double Evaluate(const double * coefficients, double * derivative = nullptr);
+  void ConfigureHistogram(Histogram settings, const std::vector<int> & fixedBins);
+  double EvaluateHistogram(const double * coefficients, double * derivative = nullptr);
+  std::vector<double> HistogramPDF() const; // explicit export only
   std::vector<Probe> Probes() const; // explicit testing/export only, never optimizer path
   const Statistics & Stats() const;
 private:
