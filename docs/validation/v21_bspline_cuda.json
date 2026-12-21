@@ -1,0 +1,571 @@
+{
+  "date": "2026-12-21",
+  "gate": "21.1 shared CUDA infrastructure and B-splines",
+  "status": "FAIL: declared absolute registration quality condition fails on both CPU and GPU",
+  "implementation_commit": "71beb272ec8fa1cf04a05dfd131d3a5c61cbcf87",
+  "native_sha256": "a2287df45aafe1c51f16127750b30daaa03341f8fa4f5a12401751a500409a84",
+  "cpu_gpu_agreement": "PASS",
+  "targeted_native_and_interface_tests": "PASS",
+  "memory_objective": "NOT ACHIEVED: process peak RAM increased on this fixture",
+  "scientific_defaults_changed": false,
+  "patient_registrations": 0,
+  "timing_repetitions_per_backend": 3,
+  "hardware": {
+    "cpu": "Intel Xeon E3-1505M v5",
+    "gpu": "Quadro M1200",
+    "device": 0,
+    "vram_mib": 4096,
+    "driver": "565.77",
+    "cuda": "12.6.85",
+    "architecture": "50",
+    "itk": "5.4.8",
+    "threads": 1,
+    "seed": 42
+  },
+  "configuration": {
+    "schema": "mplus.config",
+    "version": 1,
+    "backend": "cuda",
+    "gpu": {
+      "device": 0,
+      "memory_limit_mb": 256
+    },
+    "threads": 1,
+    "seed": 42,
+    "stages": [
+      {
+        "transform": "bspline",
+        "grid": {
+          "geometry": "exact_spacing",
+          "spacing_mm": 12,
+          "border_knots": 1
+        },
+        "levels": [
+          {
+            "shrink": 1,
+            "smoothing_mm": 0
+          }
+        ],
+        "metric": {
+          "mi": {
+            "weight": 0
+          },
+          "mse": {
+            "weight": 1,
+            "sampling": 1
+          },
+          "overlap_padding_mm": 2
+        },
+        "optimizer": {
+          "iterations": 40,
+          "evaluations": 80,
+          "cost_convergence_factor": 100000,
+          "projected_gradient_tolerance": 1e-07
+        }
+      }
+    ]
+  },
+  "declared_acceptance": {
+    "maximum_cpu_gpu_mapping_difference_mm": 1e-05,
+    "maximum_cpu_gpu_warp_difference": 1e-06,
+    "both_mapping_errors_below_identity": true,
+    "no_nonpositive_or_nonfinite_evaluated_jacobians": true
+  },
+  "registration_summary": {
+    "comparisons": [
+      {
+        "repetition": 0,
+        "mapping_max_cpu_gpu_mm": 3.1841802759033973e-10,
+        "warp_max_cpu_gpu": 1.8189894035458565e-12
+      },
+      {
+        "repetition": 1,
+        "mapping_max_cpu_gpu_mm": 3.1841802759033973e-10,
+        "warp_max_cpu_gpu": 1.8189894035458565e-12
+      },
+      {
+        "repetition": 2,
+        "mapping_max_cpu_gpu_mm": 3.1841802759033973e-10,
+        "warp_max_cpu_gpu": 1.8189894035458565e-12
+      }
+    ],
+    "by_backend": {
+      "cpu": {
+        "registration_s": 1.6075638940092176,
+        "registration_and_warp_s": 1.6183423750044312,
+        "launch_through_exit_s": 2.1527952179894783,
+        "peak_process_rss_bytes": 84770816,
+        "sampled_process_vram_bytes": 0,
+        "mapping_mean_mm": 0.8495974048661531,
+        "jacobian_min": 0.7078575759800027,
+        "jacobian_max": 2.3941992056012897
+      },
+      "cuda": {
+        "registration_s": 0.11944699299056083,
+        "registration_and_warp_s": 0.13009141900693066,
+        "launch_through_exit_s": 0.6627238729852252,
+        "peak_process_rss_bytes": 133451776,
+        "sampled_process_vram_bytes": 35651584,
+        "mapping_mean_mm": 0.8495974048959913,
+        "jacobian_min": 0.7078575759498494,
+        "jacobian_max": 2.3941992056124732
+      }
+    },
+    "registration_and_warp_speed_ratio_cpu_over_gpu": 12.440039376603414,
+    "numerical_gate_pass": false
+  },
+  "observations": {
+    "cpu": [
+      {
+        "registration_s": 1.6075638940092176,
+        "warp_s": 0.010778480995213613,
+        "registration_and_warp_s": 1.6183423750044312,
+        "launch_through_exit_s": 2.1332915640086867,
+        "peak_process_rss_bytes": 84770816,
+        "sampled_process_vram_bytes": 0,
+        "mapping_mean_mm": 0.8495974048661531,
+        "identity_mapping_mean_mm": 0.7598298943108736,
+        "mapping_p95_mm": 1.9456056790879708,
+        "jacobian_min": 0.7078575759800027,
+        "jacobian_max": 2.3941992056012897,
+        "nonpositive_jacobians": 0,
+        "nonfinite_jacobians": 0,
+        "reports": [
+          {
+            "stage": "bspline",
+            "level": 0,
+            "spacing": [
+              2.0,
+              2.0,
+              2.0
+            ],
+            "size": [
+              16,
+              16,
+              16
+            ],
+            "iterations": 41,
+            "evaluations": 44,
+            "value": 4.1088241287452804e-05,
+            "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+            "seconds": 1.606371595,
+            "execution": "CPU MSE",
+            "cuda": {
+              "device": -1,
+              "device_name": "",
+              "peak_owned_bytes": 0,
+              "allocations": 0,
+              "evaluations": 0,
+              "uploaded_bytes": 0,
+              "downloaded_bytes": 0,
+              "upload_ms": 0.0,
+              "compute_ms": 0.0,
+              "download_ms": 0.0
+            },
+            "knot_spacing_mm": [
+              12.0,
+              12.0,
+              12.0
+            ],
+            "mesh_size": [
+              5,
+              5,
+              5
+            ],
+            "coefficient_size": [
+              8,
+              8,
+              8
+            ],
+            "regularization_value": 0.0,
+            "regularization_samples": 0
+          }
+        ]
+      },
+      {
+        "registration_s": 1.5789962020062376,
+        "warp_s": 0.010580004018265754,
+        "registration_and_warp_s": 1.5895762060245033,
+        "launch_through_exit_s": 2.169356100988807,
+        "peak_process_rss_bytes": 84770816,
+        "sampled_process_vram_bytes": 0,
+        "mapping_mean_mm": 0.8495974048661531,
+        "identity_mapping_mean_mm": 0.7598298943108736,
+        "mapping_p95_mm": 1.9456056790879708,
+        "jacobian_min": 0.7078575759800027,
+        "jacobian_max": 2.3941992056012897,
+        "nonpositive_jacobians": 0,
+        "nonfinite_jacobians": 0,
+        "reports": [
+          {
+            "stage": "bspline",
+            "level": 0,
+            "spacing": [
+              2.0,
+              2.0,
+              2.0
+            ],
+            "size": [
+              16,
+              16,
+              16
+            ],
+            "iterations": 41,
+            "evaluations": 44,
+            "value": 4.1088241287452804e-05,
+            "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+            "seconds": 1.577674352,
+            "execution": "CPU MSE",
+            "cuda": {
+              "device": -1,
+              "device_name": "",
+              "peak_owned_bytes": 0,
+              "allocations": 0,
+              "evaluations": 0,
+              "uploaded_bytes": 0,
+              "downloaded_bytes": 0,
+              "upload_ms": 0.0,
+              "compute_ms": 0.0,
+              "download_ms": 0.0
+            },
+            "knot_spacing_mm": [
+              12.0,
+              12.0,
+              12.0
+            ],
+            "mesh_size": [
+              5,
+              5,
+              5
+            ],
+            "coefficient_size": [
+              8,
+              8,
+              8
+            ],
+            "regularization_value": 0.0,
+            "regularization_samples": 0
+          }
+        ]
+      },
+      {
+        "registration_s": 1.6249513560032938,
+        "warp_s": 0.010364248999394476,
+        "registration_and_warp_s": 1.6353156050026882,
+        "launch_through_exit_s": 2.1527952179894783,
+        "peak_process_rss_bytes": 84770816,
+        "sampled_process_vram_bytes": 0,
+        "mapping_mean_mm": 0.8495974048661531,
+        "identity_mapping_mean_mm": 0.7598298943108736,
+        "mapping_p95_mm": 1.9456056790879708,
+        "jacobian_min": 0.7078575759800027,
+        "jacobian_max": 2.3941992056012897,
+        "nonpositive_jacobians": 0,
+        "nonfinite_jacobians": 0,
+        "reports": [
+          {
+            "stage": "bspline",
+            "level": 0,
+            "spacing": [
+              2.0,
+              2.0,
+              2.0
+            ],
+            "size": [
+              16,
+              16,
+              16
+            ],
+            "iterations": 41,
+            "evaluations": 44,
+            "value": 4.1088241287452804e-05,
+            "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+            "seconds": 1.623649031,
+            "execution": "CPU MSE",
+            "cuda": {
+              "device": -1,
+              "device_name": "",
+              "peak_owned_bytes": 0,
+              "allocations": 0,
+              "evaluations": 0,
+              "uploaded_bytes": 0,
+              "downloaded_bytes": 0,
+              "upload_ms": 0.0,
+              "compute_ms": 0.0,
+              "download_ms": 0.0
+            },
+            "knot_spacing_mm": [
+              12.0,
+              12.0,
+              12.0
+            ],
+            "mesh_size": [
+              5,
+              5,
+              5
+            ],
+            "coefficient_size": [
+              8,
+              8,
+              8
+            ],
+            "regularization_value": 0.0,
+            "regularization_samples": 0
+          }
+        ]
+      }
+    ],
+    "cuda": [
+      {
+        "registration_s": 0.17480968800373375,
+        "warp_s": 0.011458569002570584,
+        "registration_and_warp_s": 0.18626825700630434,
+        "launch_through_exit_s": 0.7128971589845605,
+        "peak_process_rss_bytes": 133373952,
+        "sampled_process_vram_bytes": 28311552,
+        "mapping_mean_mm": 0.8495974048959913,
+        "identity_mapping_mean_mm": 0.7598298943108736,
+        "mapping_p95_mm": 1.9456056792068335,
+        "jacobian_min": 0.7078575759498494,
+        "jacobian_max": 2.3941992056124732,
+        "nonpositive_jacobians": 0,
+        "nonfinite_jacobians": 0,
+        "reports": [
+          {
+            "stage": "bspline",
+            "level": 0,
+            "spacing": [
+              2.0,
+              2.0,
+              2.0
+            ],
+            "size": [
+              16,
+              16,
+              16
+            ],
+            "iterations": 41,
+            "evaluations": 44,
+            "value": 4.1088241287028596e-05,
+            "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+            "seconds": 0.172337215,
+            "execution": "CUDA B-spline evaluation / linear interpolation / sparse transpose / MSE on Quadro M1200",
+            "cuda": {
+              "device": 0,
+              "device_name": "Quadro M1200",
+              "peak_owned_bytes": 6795800,
+              "allocations": 16,
+              "evaluations": 44,
+              "uploaded_bytes": 6983688,
+              "downloaded_bytes": 541376,
+              "upload_ms": 1.703039996791631,
+              "compute_ms": 23.16975998878479,
+              "download_ms": 1.5721599999815226
+            },
+            "knot_spacing_mm": [
+              12.0,
+              12.0,
+              12.0
+            ],
+            "mesh_size": [
+              5,
+              5,
+              5
+            ],
+            "coefficient_size": [
+              8,
+              8,
+              8
+            ],
+            "regularization_value": 0.0,
+            "regularization_samples": 0
+          }
+        ]
+      },
+      {
+        "registration_s": 0.11867732199607417,
+        "warp_s": 0.011365973012289032,
+        "registration_and_warp_s": 0.1300432950083632,
+        "launch_through_exit_s": 0.6553253269812558,
+        "peak_process_rss_bytes": 133398528,
+        "sampled_process_vram_bytes": 35651584,
+        "mapping_mean_mm": 0.8495974048959913,
+        "identity_mapping_mean_mm": 0.7598298943108736,
+        "mapping_p95_mm": 1.9456056792068335,
+        "jacobian_min": 0.7078575759498494,
+        "jacobian_max": 2.3941992056124732,
+        "nonpositive_jacobians": 0,
+        "nonfinite_jacobians": 0,
+        "reports": [
+          {
+            "stage": "bspline",
+            "level": 0,
+            "spacing": [
+              2.0,
+              2.0,
+              2.0
+            ],
+            "size": [
+              16,
+              16,
+              16
+            ],
+            "iterations": 41,
+            "evaluations": 44,
+            "value": 4.1088241287028596e-05,
+            "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+            "seconds": 0.116533684,
+            "execution": "CUDA B-spline evaluation / linear interpolation / sparse transpose / MSE on Quadro M1200",
+            "cuda": {
+              "device": 0,
+              "device_name": "Quadro M1200",
+              "peak_owned_bytes": 6795800,
+              "allocations": 16,
+              "evaluations": 44,
+              "uploaded_bytes": 6983688,
+              "downloaded_bytes": 541376,
+              "upload_ms": 1.721887995954603,
+              "compute_ms": 23.0451842546463,
+              "download_ms": 1.111871998757124
+            },
+            "knot_spacing_mm": [
+              12.0,
+              12.0,
+              12.0
+            ],
+            "mesh_size": [
+              5,
+              5,
+              5
+            ],
+            "coefficient_size": [
+              8,
+              8,
+              8
+            ],
+            "regularization_value": 0.0,
+            "regularization_samples": 0
+          }
+        ]
+      },
+      {
+        "registration_s": 0.11944699299056083,
+        "warp_s": 0.010644426016369835,
+        "registration_and_warp_s": 0.13009141900693066,
+        "launch_through_exit_s": 0.6627238729852252,
+        "peak_process_rss_bytes": 133451776,
+        "sampled_process_vram_bytes": 35651584,
+        "mapping_mean_mm": 0.8495974048959913,
+        "identity_mapping_mean_mm": 0.7598298943108736,
+        "mapping_p95_mm": 1.9456056792068335,
+        "jacobian_min": 0.7078575759498494,
+        "jacobian_max": 2.3941992056124732,
+        "nonpositive_jacobians": 0,
+        "nonfinite_jacobians": 0,
+        "reports": [
+          {
+            "stage": "bspline",
+            "level": 0,
+            "spacing": [
+              2.0,
+              2.0,
+              2.0
+            ],
+            "size": [
+              16,
+              16,
+              16
+            ],
+            "iterations": 41,
+            "evaluations": 44,
+            "value": 4.1088241287028596e-05,
+            "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+            "seconds": 0.116951217,
+            "execution": "CUDA B-spline evaluation / linear interpolation / sparse transpose / MSE on Quadro M1200",
+            "cuda": {
+              "device": 0,
+              "device_name": "Quadro M1200",
+              "peak_owned_bytes": 6795800,
+              "allocations": 16,
+              "evaluations": 44,
+              "uploaded_bytes": 6983688,
+              "downloaded_bytes": 541376,
+              "upload_ms": 1.5086719589307904,
+              "compute_ms": 23.165247827768326,
+              "download_ms": 1.0909120002761483
+            },
+            "knot_spacing_mm": [
+              12.0,
+              12.0,
+              12.0
+            ],
+            "mesh_size": [
+              5,
+              5,
+              5
+            ],
+            "coefficient_size": [
+              8,
+              8,
+              8
+            ],
+            "regularization_value": 0.0,
+            "regularization_samples": 0
+          }
+        ]
+      }
+    ]
+  },
+  "component_numerics": {
+    "metric_value_absolute_error": 3.25261e-18,
+    "derivative_max_absolute_error": 1.37558e-18,
+    "transform_max_absolute_error_mm": 0,
+    "interpolation_max_absolute_error": 3.60822e-16,
+    "directional_fd_step_errors": {
+      "0.001": 6.68233e-17,
+      "0.0001": 1.0155e-15,
+      "0.00001": 2.18864e-14
+    }
+  },
+  "targeted_tests": {
+    "cpu_ctest": {
+      "passed": 2,
+      "seconds": 13.22
+    },
+    "gpu_ctest": {
+      "passed": 4,
+      "seconds": 13.72
+    },
+    "json_nanobind_pyable": {
+      "passed": 2,
+      "seconds": 1.71,
+      "includes_affine_prefix_composition": true
+    },
+    "installed_cpp_consumer": "PASS; exported CUDA runtime linkage, no driver required for this consumer check",
+    "compute_sanitizer_memcheck": {
+      "memory_errors": 0,
+      "report_api_errors": "no",
+      "reason": "unit deliberately tests invalid-device API calls; default API-reporting probe retained separately with two expected API reports"
+    },
+    "full_suite": "not rerun; owner requested targeted tests only"
+  },
+  "measurement_limits": [
+    "Whole-registration times include setup/driver initialization and optimization; final CPU warp measured separately.",
+    "Fresh processes use the same CUDA-capable extension with cpu/cuda selection; no agent compilation during timing.",
+    "RAM is whole-process high-water including imports, fixture, registration, warp and QC.",
+    "nvidia-smi process VRAM is sampled, a lower bound; context-owned buffer high-water is exact.",
+    "GPU is shared with GUI; workstation-wide load was not isolated or continuously recorded.",
+    "No inverse consistency measurement: this is a unidirectional B-spline configuration.",
+    "Jacobian checks cover 24^3 off-lattice points in [-11.5,11.5]^3 mm with physical difference step .05mm, not a global topology proof.",
+    "No registration rerun, threshold relaxation, parameter tuning or MI/NMI implementation after the failed quality gate."
+  ],
+  "remaining_bottlenecks": [
+    "Setup, CUDA startup, invariant support-cache construction and host work dominate the accelerated tiny case; not separately resolved by the event counters.",
+    "Final resampling and all non-MSE metrics/regularizers remain CPU.",
+    "Support/transpose caches and CUDA runtime increase memory; no tiling or cross-metric shared image cache is certified."
+  ],
+  "next": "Stop for owner review of the failed baseline quality gate and memory tradeoff; MI/NMI not started.",
+  "raw_directory": "build-v21-validation/bspline-comparison-20261221",
+  "plan_sha256": "745ea77d6db0480f3e1a0b86fd75d415c7988ea1c100ec517edc8a2fe3a17fbb",
+  "summary_sha256": "4da3f0a23869addc98506735b07bbd91684239ce7532451c0930c4311969a5e1"
+}

@@ -1,5 +1,11 @@
 # CUDA B-spline gate (v2.1 development)
 
+**Gate status: FAIL / awaiting owner review.** Implementation and CPU/GPU
+mathematical agreement pass, but the predeclared absolute registration-quality
+condition fails on both backends. Process RAM also increases. These observations
+are preserved without tuning, repeating registration or weakening acceptance.
+MI/NMI acceleration has not started. Implementation commit: `71beb27`.
+
 This gate adds resident B-spline evaluation, linear interpolation and sparse
 derivative accumulation, connected to the **existing MSE objective**. It does not
 accelerate MI/NMI, NGF, label metric evaluation, regularization, inverse consistency,
@@ -13,8 +19,8 @@ as `2.1.0.dev0`, not a published release. See [roadmap](../ROADMAP.md).
 
 ## Use
 
-Build with ITK5.4.8, C++17, CMake with FindCUDAToolkit support (3.17+) and CUDA12.6
-on this host. The Quadro M1200 requires architecture50; CPU-only builds do not
+Build with ITK 5.4.8, C++17, CMake with FindCUDAToolkit support (3.17+) and CUDA 12.6
+on this host. The Quadro M1200 requires architecture 50; CPU-only builds do not
 require a toolkit, device, CUDA headers or driver.
 
 ```bash
@@ -55,8 +61,8 @@ registered, transform, result = moving_image.registerTo(
   hidden retries. Other metrics currently remain CPU; auto does not newly select
   GPU label preprocessing. Explicit cuda SVF remains unsupported.
 
-`gpu.device` is a nonnegative CUDA ordinal, default0. `memory_limit_mb` is an
-application buffer budget (MiB), default0 meaning no application cap. It covers
+`gpu.device` is a nonnegative CUDA ordinal, default 0. `memory_limit_mb` is an
+application buffer budget (MiB), default 0 meaning no application cap. It covers
 all allocations owned by each context, including support/transpose scratch and
 retained capacity. It does not cap CUDA context/driver/library memory, CPU memory,
 other processes or the sum of multiple concurrent metric contexts. Budget errors
@@ -74,7 +80,7 @@ every stage ran on GPU.
 ## Numerical implementation
 
 For the unchanged objective `E = sum_valid (M(B(x))-F(x))² / N`, cubic B-splines
-have64 local support weights per sample. ITK computes the invariant support once
+have 64 local support weights per sample. ITK computes the invariant support once
 per metric initialization, including exact/legacy grid geometry and outside-support
 identity behavior. Device arrays use a structure of arrays for this cache, and a
 coefficient-to-sample sparse transpose for deterministic gradient reduction.
@@ -121,11 +127,11 @@ interpolation, central finite differences, knots, half-voxel boundaries, masks,
 anisotropy, oblique direction, cropped regions, two threads, cache invalidation,
 budget failure and independent concurrent contexts. Existing seeded distance and
 transform-derivative tests remain numerical references. The targeted Pyable test
-uses the same16³ flow fixture and checks returned transformation/geometry and GPU
+uses the same 16³ flow fixture and checks returned transformation/geometry and GPU
 reports. CPU-only compilation/configuration is checked separately.
 
-Performance uses the existing milestone10 known invertible16³ phantom, one thread,
-seed42 and the exact same MSE stage/budgets/grid for both backends. Three fresh
+Performance uses the existing milestone 10 known invertible 16³ phantom, one thread,
+seed 42 and the exact same MSE stage/budgets/grid for both backends. Three fresh
 processes per backend; registration includes setup and CUDA initialization,
 optimization and context destruction. Final CPU warp is measured separately;
 process lifetime includes imports and QC. RAM is whole-process high-water RSS.
@@ -142,8 +148,75 @@ PYTHONPATH=build-v21-gpu/python OMP_NUM_THREADS=1 \
 Run with GPU device access (outside this host's restrictive sandbox). The script
 refuses an existing directory, records hashes/settings, compares saved physical
 points/warps and preserves failed evidence. No tuning or additional timing matrix.
-Numerical thresholds are fixed in the plan before execution. Detailed results
-will be recorded in `docs/validation/v21_bspline_cuda.json` at the completed gate.
+Numerical thresholds are fixed in the plan before execution. Detailed results:
+[structured synthetic evidence](validation/v21_bspline_cuda.json). Raw logs,
+per-run reports, configurations, transforms and comparison arrays remain under
+the ignored `build-v21-validation/bspline-comparison-20261221/` directory.
+
+### Observed results (2026-12-21)
+
+| Measurement | CPU | CUDA |
+| --- | ---: | ---: |
+| Median registration, including setup (s) | 1.60756 | 0.11945 |
+| Median registration + final CPU warp (s) | 1.61834 | 0.13009 |
+| Median process launch through exit, including imports/QC (s) | 2.15280 | 0.66272 |
+| Whole-process peak RAM (MiB) | 80.84 | 127.27 |
+| Sampled process VRAM maximum (MiB; lower bound) | 0 | 34 |
+| Exact context-owned device buffers (MiB) | 0 | 6.481 |
+| Mean physical mapping error (mm) | 0.849597405 | 0.849597405 |
+| 95th percentile mapping error (mm) | 1.945605679 | 1.945605679 |
+| Evaluated Jacobian min / max | 0.707858 / 2.394199 | 0.707858 / 2.394199 |
+| Nonpositive / nonfinite evaluated Jacobians | 0 / 0 | 0 / 0 |
+| Reported iterations / evaluations | 41 / 44 | 41 / 44 |
+
+The observed registration+warp ratio is 12.44×, while the whole-process ratio is
+3.25×. These are three-run observations on this small MSE fixture, not patient or
+MI/NGF performance claims. GPU registration ranges 0.11868–0.17481 s, including the
+first slower process. RAM increases 57.4%; this gate does **not** achieve overall
+memory reduction. Both backends use the same CUDA-capable extension with explicit
+CPU/GPU selection. Compilation was stopped during measurement; workstation-wide
+load was not isolated/continuously recorded and the GPU also serves the GUI.
+
+Every repeat gives the same CPU/GPU point discrepancy: maximum 3.18418e-10 mm and
+warped-value discrepancy 1.81899e-12. The component test gives maximum transform
+discrepancy 0 mm, interpolation 3.60822e-16, MSE value 3.25261e-18 and derivative
+1.37558e-18. Directional finite-difference errors at steps 1e-3/1e-4/1e-5 are
+6.68233e-17/1.0155e-15/2.18864e-14.
+
+**Absolute quality failed:** identity mean error is 0.759829894 mm, so both optimized
+maps are worse by 0.089767511 mm (about 11.8%). The declared condition required both
+to improve identity; `summary.json` retains `numerical_gate_pass:false` and the
+runner exited 1. CPU/GPU agreement itself passes. No accelerator-specific mapping
+regression was observed; reproducing CPU output does not certify its registration
+quality. This unregularized intensity-only fixture is not the audit's MI/NGF
+configuration or the previously regularized milestone 10 experiment. No settings
+were changed after seeing the failure.
+
+Both optimizers hit the 40-iteration budget (ITK reports 41 and 44 evaluations, with
+“Too many iterations” / “Failed user requeset”), not convergence. Final MSE values
+are 4.108824128745e-5 / 4.108824128703e-5. The quality failure is shared by the CPU
+reference; positive evaluated Jacobians alone do not establish registration
+accuracy. Keep the gate unaccepted pending owner review of this evidence.
+
+The CUDA context makes 16 allocations during setup and none for application
+buffers during 44 evaluations. Total uploads 6,983,688 bytes include setup;
+coefficients cost 12,288 bytes per evaluation. Total downloads 541,376 bytes equal
+44 times the 12,288-byte gradient plus 16-byte value/count. Median accumulated GPU
+event times are 1.703 ms upload, 23.165 ms compute and 1.112 ms download. Roughly 93 ms
+of the median registration lies outside these GPU phase sums: setup, context
+startup, cache construction and host work were not separately resolved. This
+does not justify moving the optimizer to GPU. Remaining non-MSE operations and
+the final warp stay CPU.
+
+Targeted final checks: CPU CTest 2/2 (13.22 s), GPU CTest 4/4 (13.72 s), JSON/Nanobind/
+Pyable 2/2 (1.710 s), installed C++ consumer and memory checker pass. The Pyable test
+checks an actual affine-prefix/residual-B-spline composition. The memory check
+uses `--report-api-errors=no` because the unit deliberately invokes an invalid
+device; memory access checking remains enabled, with 0 errors. The initial API
+probe's two expected reports are retained separately. A real same-process
+fallback error-state bug was caught by a new failing regression and fixed by
+consuming the reported runtime error before throwing; later valid GPU work now
+passes. The full suite was not rerun, as requested.
 
 ## Remaining limits
 

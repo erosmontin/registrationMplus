@@ -12,9 +12,9 @@ and publication remain owner-controlled.
 
 | Gate | Scope | Status |
 | --- | --- | --- |
-| 21.0 | Existing CUDA audit, small CPU profile, architecture and test plan | Complete for review; no acceleration claim |
-| 21.1 | Shared device/stream/memory/capability infrastructure; B-spline evaluation, interpolation and sparse derivatives | Next; not implemented |
-| 21.2 | MI/NMI histograms and consistent derivatives | Pending |
+| 21.0 | Existing CUDA audit, small CPU profile, architecture and test plan | Accepted by owner 2026-12-21 |
+| 21.1 | Shared device/stream/memory/capability infrastructure; B-spline evaluation, interpolation and sparse derivatives | Implemented; parity/tests PASS; absolute quality gate FAIL, owner review required |
+| 21.2 | MI/NMI histograms and consistent derivatives | Not started; await 21.1 review |
 | 21.3 | NGF, automatic eta and explicit precomputed mode | Pending |
 | 21.4 | Label distance metrics and spatial bending/rigidity | Pending |
 | 21.5 | SVF scaling/squaring, actual integration derivatives and inverse consistency | Pending |
@@ -29,8 +29,8 @@ transfer overhead and peak RAM/VRAM; at most three short repetitions. Existing
 regression suite at component milestone gates. Kernel timing alone is insufficient.
 Keep the CPU optimizer unless measurements justify changing it. Retain device data
 between evaluations; no dense parameter-Jacobian transfers. Device and mixed CPU
-execution must be reported honestly. Proposed `auto`, memory limits and device
-selection are not working features until implemented and tested.
+execution must be reported honestly. `auto`, memory limits and device selection
+are implemented for eligible operations; limitations are documented at gate 21.1.
 
 Gate 21.0 evidence, compatibility contracts, limitations and exact reproduction
 commands: [CUDA audit and design](docs/v21_cuda_development.md),
@@ -44,3 +44,27 @@ At the final gate prepare an immutable owner-run comparison on original Dixon
 and FT1025/FT1054 only, preserving frozen evaluation methods. No full Oxford
 dataset, extensive tuning or large matrices. Keep partial CUDA/SVF restrictions
 explicit until their respective gates pass.
+
+Gate 21.1 implementation `71beb27` uses a per-metric resident context and the
+unchanged MSE objective to exercise B-spline evaluation, linear interpolation and
+deterministic sparse derivatives on Quadro M1200. No dense parameter Jacobians or
+application buffer allocations during optimization. Existing validated distance
+kernels also use the shared context, with their original entry point preserved.
+CPU defaults and v2.0 remain intact; interfaces report actual mixed execution.
+
+Three matched CPU/GPU runs on the same 16³ flow: median registration+warp
+1.61834→0.13009 s (observed 12.44×); whole process 2.15280→0.66272 s (3.25×).
+Peak RAM 80.84→127.27 MiB (+57.4%), sampled process VRAM maximum 34 MiB observed
+(lower bound), exact owned device peak 6.481 MiB. Mapping discrepancy 3.18e-10 mm;
+derivative parity 1.38e-18, finite differences at most 2.19e-14. CPU CTest 2/2,
+GPU CTest 4/4, targeted JSON/Nanobind/Pyable 2/2, installed C++ consumer and GPU
+memory-access check pass. Only targeted tests; no patient registration.
+
+**Gate FAIL:** both CPU and GPU mean mapping error 0.849597 mm exceeds identity
+0.759830 mm. The predeclared improvement condition failed; results and failed exit
+are preserved. Both hit the iteration cap, not convergence; no sampled folds.
+This is shared baseline quality failure, not an observed GPU parity regression.
+Do not mark acceptance complete, relax thresholds, tune settings, repeat the three
+timings or begin MI/NMI without owner review. Overall RAM reduction is not achieved.
+See [gate report](docs/cuda_bspline.md) and
+[structured measurements](docs/validation/v21_bspline_cuda.json).
