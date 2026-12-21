@@ -1,0 +1,16 @@
+{
+  "status": "short synthetic derivatives PASS; real Dixon resource/trajectory acceptance pending",
+  "cache_payload_bytes_per_sample": {
+    "before_basis_only": 6656,
+    "after_including_sample_fields": 312
+  },
+  "whole_registration_RSS_improvement": "NOT MEASURED; owner-run required",
+  "tests": {
+    "dixon-regularizer.log": "legacy spacing [7.5, 7, 6.66667] mesh [4, 5, 6]; exact spacing [5, 5, 5] mesh [6, 7, 8]\nmode 0 step 0.001 analytic -3.98462e-06 numeric -3.98462e-06 error 1.03198e-16\nmode 0 step 0.0001 analytic -3.98462e-06 numeric -3.98462e-06 error 4.57553e-15\nmode 0 step 1e-05 analytic -3.98462e-06 numeric -3.98462e-06 error 1.36557e-14\nmode 1 step 0.001 analytic 0.000740461 numeric 0.00074046 error 1.37548e-09\nmode 1 step 0.0001 analytic 0.000740461 numeric 0.000740461 error 1.37636e-11\nmode 1 step 1e-05 analytic 0.000740461 numeric 0.000740461 error 1.35725e-13\nmode 2 step 0.001 analytic 0.000736476 numeric 0.000736475 error 1.37548e-09\nmode 2 step 0.0001 analytic 0.000736476 numeric 0.000736476 error 1.3723e-11\nmode 2 step 1e-05 analytic 0.000736476 numeric 0.000736476 error 3.14722e-13\nphysical FD energy 0.00102613 analytic 0.00102613\nfinite rotation + translation energy 9.45092e-31\ncombined metric FD error 1.8691e-12\ncombined metric FD error 9.03559e-14\ncombined metric FD error 2.29134e-13\nregularization regression PASS\n",
+    "dixon-consistency.log": "IC h 0.001 analytic -0.00955218 numeric -0.00955218 error 2.09237e-10\nIC h 0.0001 analytic -0.00955218 numeric -0.00955218 error 2.08302e-12\nIC h 1e-05 analytic -0.00955218 numeric -0.00955218 error 4.6973e-13\nconsistency domain sizes 405 512 RMS 0.14512 0.144766\n",
+    "dixon-symmetric-cost.log": "joint weighted MSE/regularization/IC h 0.001 FD error 2.51957e-10\njoint weighted MSE/regularization/IC h 0.0001 FD error 2.7151e-12\njoint weighted MSE/regularization/IC h 1e-05 FD error 8.06901e-13\n",
+    "dixon-svf-cost.log": "integrated joint image/weighted bending/rigidity/IC 0.001 2.71909e-10\nintegrated joint image/weighted bending/rigidity/IC 0.0001 3.06551e-12\nintegrated joint image/weighted bending/rigidity/IC 1e-05 1.88589e-12\n"
+  },
+  "guard": "criterion retained; rejected determinant/location now included",
+  "no_completed_registration_repeated": true
+}
