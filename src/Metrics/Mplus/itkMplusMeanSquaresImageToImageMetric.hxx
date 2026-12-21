@@ -30,7 +30,12 @@ void MplusMeanSquaresImageToImageMetric<F,M>::Initialize()
 template <typename F,typename M>
 bool MplusMeanSquaresImageToImageMetric<F,M>::PrepareCuda() const
 {
-    if((!m_CudaRequested && !m_CudaAutomatic) || m_CudaUnavailable) return false;
+    if(!m_CudaRequested)
+    {
+        if(m_CudaAutomatic)m_Execution="CPU MSE (auto: CPU; no matching hardware/workload performance evidence)";
+        return false;
+    }
+    if(m_CudaUnavailable) return false;
     using BSpline=BSplineTransform<double,3,3>;
     if constexpr(F::ImageDimension==3 && M::ImageDimension==3 && std::is_same_v<typename M::PixelType,float>)
     {

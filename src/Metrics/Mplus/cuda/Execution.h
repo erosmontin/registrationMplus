@@ -16,6 +16,8 @@ struct Statistics
 {
   std::string deviceName;
   int device = -1;
+  int computeMajor=0,computeMinor=0,runtimeVersion=0,driverVersion=0;
+  std::size_t totalDeviceBytes=0,freeDeviceBytesAtInitialization=0;
   std::size_t peakOwnedBytes = 0, uploadedBytes = 0, downloadedBytes = 0;
   unsigned long allocations = 0, evaluations = 0;
   double uploadMS = 0, computeMS = 0, downloadMS = 0;
@@ -29,6 +31,7 @@ public:
   ~Context();
   Context(const Context &) = delete;
   Context & operator=(const Context &) = delete;
+  void RequireMemory(std::size_t bytes) const; // application cap and current free VRAM/headroom
   void * Allocate(std::size_t bytes);
   void Upload(void * destination, const void * source, std::size_t bytes);
   void Download(void * destination, const void * source, std::size_t bytes);

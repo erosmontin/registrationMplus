@@ -53,6 +53,31 @@ struct MetricSettings
   // Label distance maps on the GPU (set from Config::backend == "cuda").
   bool cuda = false;
   bool cudaAutomatic = false;
+  bool cudaHybrid = false;
+  // Explicit placement in hybrid mode; otherwise selected from backend policy.
+  std::map<std::string,std::string> backends;
+  bool diagnostics = false;
+  bool consistentWeights = false; // opt in; historical independent weights retained
+  void ValidateExecution() const
+  {
+    for(const auto & item:backends)
+    {
+      if(item.first!="mi" && item.first!="nmi" && item.first!="mse" && item.first!="ngf" &&
+         item.first!="gd" && item.first!="nc" && item.first!="label")
+        throw std::invalid_argument("metric.backends: unknown component "+item.first);
+      if(item.second!="cpu" && item.second!="cuda")
+        throw std::invalid_argument("metric.backends: expected cpu or cuda for "+item.first);
+      if(!cudaHybrid) throw std::invalid_argument("metric.backends requires backend hybrid");
+    }
+    if(consistentWeights)
+    {
+      if(derivativeMode!=0)throw std::invalid_argument("consistent weight_mode requires derivative_mode 0");
+      for(const auto & t:{mi,ngf,mse,gd,nc,nmi})
+        if(t.weight!=t.derivative)throw std::invalid_argument("consistent weight_mode requires matching value/derivative weights");
+      if(label.kappa!=label.kappaDerivative || label.kappaWeights!=label.kappaDerivativeWeights)
+        throw std::invalid_argument("consistent weight_mode requires matching label value/derivative weights");
+    }
+  }
   mplus::cuda::Options cudaOptions;
 
   unsigned int miBins = 64;
@@ -109,6 +134,8 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
 {
   if (!metric)
     throw std::invalid_argument("ConfigureMetric: null metric");
+  s.ValidateExecution();
+  metric->SetHybridExecution(s.cudaHybrid,s.backends);
   metric->SetUseCachingOfBSplineWeights(s.useBSplineWeightCaching);
   metric->SetUseExplicitPDFDerivatives(s.explicitPDFDerivatives);
   metric->SetUseMattesV4(s.mattesV4);

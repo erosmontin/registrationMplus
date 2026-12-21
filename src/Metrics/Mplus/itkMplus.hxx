@@ -395,7 +395,7 @@ namespace itk
 
 		if ((this->m_Alpha!=0.0) || (this->m_AlphaDerivative!=0.0))
 		{
-		m_MA->SetCudaExecution(m_UseCUDA,m_CudaAutomatic,m_CudaOptions);
+		m_MA->SetCudaExecution(ComponentCuda("mi"),ComponentAutomatic(),m_CudaOptions);
 		m_MA->SetFixedImage(this->m_FixedImage);
 		m_MA->SetMovingImage(this->m_MovingImage);
 		m_MA->SetInterpolator(this->m_Interpolator);
@@ -426,7 +426,7 @@ namespace itk
 
 		if ((this->m_Nu != 0.0) || (this->m_NuDerivative != 0.0))
 		{
-			m_MSE->SetCudaExecution(m_UseCUDA,m_CudaAutomatic,m_CudaOptions);
+			m_MSE->SetCudaExecution(ComponentCuda("mse"),ComponentAutomatic(),m_CudaOptions);
 			m_MSE->SetFixedImage(this->m_FixedImage);
 			m_MSE->SetMovingImage(this->m_MovingImage);
 			m_MSE->SetInterpolator(this->m_Interpolator);
@@ -552,7 +552,7 @@ namespace itk
 				dynamic_cast<InterpolatorType*>(this->GetInterpolator()->CreateAnother().GetPointer());
 			if (!nmiInterp) nmiInterp = this->GetInterpolator();
 			m_NMI = NMIType::New();
-			m_NMI->SetCudaExecution(m_UseCUDA,m_CudaAutomatic,m_CudaOptions);
+			m_NMI->SetCudaExecution(ComponentCuda("nmi"),ComponentAutomatic(),m_CudaOptions);
 			m_NMI->SetFixedImage(this->GetFixedImage());
 			m_NMI->SetMovingImage(this->GetMovingImage());
 			m_NMI->SetTransform(this->GetTransform());
@@ -741,7 +741,7 @@ namespace itk
 			m_NGF->SetPrecomputeGradient(precompute);
 			m_NGF->SetReferenceAdjoint(this->m_NGFReferenceAdjoint);
 			m_NGF->SetUseBSplineGridCache(this->m_NGFUseBSplineGridCache);
-			m_NGF->SetCudaExecution(m_UseCUDA,m_CudaAutomatic,m_CudaOptions);
+			m_NGF->SetCudaExecution(ComponentCuda("ngf"),ComponentAutomatic(),m_CudaOptions);
 			m_NGF->Initialize();
 		}
 
@@ -1880,7 +1880,7 @@ namespace itk
 	    auto castUC = CastToUC::New();
 	    castUC->SetInput(binaryImage);
 
-	    if (m_UseCUDA)
+	    if (ComponentCuda("label"))
 	    {
 #ifdef MPLUS_WITH_CUDA
 	        if constexpr (TFixedImage::ImageDimension == 3 && std::is_same_v<typename TFixedImage::PixelType,float>)

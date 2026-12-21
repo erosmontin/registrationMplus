@@ -312,6 +312,12 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   o.Get("normalize_mse", m.normalizeMSE);
   o.Get("normalize_gd", m.normalizeGD);
   o.Get("derivative_mode", m.derivativeMode);
+  o.Get("backends",m.backends);
+  o.Get("diagnostics",m.diagnostics);
+  std::string weightMode=m.consistentWeights?"consistent":"independent";
+  o.Get("weight_mode",weightMode);
+  if(weightMode!="consistent" && weightMode!="independent")throw ConfigError(o.Path("weight_mode")+": expected consistent or independent");
+  m.consistentWeights=weightMode=="consistent";
   o.Get("overlap_padding_voxels", m.overlapPaddingVoxels);
   o.Get("overlap_padding_mm", m.overlapPaddingMM);
   o.Finish();
@@ -363,6 +369,8 @@ inline Json MetricJson(const MetricSettings & m)
                { "normalize_mse", m.normalizeMSE },
                { "normalize_gd", m.normalizeGD },
                { "derivative_mode", m.derivativeMode },
+               { "backends", m.backends }, { "diagnostics", m.diagnostics },
+               { "weight_mode", m.consistentWeights?"consistent":"independent" },
                { "overlap_padding_voxels", m.overlapPaddingVoxels },
                { "overlap_padding_mm", m.overlapPaddingMM } };
 }
@@ -746,10 +754,10 @@ inline void ResolveConfig(Config & config)
 {
   if(config.gpu.device<0) throw ConfigError("gpu.device: must be nonnegative");
 #ifdef MPLUS_WITH_CUDA
-  if (config.backend != "cpu" && config.backend != "cuda" && config.backend != "auto")
-    throw ConfigError("backend: expected 'cpu', 'cuda' or 'auto', got '" + config.backend + "'");
+  if (config.backend != "cpu" && config.backend != "cuda" && config.backend != "auto" && config.backend != "hybrid")
+    throw ConfigError("backend: expected 'cpu', 'cuda', 'hybrid' or 'auto', got '" + config.backend + "'");
 #else
-  if (config.backend != "cpu" && config.backend != "auto")
+  if (config.backend != "cpu" && config.backend != "auto" && config.backend != "hybrid")
     throw ConfigError("backend: '" + config.backend + "' is not available in this build (rebuild with MPLUS_ENABLE_CUDA=ON for 'cuda')");
 #endif
   if (config.stages.empty())
@@ -784,7 +792,8 @@ inline void ResolveConfig(Config & config)
   for(auto & s:config.registration.backwardStages)
   {
     s.metric.threads=config.threads;s.metric.seed=config.seed;s.metric.cuda=config.backend=="cuda";
-    s.metric.cudaAutomatic=config.backend=="auto";s.metric.cudaOptions=config.gpu;
+    s.metric.cudaAutomatic=config.backend=="auto";s.metric.cudaOptions=config.gpu;s.metric.cudaHybrid=config.backend=="hybrid";
+    s.metric.ValidateExecution();
   }
   bool seenBSpline = false;
   for (std::size_t i = 0; i < config.stages.size(); ++i)
@@ -797,7 +806,8 @@ inline void ResolveConfig(Config & config)
     s.metric.seed = config.seed;
     s.metric.cuda = config.backend == "cuda";
     s.metric.cudaAutomatic=config.backend=="auto";
-    s.metric.cudaOptions=config.gpu;
+    s.metric.cudaOptions=config.gpu;s.metric.cudaHybrid=config.backend=="hybrid";
+    s.metric.ValidateExecution();
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
                      m.label.kappa;

@@ -230,11 +230,24 @@ public:
 	itkSetMacro( UseCUDA, bool);
     void SetCudaExecutionOptions(bool automatic, mplus::cuda::Options options)
     { m_CudaAutomatic=automatic; m_CudaOptions=options; }
+    void SetHybridExecution(bool enabled,const std::map<std::string,std::string>& backends)
+    { m_CudaHybrid=enabled;m_ComponentBackends=backends; }
+    bool ComponentCuda(const std::string& name) const
+    {
+        const auto it=m_ComponentBackends.find(name);
+        if(m_CudaHybrid && it!=m_ComponentBackends.end()) return it->second=="cuda";
+        if(m_CudaHybrid) return name=="mse"; // explicit mixed mode, conservative other terms
+        return m_UseCUDA;
+    }
+    bool ComponentAutomatic() const { return m_CudaAutomatic || m_CudaHybrid; }
     mplus::cuda::Statistics GetCudaStatistics() const
     {
         mplus::cuda::Statistics total;
         const auto add=[&](const mplus::cuda::Statistics & s) {
             if(s.device<0)return;
+            if(total.device<0) { total.computeMajor=s.computeMajor;total.computeMinor=s.computeMinor;
+              total.totalDeviceBytes=s.totalDeviceBytes;total.freeDeviceBytesAtInitialization=s.freeDeviceBytesAtInitialization;
+              total.runtimeVersion=s.runtimeVersion;total.driverVersion=s.driverVersion; }
             total.device=s.device;total.deviceName=s.deviceName;
             total.peakOwnedBytes+=s.peakOwnedBytes;total.uploadedBytes+=s.uploadedBytes;total.downloadedBytes+=s.downloadedBytes;
             total.allocations+=s.allocations;total.evaluations+=s.evaluations;
@@ -254,8 +267,8 @@ public:
         if(m_Alpha!=0 || m_AlphaDerivative!=0) add(m_MA->ExecutionDescription().c_str());
         if(m_Lambda!=0 || m_LambdaDerivative!=0) add(m_NGF->ExecutionDescription().c_str());
         if(m_Sigma!=0 || m_SigmaDerivative!=0) add(m_NMI->ExecutionDescription().c_str());
-        if(m_Rho!=0 || m_RhoDerivative!=0) add("CPU GD");
-        if(m_Yota!=0 || m_YotaDerivative!=0) add("CPU NC");
+        if(m_Rho!=0 || m_RhoDerivative!=0) add(ComponentCuda("gd")?"CPU GD (CUDA unsupported)":"CPU GD");
+        if(m_Yota!=0 || m_YotaDerivative!=0) add(ComponentCuda("nc")?"CPU NC (CUDA unsupported)":"CPU NC");
         if(m_LabelKappa!=0 || m_LabelKappaDerivative!=0) add(("CPU label metric; "+m_CudaDistanceExecution).c_str());
         return result;
     }
@@ -522,6 +535,8 @@ protected:
 	double       m_SamplerGradientFraction;
 	bool         m_UseCUDA;
     bool m_CudaAutomatic=false;
+    bool m_CudaHybrid=false;
+    std::map<std::string,std::string> m_ComponentBackends;
     mplus::cuda::Options m_CudaOptions;
     mutable std::string m_CudaDistanceExecution="CPU distance preprocessing";
 	bool   m_UseFixedImageThreshold;

@@ -421,6 +421,11 @@ struct BSplineMSE::Impl
       if(g.size[a]<1) throw std::invalid_argument("CUDA image size must be positive");
       voxels=CheckedBytes(voxels,g.size[a]);
     }
+    // Reject oversized plans before allocating host support/cache staging arrays.
+    // Conservative upper bound assumes all 64 edges are nonzero.
+    const auto estimate=CheckedBytes(voxels,sizeof(float))+CheckedBytes(n,1800)+CheckedBytes(nc,40);
+    context.RequireMemory(estimate);
+    cudaFuncAttributes attributes{};Check(cudaFuncGetAttributes(&attributes,EvaluatePoints));
     const auto support=CheckedBytes(n,64);
     std::vector<double> hostPoints(CheckedBytes(n,3)),hostFixed(n),hostWeights(support);
     std::vector<int> hostIndices(support);

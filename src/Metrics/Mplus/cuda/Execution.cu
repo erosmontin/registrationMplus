@@ -1,6 +1,7 @@
 #include "Execution.h"
 #include <cuda_runtime.h>
 #include <limits>
+#include <algorithm>
 #include <stdexcept>
 #include <vector>
 
@@ -60,19 +61,34 @@ Context::Context(Options options) : m_Impl(new Impl)
   m_Impl->options = options;
   m_Impl->stats.device = options.device;
   m_Impl->stats.deviceName = properties.name;
+  if(properties.major<3 || properties.warpSize!=32 || properties.maxThreadsPerBlock<128)
+    throw std::runtime_error("CUDA device lacks required shuffle/warp/block capabilities");
+  m_Impl->stats.computeMajor=properties.major;m_Impl->stats.computeMinor=properties.minor;
+  std::size_t freeBytes,totalBytes;Check(cudaMemGetInfo(&freeBytes,&totalBytes),"available VRAM");
+  m_Impl->stats.totalDeviceBytes=totalBytes;m_Impl->stats.freeDeviceBytesAtInitialization=freeBytes;
+  Check(cudaRuntimeGetVersion(&m_Impl->stats.runtimeVersion),"runtime version");
+  Check(cudaDriverGetVersion(&m_Impl->stats.driverVersion),"driver version");
   Check(cudaStreamCreateWithFlags(&m_Impl->stream, cudaStreamNonBlocking), "create stream");
   for (auto & event : m_Impl->events) Check(cudaEventCreate(&event), "create event");
 }
 Context::~Context() = default;
+void Context::RequireMemory(std::size_t bytes) const
+{
+  DeviceScope scope(m_Impl->stats.device);
+  const auto used=m_Impl->stats.peakOwnedBytes;
+  if(bytes>std::numeric_limits<std::size_t>::max()-used ||
+     (m_Impl->options.memoryLimitBytes && (used>m_Impl->options.memoryLimitBytes || bytes>m_Impl->options.memoryLimitBytes-used)))
+    throw std::runtime_error("CUDA context memory limit exceeded");
+  std::size_t freeBytes,totalBytes;Check(cudaMemGetInfo(&freeBytes,&totalBytes),"available VRAM");
+  const auto reserve=std::max<std::size_t>(64*1024*1024,std::min<std::size_t>(256*1024*1024,totalBytes/20));
+  if(freeBytes<reserve || bytes>freeBytes-reserve)
+    throw std::runtime_error("CUDA insufficient free VRAM with conservative headroom");
+}
 void * Context::Allocate(std::size_t bytes)
 {
-  if (!bytes) return nullptr;
+  if(!bytes)return nullptr;
   DeviceScope scope(m_Impl->stats.device);
-  const auto used = m_Impl->stats.peakOwnedBytes;
-  if (bytes > std::numeric_limits<std::size_t>::max() - used ||
-      (m_Impl->options.memoryLimitBytes &&
-       (used > m_Impl->options.memoryLimitBytes || bytes > m_Impl->options.memoryLimitBytes-used)))
-    throw std::runtime_error("CUDA context memory limit exceeded");
+  RequireMemory(bytes);
   void * pointer = nullptr;
   Check(cudaMalloc(&pointer, bytes), "allocate resident buffer");
   try { m_Impl->buffers.push_back(pointer); }
