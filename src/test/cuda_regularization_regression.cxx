@@ -30,6 +30,20 @@ int main()
   for(double step:{1e-3,1e-4}){auto plus=p,minus=p;for(unsigned i=0;i<p.Size();++i){plus[i]+=step*d[i];minus[i]-=step*d[i];}double numeric=(gpu.Evaluate(plus)-gpu.Evaluate(minus))/(2*step);std::cout<<"FD h="<<step<<" error="<<std::abs(numeric-analytic)<<'\n';Require(std::abs(numeric-analytic)<1e-9,"regularization finite differences");}
   const auto before=gpu.CudaStatistics();gpu.Evaluate(p);const auto after=gpu.CudaStatistics();Require(before.allocations==after.allocations,"allocation during evaluation");
   Require(after.uploadedBytes-before.uploadedBytes==p.Size()*sizeof(double),"unexpected dense transfer");
+  using Combined=mplus::RegularizedMetric<Image>;
+  auto make=[&](bool cuda){auto m=Combined::New();mplus::MetricSettings s;s.mi={.7,.7,.25};s.mse={.4,.4,1};s.threads=1;s.seed=42;s.diagnostics=true;
+    mplus::ConfigureMetric(m.GetPointer(),s,image->GetLargestPossibleRegion().GetNumberOfPixels(),image->GetSpacing());
+    m->regularizer.SetCudaExecution(cuda,false,{0,16*1048576});m->regularizer.Initialize(bs,image,settings,weights,labels);
+    m->SetFixedImage(image);m->SetMovingImage(image);m->SetTransform(bs);m->SetFixedImageRegion(image->GetBufferedRegion());
+    m->SetInterpolator(itk::LinearInterpolateImageFunction<Image,double>::New());m->Initialize();return m;};
+  auto cm=make(false),gm=make(true);cm->GetValueAndDerivative(p,cv,cg);gm->GetValueAndDerivative(p,gv,gg);
+  maximum=0;for(unsigned i=0;i<p.Size();++i)maximum=std::max(maximum,std::abs(cg[i]-gg[i]));
+  std::cout<<"combined CPU MI/MSE + CUDA spatial value_error="<<std::abs(cv-gv)<<" gradient_max="<<maximum<<'\n';
+  Require(std::abs(cv-gv)<1e-12 && maximum<1e-12,"combined CPU metric / GPU spatial parity");
+  auto plus=p,minus=p;double step=1e-3;for(unsigned i=0;i<p.Size();++i){plus[i]+=step*d[i];minus[i]-=step*d[i];}
+  double cf=(cm->GetValue(plus)-cm->GetValue(minus))/(2*step),gf=(gm->GetValue(plus)-gm->GetValue(minus))/(2*step);
+  std::cout<<"combined FD parity="<<std::abs(cf-gf)<<" inherited CPU FD discrepancy="<<std::abs(cf-dot_product(cg,d))<<'\n';
+  Require(std::abs(cf-gf)<1e-10,"combined finite-difference parity");
   gpu.SetCudaExecution(true,false,{0,1});bool failed=false;try{gpu.Initialize(bs,image,settings,weights,labels);}catch(const std::exception &){failed=true;}Require(failed,"budget failure suppressed");
 #else
   bool failed=false;try{gpu.Initialize(bs,image,settings,weights,labels);}catch(const std::exception &){failed=true;}Require(failed,"CPU-only explicit CUDA accepted");

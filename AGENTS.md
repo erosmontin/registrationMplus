@@ -151,3 +151,9 @@ Deformation-quality checks are optional final acceptance, not optimizer barriers
 or proof of topology. Keep default disabled; report/reject failures honestly.
 Do not normalize/reweight image/prior terms automatically using gradient norms.
 CUDA NGF dot-precision correction has fixed-state evidence, not trajectory approval.
+
+Spatial CUDA sub-gate21.4s: optional unidirectional B-spline priors validated on
+small phantom; one timing pair only, RAM increases, auto remains CPU. Native
+regularization_cuda statistics are separate from image-metric cuda statistics;
+per-context cap is not aggregate. Symmetric/SVF still CPU, no acceleration claims.
+Preserve owner intermediate commit373eb70 and saved benchmark successes.

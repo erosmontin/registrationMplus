@@ -228,3 +228,15 @@ PASS; two JSON/Nanobind/Pyable tests PASS2.13s including unchanged maps/eval cou
 CLI config roundtrip PASS. No new real registration. Saved prior/image gradient
 norm ratio.001285(control)/.1501(bone), normalized by all domain samples. Physical
 units/occupancy/defaults documented in docs/deformation_quality.md. No tuning.
+
+21.4s unidirectional spatial CUDA: resident bending/finite-strain rigidity and
+sparse derivative transpose implemented, CPU basis cache released after successful
+setup.1536 physical weighted samples: value5.29e-19/gradient4.86e-16, FD≤5.66e-16.
+Combined CPU MI/MSE+GPU prior parity4.52e-17; inherited MI FD1.91e-4 remains.
+CPU-only cap/fallback and JSON/CLI/NB/Pyable PASS. One paired16³ registration:
+CPU/hybrid reg+warp2.145/2.002s, mapdiff8.08e-13mm, recovery.6523vsidentity.7598,
+no sampled folds, both iteration caps. RSS81.8→119.9MiB; owned.285MiB, processVRAM29MiB
+sampled lower bound. Performance provisional, RAM goal unmet, auto CPU. See
+core docs/cuda_spatial.md / validation/v21_cuda_spatial.json. Owner intermediate
+commit373eb70 preserved; completed tests and non-patient evidence not rerun.
+Symmetric/SVF remain CPU pending correctness/resource work; debug/calibration pending.

@@ -1,0 +1,27 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "backend": "hybrid",
+  "gpu": {"device": 0, "memory_limit_mb": 256},
+  "stages": [{
+    "transform": "bspline",
+    "initializer": "approximate",
+    "grid": {"geometry": "exact_spacing", "spacing_mm": 24, "border_knots": 1},
+    "metric": {
+      "mi": {"weight": 1, "sampling": 0.25},
+      "derivative_mode": 0,
+      "weight_mode": "consistent",
+      "diagnostics": true,
+      "backends": {"mi": "cpu", "regularization": "cuda"}
+    },
+    "regularization": {
+      "bending": 0.05, "rigidity": 0.1, "sample_spacing_mm": 4,
+      "label_image": "fixed-roi.nii.gz",
+      "label_weights": {
+        "0": {"bending": 1, "rigidity": 0},
+        "1": {"bending": 1, "rigidity": 10},
+        "2": {"bending": 1, "rigidity": 10}
+      }
+    }
+  }]
+}

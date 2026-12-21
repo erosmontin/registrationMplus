@@ -1,0 +1,126 @@
+{
+  "status": "spatial CUDA numerical and one paired phantom PASS; performance provisional, host RAM goal unmet",
+  "hardware": "Quadro M1200 sm50, CUDA12.6, ITK5.4.8",
+  "timing_repetitions": 1,
+  "component": {
+    "samples": 1536,
+    "value_abs_error": 5.285485590866834e-19,
+    "additive_gradient_max_error": 4.85722573273506e-16,
+    "directional_fd_max_error": 5.653755399300507e-16,
+    "owned_device_peak_bytes": 839344,
+    "released_cpu_cache_bytes": 638976
+  },
+  "combined": {
+    "cpu_components": [
+      "MI",
+      "MSE"
+    ],
+    "cuda_components": [
+      "bending",
+      "rigidity"
+    ],
+    "value_error": 0,
+    "gradient_max_error": 4.5102810375396984e-17,
+    "directional_fd_parity_error": 0,
+    "inherited_mattes_directional_fd_discrepancy": 0.00019104592931666717
+  },
+  "paired": {
+    "mapping_max_difference_mm": 8.078289116061629e-13,
+    "warp_max_difference": 0.0,
+    "registration_and_warp_ratio": 1.0712046228845533,
+    "parity_pass": true,
+    "absolute_quality_pass": true,
+    "cpu": {
+      "registration_s": 2.1328089400012686,
+      "warp_s": 0.012210523997055134,
+      "registration_and_warp_s": 2.1450194639983238,
+      "process_s": 2.596021589000884,
+      "peak_process_rss_bytes": 85770240,
+      "sampled_process_vram_bytes": 0,
+      "mapping_mean_mm": 0.6522733891404076,
+      "identity_mapping_mean_mm": 0.7598298943108736,
+      "jacobian_min": 0.987021077686324,
+      "jacobian_max": 1.0685068605577424,
+      "fold_fraction": 0.0,
+      "optimizer": {
+        "iterations": 41,
+        "evaluations": 42,
+        "value": 0.00033869358632139377,
+        "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+        "execution": "CPU MSE; CPU spatial regularization",
+        "regularizer_cached_bytes": 159744,
+        "regularization_cuda": {
+          "device": -1,
+          "device_name": "",
+          "peak_owned_bytes": 0,
+          "allocations": 0,
+          "evaluations": 0,
+          "uploaded_bytes": 0,
+          "downloaded_bytes": 0,
+          "upload_ms": 0.0,
+          "compute_ms": 0.0,
+          "download_ms": 0.0,
+          "compute_capability": [
+            0,
+            0
+          ],
+          "total_device_bytes": 0,
+          "free_device_bytes_at_initialization": 0,
+          "runtime_version": 0,
+          "driver_version": 0
+        }
+      }
+    },
+    "hybrid": {
+      "registration_s": 1.9901754919992527,
+      "warp_s": 0.012261220999789657,
+      "registration_and_warp_s": 2.0024367129990424,
+      "process_s": 2.4753754660014238,
+      "peak_process_rss_bytes": 125677568,
+      "sampled_process_vram_bytes": 30408704,
+      "mapping_mean_mm": 0.6522733891403383,
+      "identity_mapping_mean_mm": 0.7598298943108736,
+      "jacobian_min": 0.9870210776863517,
+      "jacobian_max": 1.0685068605579118,
+      "fold_fraction": 0.0,
+      "optimizer": {
+        "iterations": 41,
+        "evaluations": 42,
+        "value": 0.00033869358632137984,
+        "stop": "Too many iterations. Iterations = 41\nLBFGSBOptimizer: Failed user requeset",
+        "execution": "CPU MSE (auto: CPU; no matching hardware/workload performance evidence); CUDA spatial bending / finite-strain rigidity / sparse transpose on Quadro M1200",
+        "regularizer_cached_bytes": 0,
+        "regularization_cuda": {
+          "device": 0,
+          "device_name": "Quadro M1200",
+          "peak_owned_bytes": 299056,
+          "allocations": 9,
+          "evaluations": 43,
+          "uploaded_bytes": 688136,
+          "downloaded_bytes": 516440,
+          "upload_ms": 5.0489600552245975,
+          "compute_ms": 129.35107198357582,
+          "download_ms": 1.1957119973376393,
+          "compute_capability": [
+            5,
+            0
+          ],
+          "total_device_bytes": 4233625600,
+          "free_device_bytes_at_initialization": 3758096384,
+          "runtime_version": 12060,
+          "driver_version": 12070
+        }
+      }
+    }
+  },
+  "interfaces": "native/CLI JSON/Nanobind/Pyable PASS; CPU-only build and reported fallback PASS",
+  "execution": "CPU optimizer and MSE; optional CUDA unidirectional B-spline regularizer; auto CPU",
+  "limitations": [
+    "single timing pair, not accepted automatic hardware preference",
+    "increased process RAM",
+    "host setup staging and independent device contexts",
+    "sampled positive Jacobians do not prove topology",
+    "symmetric/SVF acceleration not implemented",
+    "patient performance pending owner run"
+  ]
+}
