@@ -6,6 +6,12 @@ int main()
 {
  try {
   using Image=itk::Image<float,3>;auto image=Image::New();Image::SizeType size;size.Fill(5);image->SetRegions(size);Image::SpacingType h;h[0]=1.2;h[1]=1.6;h[2]=2.1;image->SetSpacing(h);Image::PointType o;o.Fill(-3);image->SetOrigin(o);Image::DirectionType d;d.SetIdentity();const double a=.3;d[0][0]=d[1][1]=std::cos(a);d[0][1]=-std::sin(a);d[1][0]=std::sin(a);image->SetDirection(d);image->Allocate();
+  mplus::Stage velocityStage;velocityStage.kind=mplus::TransformKind::SVF;velocityStage.bspline.gridSpacingMM=6;velocityStage.bspline.borderKnots=3;velocityStage.bspline.geometry=mplus::BSplineGridGeometry::ExactSpacing;velocityStage.svf.paddingMM=3;
+  mplus::VelocityBasis compact;compact.Initialize(image,velocityStage);mplus::FieldParameters parameters(compact.spline->GetNumberOfParameters());
+  for(std::size_t i=0;i<parameters.Size();++i)parameters[i]=.1*std::sin(i*.73);compact.spline->SetParameters(parameters);const auto sampled=compact.Sample(parameters);
+  double basisError=0;for(std::size_t i=0;i<compact.grid.Count();++i){const auto point=compact.grid.Point(i);const auto native=compact.spline->TransformPoint(point)-point;for(int c=0;c<3;++c)basisError=std::max(basisError,std::abs(sampled[3*i+c]-native[c]));}
+  std::cout<<"compact velocity native evaluation error "<<basisError<<" cache bytes "<<compact.CachedBytes()<<" old payload "<<compact.grid.Count()*1024<<std::endl;
+  if(basisError>2e-15 || compact.CachedBytes()>compact.grid.Count()*32+512)throw std::runtime_error("compact velocity cache mismatch");
   const auto grid=mplus::FlowGrid::Padded(image,3);mplus::FieldParameters v(3*grid.Count());itk::Array<double> force(v.Size());
   for(std::size_t i=0;i<grid.Count();++i)for(int c=0;c<3;++c){v[3*i+c]=.09*std::sin(.73*i+.2*c)+.025;force[3*i+c]=std::cos(.17*i+.3*c)/grid.Count();}
   mplus::FlowTrace trace;
@@ -23,6 +29,8 @@ int main()
   auto weights=mplus::MapLike<mplus::BSplineRegularizer::WeightImage>(image);auto labels=mplus::MapLike<mplus::BSplineRegularizer::LabelImage>(image);
   for(std::size_t i=0;i<125;++i){weights->GetBufferPointer()[i]=.4+.003*i;labels->GetBufferPointer()[i]=i<60?1:2;}settings.labelWeights[1]={2,3};settings.labelWeights[2]={.3,.1};
   mplus::FlowRegularizer regularizer;regularizer.Initialize(grid,image,settings,weights,labels);auto regularized=mplus::DenseFlowTransform::New();regularized->Configure(grid);regularized->SetParameters(v);itk::Array<double> rg(v.Size());rg.Fill(0);regularizer.Evaluate(regularized,&rg);
+  std::cout<<"compact regularization cache bytes "<<regularizer.CachedBytes()<<" samples "<<regularizer.Samples()<<" old stencil payload "<<regularizer.Samples()*19*104<<std::endl;
+  if(regularizer.CachedBytes()>48*regularizer.Samples()+4096)throw std::runtime_error("regularization cache unexpectedly large");
   double analytic=0;for(unsigned int j=0;j<v.Size();++j)analytic+=rg[j]*std::cos(.3*j);
   for(double step:{1e-3,1e-4,1e-5}){auto p=v;for(unsigned int j=0;j<v.Size();++j)p[j]+=step*std::cos(.3*j);regularized->SetParameters(p);const double plus=regularizer.Evaluate(regularized);for(unsigned int j=0;j<v.Size();++j)p[j]-=2*step*std::cos(.3*j);regularized->SetParameters(p);const double minus=regularizer.Evaluate(regularized);const double error=std::abs((plus-minus)/(2*step)-analytic);std::cout<<"oblique anisotropic weighted field regularizer "<<step<<" "<<error<<std::endl;if(error>1e-6)throw std::runtime_error("physical field regularizer derivative");}
   auto rigid=v;for(std::size_t i=0;i<grid.Count();++i){const auto x=grid.Point(i);auto y=x;y[0]=std::cos(.2)*x[0]-std::sin(.2)*x[1]+.5;y[1]=std::sin(.2)*x[0]+std::cos(.2)*x[1]-.3;for(int c=0;c<3;++c)rigid[3*i+c]=y[c]-x[c];}regularized->SetParameters(rigid);const auto rigidEnergy=regularizer.Evaluate(regularized);std::cout<<"finite rigid motion energy "<<rigidEnergy<<std::endl;if(rigidEnergy>1e-25)throw std::runtime_error("rigid motion penalized as deformation");

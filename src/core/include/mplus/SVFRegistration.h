@@ -2,35 +2,58 @@
 #include "mplus/Registration.h"
 #include "mplus/FlowRegularization.h"
 #include "itkSingleValuedCostFunction.h"
+#include "itkBSplineKernelFunction.h"
 namespace mplus
 {
+// Cache only support origin and fractional coordinates (32 bytes/node on 64-bit).
+// Rebuild separable weights in the same order as ITK, never a dense Jacobian.
 struct VelocityBasis
 {
-  struct Entry {std::array<unsigned long,64> index;std::array<double,64> weight;};
+  struct Entry {std::size_t base;std::array<double,3> coordinate;};
   BSplineTransform::Pointer spline;FlowGrid grid;std::vector<Entry> basis;
+  std::array<std::size_t,64> offset{};
+  std::size_t CachedBytes() const {return basis.capacity()*sizeof(Entry)+sizeof(offset);}
   void Initialize(const itk::ImageBase<3> * reference,const Stage & stage)
   {
     stage.svf.Validate();grid=FlowGrid::Padded(reference,stage.svf.paddingMM);
     spline=MakeBSplineTransform(reference,stage.bspline.gridSpacingMM,stage.bspline.borderKnots,stage.bspline.marginMM,stage.bspline.geometry);
+    const auto coefficients=spline->GetCoefficientImages()[0];const auto size=coefficients->GetLargestPossibleRegion().GetSize();
+    const auto strides=coefficients->GetOffsetTable();
+    for(int k=0;k<64;++k)offset[k]=(k%4)*strides[0]+((k/4)%4)*strides[1]+(k/16)*strides[2];
     basis.clear();basis.reserve(grid.Count());
     for(std::size_t i=0;i<grid.Count();++i)
     {
       BSplineTransform::WeightsType w;BSplineTransform::ParameterIndexArrayType indices;PhysicalPoint unused;bool inside=false;
-      spline->TransformPoint(grid.Point(i),unused,w,indices,inside);
+      const auto point=grid.Point(i);spline->TransformPoint(point,unused,w,indices,inside);
       if(!inside)throw std::invalid_argument("SVF velocity spline must cover padded integration grid; increase border_knots/margin_mm");
-      Entry e;for(int k=0;k<64;++k){e.index[k]=indices[k];e.weight[k]=w[k];}basis.push_back(e);
+      auto q=coefficients->template TransformPhysicalPointToContinuousIndex<double>(point);
+      const auto first=coefficients->ComputeIndex(indices[0]);Entry e;e.base=indices[0];
+      for(int a=0;a<3;++a)
+      {
+        // Mirror ITK's upper-support-boundary ULP adjustment exactly.
+        const double limit=double(size[a])-2.;
+        if(itk::Math::FloatAlmostEqual(q[a],limit,4))q[a]=itk::Math::FloatAddULP(limit,-6);
+        e.coordinate[a]=q[a]-first[a];
+      }
+      basis.push_back(e);
     }
+  }
+  template<class F> void Support(std::size_t i,F && consume) const
+  {
+    double weights[3][4];for(int a=0;a<3;++a){double x=basis[i].coordinate[a];for(int k=0;k<4;++k){weights[a][k]=itk::BSplineKernelFunction<3>::FastEvaluate(x);x-=1.;}}
+    for(int k=0;k<64;++k){double w=1.;w*=weights[0][k%4];w*=weights[1][(k/4)%4];w*=weights[2][k/16];consume(basis[i].base+offset[k],w);}
   }
   FieldParameters Sample(const FieldParameters & p) const
   {
     FieldParameters v(3*grid.Count());v.Fill(0);const auto n=spline->GetNumberOfParametersPerDimension();
     if(p.Size()!=3*n)throw std::invalid_argument("SVF velocity parameter count");
-    for(std::size_t i=0;i<grid.Count();++i)for(int k=0;k<64;++k)for(int c=0;c<3;++c)v[3*i+c]+=basis[i].weight[k]*p[c*n+basis[i].index[k]];return v;
+    for(std::size_t i=0;i<grid.Count();++i)Support(i,[&](std::size_t j,double w){for(int c=0;c<3;++c)v[3*i+c]+=w*p[c*n+j];});return v;
   }
   itk::Array<double> Adjoint(const itk::Array<double> & g) const
   {
+    if(g.Size()!=3*grid.Count())throw std::invalid_argument("SVF velocity adjoint size");
     const auto n=spline->GetNumberOfParametersPerDimension();itk::Array<double> out(3*n);out.Fill(0);
-    for(std::size_t i=0;i<grid.Count();++i)for(int k=0;k<64;++k)for(int c=0;c<3;++c)out[c*n+basis[i].index[k]]+=basis[i].weight[k]*g[3*i+c];return out;
+    for(std::size_t i=0;i<grid.Count();++i)Support(i,[&](std::size_t j,double w){for(int c=0;c<3;++c)out[c*n+j]+=w*g[3*i+c];});return out;
   }
 };
 template<class TImage>
@@ -160,7 +183,7 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
     optimizer->SetProjectedGradientTolerance(sf.bspline.projectedGradientTolerance);optimizer->SetMaximumNumberOfIterations(sf.bspline.iterations);optimizer->SetMaximumNumberOfEvaluations(sf.bspline.evaluations);optimizer->SetMaximumNumberOfCorrections(sf.bspline.corrections);optimizer->SetInitialPosition(p);
     const auto start=std::chrono::steady_clock::now();optimizer->StartOptimization();p=optimizer->GetCurrentPosition();const double value=cost->GetValue(p);
     const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
-    auto report=[&](auto & direction,auto & result){LevelReport r;r.stage=direction.stage.name;r.level=level;r.spacing=direction.metric->GetFixedImage()->GetSpacing();r.size=direction.metric->GetFixedImage()->GetLargestPossibleRegion().GetSize();r.value=value;r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.seconds=seconds;r.stopCondition=optimizer->GetStopConditionDescription();r.execution="CPU SVF integration, metrics, derivatives, regularization and consistency";r.meshSize=direction.velocity.spline->GetTransformDomainMeshSize();r.coefficientSize=direction.velocity.spline->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();for(int a=0;a<3;++a)r.knotSpacingMM[a]=direction.velocity.spline->GetTransformDomainPhysicalDimensions()[a]/r.meshSize[a];r.regularizationValue=direction.regularizer.Evaluate(direction.transform);r.regularizationSamples=direction.regularizer.Samples();result.reports.push_back(r);};
+    auto report=[&](auto & direction,auto & result){LevelReport r;r.stage=direction.stage.name;r.level=level;r.spacing=direction.metric->GetFixedImage()->GetSpacing();r.size=direction.metric->GetFixedImage()->GetLargestPossibleRegion().GetSize();r.value=value;r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.seconds=seconds;r.stopCondition=optimizer->GetStopConditionDescription();r.execution="CPU SVF integration, metrics, derivatives, regularization and consistency";r.meshSize=direction.velocity.spline->GetTransformDomainMeshSize();r.coefficientSize=direction.velocity.spline->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();for(int a=0;a<3;++a)r.knotSpacingMM[a]=direction.velocity.spline->GetTransformDomainPhysicalDimensions()[a]/r.meshSize[a];r.regularizationValue=direction.regularizer.Evaluate(direction.transform);r.regularizationSamples=direction.regularizer.Samples();r.regularizerCachedBytes=direction.regularizer.CachedBytes();r.velocityCachedBytes=direction.velocity.CachedBytes();result.reports.push_back(r);};
     report(f,out.forward);if(sb){report(b,out.backward);out.consistency.push_back(cost->Consistency());}
     // Each accepted pyramid level must pass; never return a folded intermediate
     // level as a successful diffeomorphic optimization.
