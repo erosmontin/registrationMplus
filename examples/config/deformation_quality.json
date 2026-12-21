@@ -1,0 +1,15 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "backend": "cpu",
+  "preset": "similarity+bspline",
+  "registration": {
+    "deformation_quality": {
+      "enabled": true,
+      "reject": true,
+      "spacing_mm": 2,
+      "jacobian_step_mm": 0.01,
+      "maximum_fold_fraction": 0
+    }
+  }
+}

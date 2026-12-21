@@ -146,3 +146,8 @@ and advanced real-image trajectories must be explicit limitations, not indefinit
 blocks to unrelated development. Calibration must reject unacceptable deformations.
 Only short checks; >30s experiments are resumable owner handoffs. No Oxford or
 successful-registration reruns, tuning, v2.0 edits, merge/tag/publication.
+
+Deformation-quality checks are optional final acceptance, not optimizer barriers
+or proof of topology. Keep default disabled; report/reject failures honestly.
+Do not normalize/reweight image/prior terms automatically using gradient norms.
+CUDA NGF dot-precision correction has fixed-state evidence, not trajectory approval.

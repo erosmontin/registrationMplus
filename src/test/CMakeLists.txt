@@ -47,3 +47,8 @@ set_target_properties(saved_objective_inspect PROPERTIES RUNTIME_OUTPUT_DIRECTOR
 if(MPLUS_ENABLE_CUDA)
   add_test(NAME ngf_saved_precision_phantom COMMAND saved_objective_inspect)
 endif()
+
+add_executable(deformation_quality_regression deformation_quality_regression.cxx)
+target_link_libraries(deformation_quality_regression PRIVATE Mplus::core)
+set_target_properties(deformation_quality_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME deformation_quality_regression COMMAND deformation_quality_regression)

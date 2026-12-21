@@ -218,3 +218,13 @@ modes PASS. Real saved CPU-endpoint gradient agreement1.63e-19 after correction.
 No optimization rerun;7.35mm end-to-end failure not waived, NGF experimental and
 auto CPU. See docs/cuda_ngf.md / validation/v21_ngf_precision.json. Remaining work
 continues under owner partial acceptance without claiming trajectory correctness.
+
+Optional deformation-quality gate implemented in shared PairRegistration/JSON/CLI/
+Nanobind/Pyable path, default disabled. Streams total physical Jacobians/Green
+strain; can reject final forward/backward outputs on folds, bone compression or
+strain thresholds; report-only mode explicit. It changes no optimizer steps and
+is not topology preservation. Native rigid-motion/compression/fold/label checks
+PASS; two JSON/Nanobind/Pyable tests PASS2.13s including unchanged maps/eval counts;
+CLI config roundtrip PASS. No new real registration. Saved prior/image gradient
+norm ratio.001285(control)/.1501(bone), normalized by all domain samples. Physical
+units/occupancy/defaults documented in docs/deformation_quality.md. No tuning.

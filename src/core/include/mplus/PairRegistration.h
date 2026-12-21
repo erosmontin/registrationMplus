@@ -1,5 +1,6 @@
 #pragma once
 #include "mplus/Registration.h"
+#include "mplus/DeformationQuality.h"
 #include "mplus/TransformOps.h"
 #include "mplus/SymmetricRegistration.h"
 #include "mplus/SVFRegistration.h"
@@ -10,6 +11,7 @@ struct PairSettings
   bool bidirectional=false,computeInverse=false,symmetric=false;
   double inverseConsistencyWeight=0,consistencySpacingMM=4;
   InversionSettings inversion;
+  DeformationQualitySettings quality;
   std::vector<Stage> backwardStages;
 };
 // Existing Registration remains the unidirectional implementation and default.
@@ -24,6 +26,7 @@ public:
     TransformType::Pointer backward,inverse;
     DoubleField::Pointer velocity,backwardVelocity;
     std::vector<FlowArtifacts> flows;
+    std::vector<DeformationQualityReport> quality;
     std::vector<LevelReport> backwardReports;
     InversionReport inversion;
     std::vector<ConsistencyReport> consistency;
@@ -48,6 +51,7 @@ public:
        !std::isfinite(settings.consistencySpacingMM) || settings.consistencySpacingMM<=0 ||
        (!settings.symmetric && settings.inverseConsistencyWeight!=0))
       throw std::invalid_argument("inverse consistency requires symmetric registration and valid weight/spacing");
+    settings.quality.Validate();
     const auto & forwardStages=Base::GetStages();
     const auto & backwardStages=settings.backwardStages.empty() ? forwardStages:settings.backwardStages;
     if((settings.bidirectional || settings.symmetric) && settings.backwardStages.empty())
@@ -78,6 +82,12 @@ public:
       result.forward.reports.insert(result.forward.reports.begin(),prefix.reports.begin(),prefix.reports.end());
       result.forward.fits=prefix.fits;return result;
     };
+    if(settings.quality.enabled && (settings.quality.maximumBoneCompressedFraction<1 || settings.quality.maximumBoneMeanStrain<1e30))
+    {
+      if(!forwardLabels && !fixedLabels)throw std::invalid_argument("deformation_quality requires fixed-space bone labels");
+      if((settings.bidirectional || settings.symmetric) && !backwardLabels && !movingLabels)
+        throw std::invalid_argument("deformation_quality requires moving-space bone labels for the backward map");
+    }
     Result out;
     if(settings.symmetric && (forwardFlow || backwardFlow))
     {
@@ -137,6 +147,15 @@ public:
         }
         out.backwardKind="independently_optimized";
       }
+    }
+    if(settings.quality.enabled)
+    {
+      const auto assess=[&](const TransformType * t,const TImage * domain,const LabelImageType * labels,const std::string & direction){
+        auto report=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction);
+        out.quality.push_back(report);if(settings.quality.reject)RequireDeformationQuality(report);
+      };
+      assess(out.transform,fixed,forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer(),"forward");
+      if(out.backward)assess(out.backward,moving,backwardLabels?backwardLabels.GetPointer():movingLabels.GetPointer(),"backward");
     }
     if(out.inverse && forwardFlow){out.inversion.method="integrated_negative_velocity";out.inversion.status="accepted_sampled_topology_and_round_trip";}
     if(settings.computeInverse && !out.inverse)

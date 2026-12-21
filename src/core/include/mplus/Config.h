@@ -662,6 +662,15 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
   if(o.Has("registration"))
   {
     detail::Object r(o.At("registration"),o.Path("registration"));
+    if(r.Has("deformation_quality"))
+    {
+      detail::Object q(r.At("deformation_quality"),r.Path("deformation_quality"));
+      auto & s=config.registration.quality;
+      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("spacing_mm",s.spacingMM);
+      q.Get("jacobian_step_mm",s.jacobianStepMM);q.Get("maximum_fold_fraction",s.maximumFoldFraction);
+      q.Get("bone_jacobian_floor",s.boneJacobianFloor);q.Get("maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction);
+      q.Get("maximum_bone_mean_strain",s.maximumBoneMeanStrain);q.Get("bone_labels",s.boneLabels);q.Finish();s.Validate();
+    }
     r.Get("bidirectional",config.registration.bidirectional);
     r.Get("symmetric",config.registration.symmetric);
     r.Get("inverse_consistency_weight",config.registration.inverseConsistencyWeight);
@@ -825,6 +834,22 @@ inline void ResolveConfig(Config & config)
     throw ConfigError("outputs.labels: needs inputs.moving_labels");
 }
 
+inline Json QualityJson(const DeformationQualitySettings & s)
+{
+  return {{"enabled",s.enabled},{"reject",s.reject},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
+    {"maximum_fold_fraction",s.maximumFoldFraction},{"bone_jacobian_floor",s.boneJacobianFloor},
+    {"maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction},{"maximum_bone_mean_strain",s.maximumBoneMeanStrain},{"bone_labels",s.boneLabels}};
+}
+inline Json QualityJson(const DeformationQualityReport & r)
+{
+  const auto region=[](const QualityRegion & s)->Json{return {{"samples",s.samples},{"nonfinite",s.nonfinite},
+    {"minimum_jacobian",std::isfinite(s.minimumJacobian)?Json(s.minimumJacobian):Json(nullptr)},
+    {"fold_fraction",s.FoldFraction()},{"compressed_fraction",s.CompressedFraction()},{"mean_green_strain_frobenius",s.MeanStrain()}};};
+  Json bones=Json::object();for(const auto & [label,s]:r.bones)bones[std::to_string(label)]=region(s);
+  return {{"direction",r.direction},{"accepted",r.accepted},{"reason",r.reason},{"domain",region(r.domain)},{"bones",bones},
+    {"scope","sampled physical voxel centers; no global topology guarantee"}};
+}
+
 inline Json ConfigJson(const Config & c)
 {
   Json stages = Json::array();
@@ -862,7 +887,7 @@ inline Json ConfigJson(const Config & c)
                    { "round_trip_moving",str(c.outputs.roundTripMoving) } } },
                { "stages", stages } };
   result["registration"]={{"symmetric",c.registration.symmetric},{"inverse_consistency_weight",c.registration.inverseConsistencyWeight},
-     {"consistency_spacing_mm",c.registration.consistencySpacingMM},{"bidirectional",c.registration.bidirectional},{"compute_inverse",c.registration.computeInverse},
+     {"deformation_quality",QualityJson(c.registration.quality)},{"consistency_spacing_mm",c.registration.consistencySpacingMM},{"bidirectional",c.registration.bidirectional},{"compute_inverse",c.registration.computeInverse},
      {"inverse_tolerance_mm",c.registration.inversion.toleranceMM},{"inverse_iterations",c.registration.inversion.iterations},{"inverse_refinement",c.registration.inversion.refinement},
      {"jacobian_step_mm",c.registration.inversion.jacobianStepMM}};
   if(!backward.empty()) result["backward_stages"]=backward;

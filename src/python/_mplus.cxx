@@ -402,7 +402,10 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     fits.append(d);
   }
   if(!returnPair) return nb::make_tuple(Transform{ result.transform.GetPointer() }, reports, mplus::ConfigJson(config).dump(), fits);
-  nb::dict extra; extra["backward_kind"]=result.backwardKind;
+  nb::dict extra;
+  nb::list quality;for(const auto & r:result.quality)quality.append(nb::module_::import_("json").attr("loads")(mplus::QualityJson(r).dump()));
+  extra["deformation_quality"]=quality;
+  extra["backward_kind"]=result.backwardKind;
   nb::list backwardReports;
   for(const auto & r:result.backwardReports)
   {

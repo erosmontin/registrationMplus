@@ -287,6 +287,7 @@ int Register(int argc, char ** argv)
     if(!config.outputs.roundTripFixed.empty()) mplus::WriteImage(config.outputs.roundTripFixed,mplus::RoundTrip(result.transform,reverse,fixed).errorMM.GetPointer());
     if(!config.outputs.roundTripMoving.empty()) mplus::WriteImage(config.outputs.roundTripMoving,mplus::RoundTrip(reverse,result.transform,moving).errorMM.GetPointer());
   }
+  if(!quiet)for(const auto & quality:result.quality)std::cout<<"  deformation_quality: "<<mplus::QualityJson(quality).dump()<<std::endl;
   if(!quiet && config.registration.bidirectional) std::cout << "  backward: " << result.backwardKind << std::endl;
   if(!quiet) for(const auto & c:result.consistency)
     std::cout << "  inverse consistency fixed/moving RMS " << c.fixedRMSMM << "/" << c.movingRMSMM << " mm" << std::endl;
