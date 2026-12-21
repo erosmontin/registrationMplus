@@ -1,7 +1,8 @@
 """Prepare/run the bounded owner-only Dixon validation. Never register on prepare.
 
-Cached similarity/preprocessed inputs are reused. Three previously failed CUDA
-cases and a new matched MI bone-rigidity pair; no symmetric/SVF reruns or tuning.
+Cached similarity/preprocessed inputs are reused. Default: original robustness
+batch. --ngf-only: changed NGF kernel; optionally --spatial-from reuses the
+completed CPU bone pair for new CUDA-prior comparisons. No symmetric/SVF reruns.
 """
 import argparse
 import hashlib
@@ -76,6 +77,20 @@ def prepare(a):
         plans[name]=plan
     if a.ngf_only:
         plans={'bspline_ngf_cuda':plans['bspline_ngf_cuda']}
+    if a.spatial_from:
+        if not a.ngf_only:
+            raise RuntimeError('--spatial-from requires --ngf-only; refuse repeating accepted MI/MSE jobs')
+        prior=a.spatial_from.resolve()
+        verify(prior)
+        for name in ('mi_approx_control','mi_bone_rigidity'):
+            reference=json.loads((prior/name/'result.json').read_text())
+            if reference['status']!='finished':raise RuntimeError('Missing accepted CPU anatomical reference')
+            plan=json.loads(json.dumps(json.loads((prior/'manifest.json').read_text())['plans'][name]))
+            plan['config']['backend']='hybrid';plan['config']['gpu']={'device':0,'memory_limit_mb':256}
+            plan['config']['stages'][0]['metric']['backends']={'mi':'cpu','regularization':'cuda'}
+            plans[name+'_cuda']=plan
+            (out/'reference'/name).mkdir(parents=True)
+            for file in ('result.json','transform.h5'):shutil.copy2(prior/name/file,out/'reference'/name/file)
     manifest['source_commit']=subprocess.check_output(['git','-C',str(Path(__file__).resolve().parents[2]),'rev-parse','HEAD'],text=True).strip()
     manifest['source_status']=subprocess.check_output(['git','-C',str(Path(__file__).resolve().parents[2]),'status','--short'],text=True).strip()
     manifest['native_path']=str(binary)
@@ -142,10 +157,11 @@ def verify(out):
     for name,value in plan['files'].items():
         if sha(out/name)!=value:raise RuntimeError('Immutable input changed: '+name)
     manifest=json.loads((out/'manifest.json').read_text())
-    if 'mi_approx_control' not in manifest['plans']:
+    suffix='' if 'mi_approx_control' in manifest['plans'] else '_cuda'
+    if 'mi_approx_control'+suffix not in manifest['plans']:
         return plan
-    a=manifest['plans']['mi_approx_control']['config']
-    b=manifest['plans']['mi_bone_rigidity']['config']
+    a=manifest['plans']['mi_approx_control'+suffix]['config']
+    b=manifest['plans']['mi_bone_rigidity'+suffix]['config']
     a=json.loads(json.dumps(a));a['stages'][0]['regularization']['rigidity']=b['stages'][0]['regularization']['rigidity']
     if a!=b:raise RuntimeError('Bone comparison differs beyond rigidity')
     return plan
@@ -198,20 +214,25 @@ def compare(out):
     indices=np.stack(np.meshgrid(*axes,indexing='ij'),-1).reshape(-1,3)
     points=np.asarray(f.GetOrigin())+(indices*np.asarray(f.GetSpacing()))@np.asarray(f.GetDirection()).reshape(3,3).T
     comparison={}
-    for metric in ('mi','mse','ngf'):
-        gpu='bspline_'+metric+'_cuda';cpu='bspline_'+metric+'_cpu'
-        if gpu not in json.loads((out/'plan.json').read_text())['jobs']:continue
+    jobs=json.loads((out/'plan.json').read_text())['jobs']
+    pairs=[('bspline_'+metric+'_cuda','bspline_'+metric+'_cpu') for metric in ('mi','mse','ngf')]
+    pairs += [(name+'_cuda',name) for name in ('mi_approx_control','mi_bone_rigidity')]
+    for gpu,cpu in pairs:
+        if gpu not in jobs:continue
         a=json.loads((baseline/cpu/'result.json').read_text());b=json.loads((out/gpu/'result.json').read_text())
         if b['status']!='finished':comparison[gpu]={'status':b['status']};continue
         ct=mplus.read_transform(baseline/cpu/'transform.h5');gt=mplus.read_transform(out/gpu/'transform.h5')
         delta=np.linalg.norm(ct.transform_points(points)-gt.transform_points(points),axis=1)
         comparison[gpu]={'reference':cpu,'mapping_comparison_samples':len(points),'mapping_max_difference_mm':float(delta.max()),
             'mapping_rms_difference_mm':float(np.sqrt((delta*delta).mean())),
+            'mapping_parity_pass':bool(delta.max()<=1e-5),'mapping_tolerance_mm':1e-5,
+            'sampled_domain_topology_pass':b['jacobian']['all_grid']['nonfinite']==0 and b['jacobian']['all_grid']['min']>0,
             'cpu_registration_seconds':a['registration_seconds'],'cuda_registration_seconds':b['registration_seconds'],
             'cpu_peak_rss_mib':a['peak_process_rss_mib'],'cuda_peak_rss_mib':b['peak_process_rss_mib'],
             'cpu_fold_fraction':a['jacobian']['all_grid']['fold_fraction'],'cuda_fold_fraction':b['jacobian']['all_grid']['fold_fraction'],
             'actual_execution':[r.get('execution') for r in b.get('optimizer_reports',[])],
             'cuda_evaluations':sum(r.get('cuda',{}).get('evaluations',0) for r in b.get('optimizer_reports',[])),
+            'regularization_cuda_evaluations':sum(r.get('regularization_cuda',{}).get('evaluations',0) for r in b.get('optimizer_reports',[])),
             'dice_difference':{bone:b['forward'][bone]['dice']-a['forward'][bone]['dice'] for bone in ('acetabulum','femur')}}
     write(out/'comparison.json',comparison)
 
@@ -220,11 +241,12 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['prepare','run','strain','compare','verify'])
     p.add_argument('--out',type=Path,required=True);p.add_argument('--base',type=Path);p.add_argument('--native',type=Path)
     p.add_argument('--harness',type=Path);p.add_argument('--job')
+    p.add_argument('--spatial-from',type=Path,help='Reuse completed CPU anatomical pair, prepare only new CUDA-prior jobs with --ngf-only')
     p.add_argument('--ngf-only',action='store_true',help='Prepare only changed-kernel NGF validation; never repeat MI/MSE/bone jobs')
     a=p.parse_args()
     if a.action=='prepare':prepare(a)
     elif a.action=='run':raise SystemExit(run(a.out.resolve()) or 0)
     elif a.action=='compare':compare(a.out.resolve())
-    elif a.action=='verify':verify(a.out.resolve());print('Immutable files and matched-pair settings verified; no registrations executed')
+    elif a.action=='verify':verify(a.out.resolve());print('Immutable files and applicable comparison settings verified; no registrations executed')
     else:strain(a.out.resolve(),a.job)
 if __name__=='__main__':main()
