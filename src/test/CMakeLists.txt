@@ -52,3 +52,7 @@ add_executable(deformation_quality_regression deformation_quality_regression.cxx
 target_link_libraries(deformation_quality_regression PRIVATE Mplus::core)
 set_target_properties(deformation_quality_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME deformation_quality_regression COMMAND deformation_quality_regression)
+add_executable(cuda_regularization_regression cuda_regularization_regression.cxx)
+target_link_libraries(cuda_regularization_regression PRIVATE Mplus::core)
+set_target_properties(cuda_regularization_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME cuda_regularization_regression COMMAND cuda_regularization_regression)

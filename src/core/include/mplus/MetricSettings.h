@@ -63,7 +63,7 @@ struct MetricSettings
     for(const auto & item:backends)
     {
       if(item.first!="mi" && item.first!="nmi" && item.first!="mse" && item.first!="ngf" &&
-         item.first!="gd" && item.first!="nc" && item.first!="label")
+         item.first!="gd" && item.first!="nc" && item.first!="label" && item.first!="regularization")
         throw std::invalid_argument("metric.backends: unknown component "+item.first);
       if(item.second!="cpu" && item.second!="cuda")
         throw std::invalid_argument("metric.backends: expected cpu or cuda for "+item.first);
@@ -128,6 +128,12 @@ inline unsigned int LabelSampleCount(double raw, std::size_t numberOfPixels)
 
 // Applies the settings to an itk::Mplus metric with the same setter semantics as the CLIs.
 // numberOfPixels is the voxel count of the fixed image the fractions refer to.
+inline bool CudaRegularizationRequested(const MetricSettings & s)
+{
+  if(s.cudaHybrid){const auto it=s.backends.find("regularization");return it!=s.backends.end() && it->second=="cuda";}
+  return s.cuda && !s.cudaAutomatic;
+}
+
 template <typename TMetric, typename TSpacing>
 void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t numberOfPixels,
                      const TSpacing & ngfSpacing)

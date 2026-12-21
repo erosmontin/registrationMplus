@@ -1,0 +1,43 @@
+#include "mplus/Regularization.h"
+#include "mplus/MetricSettings.h"
+#include "flow_phantom.h"
+#include <iostream>
+using Image=phantom::ImageType;
+void Require(bool b,const char * why){if(!b)throw std::runtime_error(why);}
+int main()
+{
+ try{
+  auto image=flow_phantom::Image(true);
+  auto direction=image->GetDirection();direction[0][0]=direction[1][1]=std::cos(.23);direction[0][1]=-std::sin(.23);direction[1][0]=std::sin(.23);
+  image->SetDirection(direction);image->SetSpacing(Image::SpacingType({{1.3,2.1,2.7}}));image->SetOrigin(Image::PointType({{43,-17,9}}));
+  auto weights=Image::New();weights->CopyInformation(image);weights->SetRegions(image->GetLargestPossibleRegion());weights->Allocate();
+  auto labels=mplus::BSplineRegularizer::LabelImage::New();labels->CopyInformation(image);labels->SetRegions(image->GetLargestPossibleRegion());labels->Allocate();
+  for(itk::ImageRegionIteratorWithIndex<Image> it(weights,weights->GetLargestPossibleRegion());!it.IsAtEnd();++it){it.Set(.3+.03*it.GetIndex()[0]);labels->SetPixel(it.GetIndex(),it.GetIndex()[0]<8?1:2);}
+  auto bs=mplus::MakeBSplineTransform(image.GetPointer(),12,1,0,mplus::BSplineGridGeometry::ExactSpacing);
+  auto p=bs->GetParameters();for(unsigned i=0;i<p.Size();++i)p[i]=.2*std::sin(i*.13);bs->SetParameters(p);
+  mplus::RegularizationSettings settings;settings.bending=.05;settings.rigidity=.1;settings.sampleSpacingMM=4;settings.labelWeights={{1,{.7,10}},{2,{1.3,4}}};
+  mplus::BSplineRegularizer cpu,gpu;cpu.Initialize(bs,image,settings,weights,labels);
+  gpu.SetCudaExecution(true,false,{0,16*1048576});
+#ifdef MPLUS_WITH_CUDA
+  gpu.Initialize(bs,image,settings,weights,labels);Require(gpu.CudaStatistics().device>=0,"regularization GPU not selected");
+  Require(gpu.CachedBytes()==0 && gpu.Samples()==cpu.Samples(),"duplicate host basis cache retained or sample count changed");
+  auto cg=p,gg=p;cg.Fill(.123);gg.Fill(.123);double cv=cpu.Evaluate(p,&cg),gv=gpu.Evaluate(p,&gg),maximum=0;
+  for(unsigned i=0;i<p.Size();++i)maximum=std::max(maximum,std::abs(cg[i]-gg[i]));
+  std::cout.precision(17);std::cout<<"samples="<<gpu.Samples()<<" value_error="<<std::abs(cv-gv)<<" gradient_max="<<maximum<<" owned_bytes="<<gpu.CudaStatistics().peakOwnedBytes<<" host_cpu_cache="<<cpu.CachedBytes()<<'\n';
+  Require(std::abs(cv-gv)<1e-12 && maximum<1e-12,"weighted bending/rigidity GPU parity");
+  auto d=p;for(unsigned i=0;i<d.Size();++i)d[i]=std::cos(i*.19);d/=d.two_norm();
+  gg.Fill(0);gpu.Evaluate(p,&gg);double analytic=dot_product(gg,d);
+  for(double step:{1e-3,1e-4}){auto plus=p,minus=p;for(unsigned i=0;i<p.Size();++i){plus[i]+=step*d[i];minus[i]-=step*d[i];}double numeric=(gpu.Evaluate(plus)-gpu.Evaluate(minus))/(2*step);std::cout<<"FD h="<<step<<" error="<<std::abs(numeric-analytic)<<'\n';Require(std::abs(numeric-analytic)<1e-9,"regularization finite differences");}
+  const auto before=gpu.CudaStatistics();gpu.Evaluate(p);const auto after=gpu.CudaStatistics();Require(before.allocations==after.allocations,"allocation during evaluation");
+  Require(after.uploadedBytes-before.uploadedBytes==p.Size()*sizeof(double),"unexpected dense transfer");
+  gpu.SetCudaExecution(true,false,{0,1});bool failed=false;try{gpu.Initialize(bs,image,settings,weights,labels);}catch(const std::exception &){failed=true;}Require(failed,"budget failure suppressed");
+#else
+  bool failed=false;try{gpu.Initialize(bs,image,settings,weights,labels);}catch(const std::exception &){failed=true;}Require(failed,"CPU-only explicit CUDA accepted");
+#endif
+  gpu.SetCudaExecution(true,true,{0,1});gpu.Initialize(bs,image,settings,weights,labels);
+  Require(gpu.CudaStatistics().device<0 && gpu.ExecutionDescription().find("unavailable")!=std::string::npos,"hybrid budget fallback not reported");
+  Require(gpu.Evaluate(p)==cpu.Evaluate(p),"fallback changes CPU objective");
+  mplus::MetricSettings m;m.cudaHybrid=true;m.backends={{"regularization","cuda"},{"mi","cpu"}};m.ValidateExecution();Require(mplus::CudaRegularizationRequested(m),"hybrid explicit placement");m.backends.clear();Require(!mplus::CudaRegularizationRequested(m),"unproven automatic placement");
+  std::cout<<"CUDA regularization targeted checks passed\n";
+ }catch(const std::exception & e){std::cerr<<e.what()<<'\n';return 1;}
+}

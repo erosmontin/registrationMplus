@@ -115,7 +115,7 @@ struct LevelReport
   std::string stopCondition;
   double seconds = 0.0;
   std::string execution;
-  cuda::Statistics cudaStatistics;
+  cuda::Statistics cudaStatistics,regularizationCudaStatistics;
   std::map<std::string,std::array<double,3>> metricDiagnostics;
   bool diagnosticsAtReturnedParameters=false;
   std::size_t regularizerCachedBytes=0;
@@ -342,6 +342,7 @@ private:
                            movingLabelsLevel.GetPointer());
     }
 
+    metric->regularizer.SetCudaExecution(CudaRegularizationRequested(stage.metric),stage.metric.cudaAutomatic||stage.metric.cudaHybrid,stage.metric.cudaOptions);
     if (stage.regularization.Enabled())
       metric->regularizer.Initialize(dynamic_cast<BSplineTransform *>(transform), m_Fixed,
                                     stage.regularization, m_RegularizationWeights, m_RegularizationLabels);
@@ -389,8 +390,9 @@ private:
     report.stopCondition = optimizer->GetStopConditionDescription();
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     report.execution=metric->GetExecutionDescription();
-    if(stage.regularization.Enabled()) report.execution+="; CPU spatial regularization";
+    if(stage.regularization.Enabled()) report.execution+="; "+metric->regularizer.ExecutionDescription();
     report.cudaStatistics=metric->GetCudaStatistics();
+    report.regularizationCudaStatistics=metric->regularizer.CudaStatistics();
     report.metricDiagnostics=metric->GetMetricDiagnosticTerms();
     report.diagnosticsAtReturnedParameters=metric->GetMetricDiagnosticParameters()==last;
     report.regularizerCachedBytes=metric->regularizer.CachedBytes();

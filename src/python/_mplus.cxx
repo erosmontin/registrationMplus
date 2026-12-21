@@ -383,6 +383,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
       diagnostics["at_returned_parameters"]=r.diagnosticsAtReturnedParameters;diagnostics["terms"]=terms;d["metric_diagnostics"]=diagnostics;
     }
     d["regularizer_cached_bytes"]=r.regularizerCachedBytes;
+    d["regularization_cuda"]=nb::module_::import_("json").attr("loads")(mplus::CudaStatisticsJson(r.regularizationCudaStatistics).dump());
     d["knot_spacing_mm"] = std::array<double,3>{r.knotSpacingMM[0],r.knotSpacingMM[1],r.knotSpacingMM[2]};
     d["mesh_size"] = std::array<std::size_t,3>{r.meshSize[0],r.meshSize[1],r.meshSize[2]};
     d["coefficient_size"] = std::array<std::size_t,3>{r.coefficientSize[0],r.coefficientSize[1],r.coefficientSize[2]};
@@ -429,6 +430,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
       diagnostics["at_returned_parameters"]=r.diagnosticsAtReturnedParameters;diagnostics["terms"]=terms;d["metric_diagnostics"]=diagnostics;
     }
     d["regularizer_cached_bytes"]=r.regularizerCachedBytes;
+    d["regularization_cuda"]=nb::module_::import_("json").attr("loads")(mplus::CudaStatisticsJson(r.regularizationCudaStatistics).dump());
     backwardReports.append(d);
   }
   extra["backward_reports"]=backwardReports;

@@ -6,6 +6,7 @@
 #include "itkLinearInterpolateImageFunction.h"
 #include "itkNearestNeighborInterpolateImageFunction.h"
 #include "itkMplus.h"
+#include "cuda/SpatialRegularizer.h"
 #include <array>
 #include <map>
 #include <vector>
@@ -50,12 +51,27 @@ public:
   using Parameters = BSplineTransform::ParametersType;
   using Derivative = itk::Array<double>;
 
+  void SetCudaExecution(bool requested,bool automatic,cuda::Options options={})
+  { m_CudaRequested=requested;m_CudaAutomatic=automatic;m_CudaOptions=options; }
+  std::string ExecutionDescription() const{return m_Execution;}
+  cuda::Statistics CudaStatistics() const
+  {
+#ifdef MPLUS_WITH_CUDA
+    if(m_Cuda)return m_Cuda->Stats();
+#endif
+    return {};
+  }
   void Initialize(const BSplineTransform * transform, const itk::ImageBase<3> * fixed,
                   const RegularizationSettings & settings, const WeightImage * weights = nullptr,
                   const LabelImage * labels = nullptr)
   {
     settings.Validate();
-    m_Settings = settings;
+    m_Settings = settings;m_SampleCount=0;
+    m_Execution="CPU spatial regularization";
+#ifdef MPLUS_WITH_CUDA
+    m_Cuda.reset();
+#endif
+    std::vector<cuda::RegularizationSample> packed;
     m_Samples.clear();
     m_Transform = transform;
     if(transform){const auto size=transform->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();m_Row=size[0];m_Plane=size[0]*size[1];}
@@ -115,10 +131,38 @@ public:
           }
           Sample s; s.bending = settings.bending * w * tissue.bending;
           s.rigidity = settings.rigidity * w * tissue.rigidity;
-          BuildBasis(x, s);
+          double coordinate[3];BuildBasis(x,s,m_CudaRequested?coordinate:nullptr);
+          if(m_CudaRequested){cuda::RegularizationSample gpu;
+            for(int d=0;d<3;++d)gpu.coordinate[d]=coordinate[d];
+            if(s.base>std::size_t(std::numeric_limits<int>::max()))throw std::invalid_argument("CUDA regularization grid exceeds index range");
+            gpu.base=s.base;gpu.bending=s.bending;gpu.rigidity=s.rigidity;packed.push_back(gpu);
+          }
           m_Samples.push_back(std::move(s));
         }
     if (m_Samples.empty()) throw std::invalid_argument("regularization: empty sampling domain");
+    m_SampleCount=m_Samples.size();
+    if(m_CudaRequested)
+    {
+#ifdef MPLUS_WITH_CUDA
+      try
+      {
+        cuda::RegularizationGrid grid;grid.coefficients=transform->GetNumberOfParametersPerDimension();
+        if(m_Row>std::size_t(std::numeric_limits<int>::max()) || m_Plane>std::size_t(std::numeric_limits<int>::max()))throw std::invalid_argument("CUDA regularization dimensions exceed index range");
+        grid.row=m_Row;grid.plane=m_Plane;
+        const auto spacing=transform->GetCoefficientImages()[0]->GetSpacing();
+        for(int a=0;a<3;++a){grid.spacing[a]=spacing[a];for(int d=0;d<3;++d)grid.direction[3*a+d]=direction[a][d];}
+        m_Cuda=std::make_unique<cuda::SpatialRegularizer>(grid,packed,m_CudaOptions);
+        m_CudaGradient.resize(transform->GetNumberOfParameters());m_CudaGrid=transform->GetFixedParameters();
+        m_Execution="CUDA spatial bending / finite-strain rigidity / sparse transpose on "+m_Cuda->Stats().deviceName;
+        std::vector<Sample>().swap(m_Samples); // no duplicate CPU basis cache after successful setup
+      }
+      catch(const std::exception & e){m_Cuda.reset();if(!m_CudaAutomatic)throw;m_Execution=std::string("CPU spatial regularization (CUDA unavailable: ")+e.what()+")";}
+#else
+      if(!m_CudaAutomatic)throw std::invalid_argument("CUDA regularization requires MPLUS_ENABLE_CUDA=ON");
+      m_Execution+=" (CPU-only build; CUDA unavailable)";
+#endif
+    }
+    else if(m_CudaAutomatic)m_Execution+=" (auto/hybrid CPU; CUDA performance not accepted)";
   }
 
   // Adds to an existing objective/gradient; does not rescale the image metric derivative.
@@ -128,6 +172,17 @@ public:
     const std::size_t n = m_Transform->GetNumberOfParametersPerDimension();
     if (p.Size() != 3*n) throw std::invalid_argument("regularization parameter count mismatch");
     if (derivative && derivative->Size() != p.Size()) throw std::invalid_argument("regularization derivative size mismatch");
+#ifdef MPLUS_WITH_CUDA
+    if(m_Cuda)
+    {
+      if(m_CudaGrid!=m_Transform->GetFixedParameters())throw std::invalid_argument("CUDA regularization grid changed; reinitialize");
+      std::unique_lock<std::mutex> lock(m_CudaMutex,std::try_to_lock);
+      if(!lock.owns_lock())throw std::runtime_error("CUDA regularization context used concurrently");
+      const double energy=m_Cuda->Evaluate(p.data_block(),derivative?m_CudaGradient.data():nullptr);
+      if(derivative)for(unsigned int i=0;i<p.Size();++i)(*derivative)[i]+=m_CudaGradient[i];
+      return energy;
+    }
+#endif
     double energy = 0.0;
     const double scale = 1.0 / m_Samples.size();
     const auto d = m_Transform->GetTransformDomainDirection();
@@ -170,7 +225,7 @@ public:
     }
     return energy;
   }
-  std::size_t Samples() const { return m_Samples.size(); }
+  std::size_t Samples() const { return m_SampleCount; }
   std::size_t CachedBytes() const { return m_Samples.capacity()*sizeof(Sample); }
 private:
   struct Basis { std::size_t index; std::array<double,3> first; std::array<double,9> second; };
@@ -180,7 +235,7 @@ private:
     std::size_t base;
     double b[3][4],db[3][4],ddb[3][4];
   };
-  void BuildBasis(const itk::Point<double,3> & x, Sample & sample) const
+  void BuildBasis(const itk::Point<double,3> & x, Sample & sample,double * coordinate=nullptr) const
   {
     const auto image = m_Transform->GetCoefficientImages()[0];
     itk::ContinuousIndex<double,3> q;
@@ -193,6 +248,7 @@ private:
       start[a] = static_cast<int>(std::floor(q[a]))-1;
       if (start[a]<0 || start[a]+3>=static_cast<int>(size[a]))
         throw std::invalid_argument("regularization samples outside B-spline support; increase grid margin/border_knots");
+      if(coordinate)coordinate[a]=q[a]-start[a];
       for (int j=0; j<4; ++j)
       {
         const double t=q[a]-start[a]-j, r=std::abs(t), sign=t<0 ? -1 : 1;
@@ -232,7 +288,16 @@ private:
   RegularizationSettings m_Settings;
   BSplineTransform::ConstPointer m_Transform;
   std::vector<Sample> m_Samples;
-  std::size_t m_Row=0,m_Plane=0;
+  std::size_t m_Row=0,m_Plane=0,m_SampleCount=0;
+  bool m_CudaRequested=false,m_CudaAutomatic=false;
+  cuda::Options m_CudaOptions;
+  std::string m_Execution="CPU spatial regularization";
+#ifdef MPLUS_WITH_CUDA
+  std::unique_ptr<cuda::SpatialRegularizer> m_Cuda;
+  mutable std::vector<double> m_CudaGradient;
+  mutable std::mutex m_CudaMutex;
+  BSplineTransform::FixedParametersType m_CudaGrid;
+#endif
 };
 
 // Adapter keeps the existing combined image metric and independent metric weights intact.

@@ -36,7 +36,7 @@ if(MPLUS_ENABLE_CUDA)
     set(CMAKE_CUDA_ARCHITECTURES native)
   endif()
   add_library(mplus_cuda STATIC Metrics/Mplus/cuda/SeededDistanceTransform.cu
-    Metrics/Mplus/cuda/Execution.cu Metrics/Mplus/cuda/BSplineMSE.cu)
+    Metrics/Mplus/cuda/Execution.cu Metrics/Mplus/cuda/BSplineMSE.cu Metrics/Mplus/cuda/SpatialRegularizer.cu)
   target_compile_features(mplus_cuda PUBLIC cxx_std_17)
   set_target_properties(mplus_cuda PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED ON)
   target_compile_options(mplus_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>)

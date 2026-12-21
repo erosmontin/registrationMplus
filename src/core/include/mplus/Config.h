@@ -834,6 +834,15 @@ inline void ResolveConfig(Config & config)
     throw ConfigError("outputs.labels: needs inputs.moving_labels");
 }
 
+inline Json CudaStatisticsJson(const cuda::Statistics & s)
+{
+  return {{"device",s.device},{"device_name",s.deviceName},{"peak_owned_bytes",s.peakOwnedBytes},
+    {"allocations",s.allocations},{"evaluations",s.evaluations},{"uploaded_bytes",s.uploadedBytes},{"downloaded_bytes",s.downloadedBytes},
+    {"upload_ms",s.uploadMS},{"compute_ms",s.computeMS},{"download_ms",s.downloadMS},{"compute_capability",{s.computeMajor,s.computeMinor}},
+    {"total_device_bytes",s.totalDeviceBytes},{"free_device_bytes_at_initialization",s.freeDeviceBytesAtInitialization},
+    {"runtime_version",s.runtimeVersion},{"driver_version",s.driverVersion}};
+}
+
 inline Json QualityJson(const DeformationQualitySettings & s)
 {
   return {{"enabled",s.enabled},{"reject",s.reject},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
