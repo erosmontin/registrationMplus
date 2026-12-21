@@ -243,6 +243,7 @@ public:
         if(m_Nu!=0 || m_NuDerivative!=0)add(m_MSE->CudaStatistics());
         if(m_Alpha!=0 || m_AlphaDerivative!=0)add(m_MA->CudaStatistics());
         if(m_Sigma!=0 || m_SigmaDerivative!=0)add(m_NMI->CudaStatistics());
+        if(m_Lambda!=0 || m_LambdaDerivative!=0)add(m_NGF->CudaStatistics());
         return total;
     }
     std::string GetExecutionDescription() const
@@ -251,7 +252,7 @@ public:
         if(m_Nu!=0 || m_NuDerivative!=0) result=m_MSE->ExecutionDescription();
         const auto add=[&](const char * term) { if(!result.empty()) result+="; "; result+=term; };
         if(m_Alpha!=0 || m_AlphaDerivative!=0) add(m_MA->ExecutionDescription().c_str());
-        if(m_Lambda!=0 || m_LambdaDerivative!=0) add("CPU NGF");
+        if(m_Lambda!=0 || m_LambdaDerivative!=0) add(m_NGF->ExecutionDescription().c_str());
         if(m_Sigma!=0 || m_SigmaDerivative!=0) add(m_NMI->ExecutionDescription().c_str());
         if(m_Rho!=0 || m_RhoDerivative!=0) add("CPU GD");
         if(m_Yota!=0 || m_YotaDerivative!=0) add("CPU NC");

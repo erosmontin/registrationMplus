@@ -121,3 +121,17 @@ measured attributions. No additional MI/NMI campaign. Prepare an owner-run stand
 larger-image/modern-GPU benchmark; proceed NGF → hybrid/hardware selection → combined
 diagnostics and later features. Automatic time-budgeted calibration is opt-in,
 separate from correctness/performance validation; no benchmark parameter tuning.
+
+
+Gate21.3 implementation: resident CUDA NGF dynamic eta/physical-gradient adjoint
+and precomputed vector interpolation; all five kernels. Component parity max
+value9.40e-10/gradient5.49e-11; FD, resource/cache/knot, CPU-only, CLI/JSON/NB/Pyable
+checks pass. One timing pair: reg+warp1.87058/.770359s (2.428×), RAM80.80/122.23MiB,
+owned6.719MiB, sampledVRAM35MiB lower bound. **Final mapping parity FAIL** max
+.0423055mm >1e-5, warped-image .00585458 >1e-6; no acceptance claimed. Recovery both
+improves identity (.46442/.46643 vs .75983mm), no sampled folds, both cap81eval.
+Saved-solution fixed-parameter values/gradients agree2.02e-9/7.70e-11, supporting
+float/line-search sensitivity without proving a unique cause. No tuning or repeat.
+Auto stays CPU; explicit NGF experimental. Hybrid infrastructure may proceed with
+this unresolved gate disclosed; no silent automatic NGF preference. See core
+`docs/cuda_ngf.md`, `docs/validation/v21_ngf_cuda.json`.

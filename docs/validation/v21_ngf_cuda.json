@@ -1,0 +1,498 @@
+{
+  "status": {
+    "component_parity": "PASS",
+    "finite_difference": "PASS at tested steps; float quantization retained",
+    "interfaces": "PASS CLI/JSON/Nanobind/Pyable",
+    "cpu_only": "PASS NGF native path",
+    "performance": "one pair observed 2.428x; not generalized",
+    "end_to_end_mapping_parity": "FAIL: 0.0423055 mm exceeds predeclared 1e-5 mm",
+    "absolute_recovery": "PASS both better than identity",
+    "memory": "RAM increase; improvement not achieved",
+    "acceptance": "NOT claimed; auto CPU retained"
+  },
+  "summary": {
+    "comparisons": [
+      {
+        "repetition": 0,
+        "mapping_max_cpu_gpu_mm": 0.04230553753156819,
+        "warp_max_cpu_gpu": 0.005854576826095581
+      }
+    ],
+    "by_backend": {
+      "cpu": {
+        "registration_s": 1.8626176590000796,
+        "registration_and_warp_s": 1.8705814550003197,
+        "launch_through_exit_s": 2.592715226999644,
+        "peak_process_rss_bytes": 84721664,
+        "sampled_process_vram_bytes": 0,
+        "mapping_mean_mm": 0.4644243287450138,
+        "jacobian_min": 0.8347672525282553,
+        "jacobian_max": 1.38534767096467
+      },
+      "cuda": {
+        "registration_s": 0.7582631539999056,
+        "registration_and_warp_s": 0.7703594939998766,
+        "launch_through_exit_s": 1.4095039059998271,
+        "peak_process_rss_bytes": 128172032,
+        "sampled_process_vram_bytes": 36700160,
+        "mapping_mean_mm": 0.46642503024778564,
+        "jacobian_min": 0.8337145564855748,
+        "jacobian_max": 1.3839172748570043
+      }
+    },
+    "registration_and_warp_speed_ratio_cpu_over_gpu": 2.428192901586567,
+    "numerical_gate_pass": false,
+    "absolute_recovery_pass": true
+  },
+  "observations": {
+    "cpu": {
+      "backend": "cpu",
+      "registration_s": 1.8626176590000796,
+      "warp_s": 0.007963796000240109,
+      "registration_and_warp_s": 1.8705814550003197,
+      "peak_process_rss_bytes": 84721664,
+      "mapping_mean_mm": 0.4644243287450138,
+      "mapping_p95_mm": 0.8390156903699899,
+      "identity_mapping_mean_mm": 0.7598298943108736,
+      "jacobian_min": 0.8347672525282553,
+      "jacobian_max": 1.38534767096467,
+      "nonpositive_jacobians": 0,
+      "nonfinite_jacobians": 0,
+      "reports": [
+        {
+          "stage": "bspline",
+          "level": 0,
+          "spacing": [
+            2.0,
+            2.0,
+            2.0
+          ],
+          "size": [
+            16,
+            16,
+            16
+          ],
+          "iterations": 34,
+          "evaluations": 81,
+          "value": -0.9820618838439081,
+          "stop": "LBFGSBOptimizer: Too many iterations. Iterations = 80",
+          "seconds": 1.860815798,
+          "execution": "CPU NGF",
+          "cuda": {
+            "device": -1,
+            "device_name": "",
+            "peak_owned_bytes": 0,
+            "allocations": 0,
+            "evaluations": 0,
+            "uploaded_bytes": 0,
+            "downloaded_bytes": 0,
+            "upload_ms": 0.0,
+            "compute_ms": 0.0,
+            "download_ms": 0.0
+          },
+          "knot_spacing_mm": [
+            12.0,
+            12.0,
+            12.0
+          ],
+          "mesh_size": [
+            5,
+            5,
+            5
+          ],
+          "coefficient_size": [
+            8,
+            8,
+            8
+          ],
+          "regularization_value": 0.0,
+          "regularization_samples": 0
+        }
+      ],
+      "config": {
+        "schema": "mplus.config",
+        "version": 1,
+        "preset": "custom",
+        "backend": "cpu",
+        "gpu": {
+          "device": 0,
+          "memory_limit_mb": 256.0
+        },
+        "threads": 1,
+        "seed": 42,
+        "inputs": {
+          "fixed": null,
+          "moving": null,
+          "fixed_labels": null,
+          "moving_labels": null,
+          "initial_transform": null,
+          "initial_landmarks": null
+        },
+        "outputs": {
+          "image": null,
+          "transform": null,
+          "labels": null,
+          "displacement": null,
+          "velocity": null,
+          "backward_velocity": null,
+          "inverse_jacobian": null,
+          "backward_displacement": null,
+          "backward_transform": null,
+          "inverse_transform": null,
+          "jacobian": null,
+          "backward_jacobian": null,
+          "inverse_displacement": null,
+          "round_trip_fixed": null,
+          "round_trip_moving": null
+        },
+        "stages": [
+          {
+            "name": "bspline",
+            "transform": "bspline",
+            "initializer": "residual",
+            "levels": [
+              {
+                "shrink": 1,
+                "smoothing_mm": 0.0
+              }
+            ],
+            "grid": {
+              "spacing_mm": 12.0,
+              "border_knots": 1,
+              "margin_mm": 0.0,
+              "geometry": "exact_spacing"
+            },
+            "regularization": {
+              "bending": 0.0,
+              "rigidity": 0.0,
+              "sample_spacing_mm": 4.0,
+              "weight_image": "",
+              "label_image": "",
+              "label_weights": {}
+            },
+            "metric": {
+              "mi": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "ngf": {
+                "weight": 1.0,
+                "derivative": 1.0,
+                "sampling": 1.0
+              },
+              "mse": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "gd": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "nc": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "nmi": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "label": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1,
+                "distance_max_mm": 20.0,
+                "narrow_band": false,
+                "band_width_mm": 5.0,
+                "huber": false,
+                "huber_delta": 0.25
+              },
+              "sampler": "random",
+              "sampler_gradient_fraction": 0.5,
+              "mi_bins": 64,
+              "mi_implementation": "legacy",
+              "nmi_bins": 64,
+              "explicit_pdf_derivatives": false,
+              "fixed_eta": -1.0,
+              "moving_eta": -1.0,
+              "ngf_eta_estimator": "legacy",
+              "ngf_spacing_mm": [
+                2.0,
+                2.0,
+                2.0
+              ],
+              "ngf_precompute": false,
+              "ngf_reference_adjoint": false,
+              "ngf_bspline_cache": true,
+              "normalize_mse": false,
+              "normalize_gd": false,
+              "derivative_mode": 0,
+              "overlap_padding_voxels": 0,
+              "overlap_padding_mm": 2.0
+            },
+            "optimizer": {
+              "type": "lbfgsb",
+              "iterations": 40,
+              "evaluations": 80,
+              "corrections": 5,
+              "cost_convergence_factor": 100000.0,
+              "projected_gradient_tolerance": 1e-07,
+              "bounds_mm": null
+            },
+            "default_pixel_value": 0.0
+          }
+        ],
+        "registration": {
+          "symmetric": false,
+          "inverse_consistency_weight": 0.0,
+          "consistency_spacing_mm": 4.0,
+          "bidirectional": false,
+          "compute_inverse": false,
+          "inverse_tolerance_mm": 1e-05,
+          "inverse_iterations": 80,
+          "inverse_refinement": 2,
+          "jacobian_step_mm": 0.01
+        }
+      },
+      "native_sha256": "38c820385cc6b13311c54ce303e2e21972c1e5f754a066d12ca0258d7329d138",
+      "launch_through_exit_s": 2.592715226999644,
+      "sampled_process_vram_bytes": 0
+    },
+    "cuda": {
+      "backend": "cuda",
+      "registration_s": 0.7582631539999056,
+      "warp_s": 0.012096339999970951,
+      "registration_and_warp_s": 0.7703594939998766,
+      "peak_process_rss_bytes": 128172032,
+      "mapping_mean_mm": 0.46642503024778564,
+      "mapping_p95_mm": 0.8430353821534461,
+      "identity_mapping_mean_mm": 0.7598298943108736,
+      "jacobian_min": 0.8337145564855748,
+      "jacobian_max": 1.3839172748570043,
+      "nonpositive_jacobians": 0,
+      "nonfinite_jacobians": 0,
+      "reports": [
+        {
+          "stage": "bspline",
+          "level": 0,
+          "spacing": [
+            2.0,
+            2.0,
+            2.0
+          ],
+          "size": [
+            16,
+            16,
+            16
+          ],
+          "iterations": 34,
+          "evaluations": 81,
+          "value": -0.9819781945375197,
+          "stop": "LBFGSBOptimizer: Too many iterations. Iterations = 80",
+          "seconds": 0.756119517,
+          "execution": "CUDA NGF warp / physical gradient / dynamic eta adjoint / sparse transpose on Quadro M1200 (CPU noise estimation and initialization)",
+          "cuda": {
+            "device": 0,
+            "device_name": "Quadro M1200",
+            "peak_owned_bytes": 7045672,
+            "allocations": 23,
+            "evaluations": 81,
+            "uploaded_bytes": 7491608,
+            "downloaded_bytes": 996624,
+            "upload_ms": 7.300192053429782,
+            "compute_ms": 52.54979211091995,
+            "download_ms": 4.887520052492619
+          },
+          "knot_spacing_mm": [
+            12.0,
+            12.0,
+            12.0
+          ],
+          "mesh_size": [
+            5,
+            5,
+            5
+          ],
+          "coefficient_size": [
+            8,
+            8,
+            8
+          ],
+          "regularization_value": 0.0,
+          "regularization_samples": 0
+        }
+      ],
+      "config": {
+        "schema": "mplus.config",
+        "version": 1,
+        "preset": "custom",
+        "backend": "cuda",
+        "gpu": {
+          "device": 0,
+          "memory_limit_mb": 256.0
+        },
+        "threads": 1,
+        "seed": 42,
+        "inputs": {
+          "fixed": null,
+          "moving": null,
+          "fixed_labels": null,
+          "moving_labels": null,
+          "initial_transform": null,
+          "initial_landmarks": null
+        },
+        "outputs": {
+          "image": null,
+          "transform": null,
+          "labels": null,
+          "displacement": null,
+          "velocity": null,
+          "backward_velocity": null,
+          "inverse_jacobian": null,
+          "backward_displacement": null,
+          "backward_transform": null,
+          "inverse_transform": null,
+          "jacobian": null,
+          "backward_jacobian": null,
+          "inverse_displacement": null,
+          "round_trip_fixed": null,
+          "round_trip_moving": null
+        },
+        "stages": [
+          {
+            "name": "bspline",
+            "transform": "bspline",
+            "initializer": "residual",
+            "levels": [
+              {
+                "shrink": 1,
+                "smoothing_mm": 0.0
+              }
+            ],
+            "grid": {
+              "spacing_mm": 12.0,
+              "border_knots": 1,
+              "margin_mm": 0.0,
+              "geometry": "exact_spacing"
+            },
+            "regularization": {
+              "bending": 0.0,
+              "rigidity": 0.0,
+              "sample_spacing_mm": 4.0,
+              "weight_image": "",
+              "label_image": "",
+              "label_weights": {}
+            },
+            "metric": {
+              "mi": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "ngf": {
+                "weight": 1.0,
+                "derivative": 1.0,
+                "sampling": 1.0
+              },
+              "mse": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "gd": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "nc": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "nmi": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1
+              },
+              "label": {
+                "weight": 0.0,
+                "derivative": 0.0,
+                "sampling": 0.1,
+                "distance_max_mm": 20.0,
+                "narrow_band": false,
+                "band_width_mm": 5.0,
+                "huber": false,
+                "huber_delta": 0.25
+              },
+              "sampler": "random",
+              "sampler_gradient_fraction": 0.5,
+              "mi_bins": 64,
+              "mi_implementation": "legacy",
+              "nmi_bins": 64,
+              "explicit_pdf_derivatives": false,
+              "fixed_eta": -1.0,
+              "moving_eta": -1.0,
+              "ngf_eta_estimator": "legacy",
+              "ngf_spacing_mm": [
+                2.0,
+                2.0,
+                2.0
+              ],
+              "ngf_precompute": false,
+              "ngf_reference_adjoint": false,
+              "ngf_bspline_cache": true,
+              "normalize_mse": false,
+              "normalize_gd": false,
+              "derivative_mode": 0,
+              "overlap_padding_voxels": 0,
+              "overlap_padding_mm": 2.0
+            },
+            "optimizer": {
+              "type": "lbfgsb",
+              "iterations": 40,
+              "evaluations": 80,
+              "corrections": 5,
+              "cost_convergence_factor": 100000.0,
+              "projected_gradient_tolerance": 1e-07,
+              "bounds_mm": null
+            },
+            "default_pixel_value": 0.0
+          }
+        ],
+        "registration": {
+          "symmetric": false,
+          "inverse_consistency_weight": 0.0,
+          "consistency_spacing_mm": 4.0,
+          "bidirectional": false,
+          "compute_inverse": false,
+          "inverse_tolerance_mm": 1e-05,
+          "inverse_iterations": 80,
+          "inverse_refinement": 2,
+          "jacobian_step_mm": 0.01
+        }
+      },
+      "native_sha256": "38c820385cc6b13311c54ce303e2e21972c1e5f754a066d12ca0258d7329d138",
+      "launch_through_exit_s": 1.4095039059998271,
+      "sampled_process_vram_bytes": 36700160
+    }
+  },
+  "native_checks": "precomputed=0 kernel=0 CPU=-0.776207 GPU=-0.776207 value_error=8.25213e-11 gradient_max=3.55157e-11\nFD precomputed=0 h=0.01 analytic=0.000178642 numerical=0.000178725 error=8.28838e-08\nFD precomputed=0 h=0.001 analytic=0.000178642 numerical=0.000175696 error=2.94589e-06\nprecomputed=0 kernel=1 CPU=0.0154094 GPU=0.0154094 value_error=8.36559e-12 gradient_max=4.84611e-11\nprecomputed=0 kernel=2 CPU=0.00191905 GPU=0.00191905 value_error=5.70517e-11 gradient_max=5.48675e-11\nprecomputed=0 kernel=3 CPU=0.00276802 GPU=0.00276802 value_error=3.78136e-12 gradient_max=5.28713e-12\nprecomputed=0 kernel=4 CPU=0.00761597 GPU=0.00761597 value_error=8.73096e-12 gradient_max=2.143e-11\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\nprecomputed=1 kernel=0 CPU=-0.767871 GPU=-0.767871 value_error=9.3905e-10 gradient_max=1.98931e-11\nFD precomputed=1 h=0.01 analytic=-0.000227099 numerical=-0.000226608 error=4.91138e-07\nFD precomputed=1 h=0.001 analytic=-0.000227099 numerical=-0.000226164 error=9.35151e-07\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\nprecomputed=1 kernel=1 CPU=0.0152356 GPU=0.0152356 value_error=1.8043e-11 gradient_max=3.05631e-11\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\nprecomputed=1 kernel=2 CPU=0.0022688 GPU=0.0022688 value_error=8.59964e-11 gradient_max=2.88733e-11\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\nprecomputed=1 kernel=3 CPU=0.00331858 GPU=0.00331858 value_error=1.04749e-11 gradient_max=1.41825e-12\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\n[NGF] Precompute-gradient mode enabled: moving NGF computed once and will be resampled each iteration.\nprecomputed=1 kernel=4 CPU=0.00888531 GPU=0.00888531 value_error=4.74364e-11 gradient_max=5.10101e-12\nCUDA NGF targeted checks passed\n",
+  "resource_checks": "zero-displacement knot value_error=1.47415e-10 gradient_max=2.17856e-11\nNGF resource, policy, knot and invalidation checks passed\n",
+  "saved_objectives": "saved=zero CPU=-0.97307242772938218 GPU=-0.97307242961054352 value_error=1.8811613378133529e-09 gradient_max=7.6923235142745128e-11\nsaved=cpu CPU=-0.98206188384390813 GPU=-0.98206188182879806 value_error=2.0151100788012855e-09 gradient_max=2.2957241264790797e-11\nsaved=cuda CPU=-0.98197819422870591 GPU=-0.98197819453751967 value_error=3.0881375234770303e-10 gradient_max=1.9211456075063013e-11\n",
+  "limits": [
+    "one paired timing only; no repeats/tuning",
+    "iteration/evaluation caps are not convergence",
+    "sampled Jacobians not global guarantee",
+    "automatic coefficient estimation and initialization remain CPU",
+    "independent metric contexts duplicate buffers; no global memory budget",
+    "only M1200 CUDA12.6 ITK5.4.8 tested"
+  ],
+  "source_hashes": {
+    "src/Metrics/Mplus/cuda/BSplineMSE.cu": "9f9ef21ed8f39d3cc6cc14dc35618c1c74c923be7f62db159afb8d91da4559e6",
+    "src/Metrics/NGF/NGFImageMetric/NGFImageToImageMetric/Code/itkCudaNGFAdapter.txx": "40e7fb18760d0afa06981b05a0df2a998441959b311a8748c1e7d77616224dec"
+  }
+}

@@ -85,3 +85,10 @@ speed evidence is required for automatic GPU preference. Preserve simple existin
 JSON/CLI/Nanobind/Pyable paths, physical units and CPU-only builds. Targeted small
 phantom checks only; local timing at most three repetitions per new gate, no laptop
 stress, patients, repeated successful tests or exhaustive tuning.
+
+
+NGF gate21.3: component parity/interfaces passed, but the single paired optimizer
+run failed declared final-mapping parity (.0423mm). Preserve this unresolved result;
+no tuning/repeated timing to hide it, no claim of acceptance, no automatic NGF
+preference. Explicit CUDA NGF remains experimental; report CPU initialization,
+float numerical sensitivity and RAM increase. Hybrid work must retain this limit.

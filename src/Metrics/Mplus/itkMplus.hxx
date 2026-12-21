@@ -741,6 +741,7 @@ namespace itk
 			m_NGF->SetPrecomputeGradient(precompute);
 			m_NGF->SetReferenceAdjoint(this->m_NGFReferenceAdjoint);
 			m_NGF->SetUseBSplineGridCache(this->m_NGFUseBSplineGridCache);
+			m_NGF->SetCudaExecution(m_UseCUDA,m_CudaAutomatic,m_CudaOptions);
 			m_NGF->Initialize();
 		}
 

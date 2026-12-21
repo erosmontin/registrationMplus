@@ -26,6 +26,10 @@
 #include <itkLinearInterpolateImageFunction.h>
 #include <itkZeroFluxNeumannBoundaryCondition.h>
 
+#include "../../../../Mplus/cuda/Execution.h"
+#ifdef MPLUS_WITH_CUDA
+#include "../../../../Mplus/cuda/BSplineMSE.h"
+#endif
 #include "itkMyDefines.h"
 #include "itkImageToNGFFilter.h" 
 #include "itkNGFMetricKernel.h" 
@@ -185,6 +189,17 @@ public:
 	itkBooleanMacro( UseBSplineGridCache);
 
 
+  void SetCudaExecution(bool requested, bool automatic, mplus::cuda::Options options)
+  { m_CudaRequested=requested; m_CudaAutomatic=automatic; m_CudaOptions=options; }
+  std::string ExecutionDescription() const { return m_CudaExecution; }
+  mplus::cuda::Statistics CudaStatistics() const
+  {
+#ifdef MPLUS_WITH_CUDA
+    if(m_Cuda) return m_Cuda->Stats();
+#endif
+    return {};
+  }
+
 protected:
   NormalizedGradientFieldImageToImageMetric();
   virtual ~NormalizedGradientFieldImageToImageMetric() {};
@@ -193,6 +208,20 @@ private:
   
   NormalizedGradientFieldImageToImageMetric(const Self&); //purposely not implemented
   void operator=(const Self&); //purposely not implemented
+
+  bool m_CudaRequested=false, m_CudaAutomatic=false;
+  mplus::cuda::Options m_CudaOptions;
+  std::string m_CudaExecution="CPU NGF";
+  void InitializeCuda();
+  bool TryCuda(const TransformParametersType&, MeasureType&, DerivativeType*) const;
+#ifdef MPLUS_WITH_CUDA
+  std::unique_ptr<mplus::cuda::BSplineMSE> m_Cuda;
+  unsigned long m_CudaMovingTime=0, m_CudaFixedTime=0;
+  TransformParametersType m_CudaGrid;
+  mutable TransformParametersType m_CudaParameters;
+  mutable DerivativeType m_CudaDerivative;
+  mutable MeasureType m_CudaValue=0;
+#endif
 
   // evaluate the cost value 
   MeasureType DoGetValue() const; 

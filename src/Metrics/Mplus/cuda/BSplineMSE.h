@@ -23,6 +23,14 @@ struct Histogram
   double minimum = 0, maximum = 1;
   bool normalized = false;
 };
+struct NGFSettings
+{
+  Geometry grid;
+  double direction[9]{1,0,0,0,1,0,0,0,1};
+  double noise=1;
+  int evaluator=0;
+  bool precomputed=false;
+};
 struct Probe
 {
   double point[3]{}, value = 0, sensitivity[3]{};
@@ -41,6 +49,10 @@ public:
   double Evaluate(const double * coefficients, double * derivative = nullptr);
   void ConfigureHistogram(Histogram settings, const std::vector<int> & fixedBins);
   double EvaluateHistogram(const double * coefficients, double * derivative = nullptr);
+  void ConfigureNGF(NGFSettings settings, const std::vector<float> & fixedVectors,
+                    const std::vector<unsigned char> & metricRegion,
+                    const std::vector<float> & movingVectors = {});
+  double EvaluateNGF(const double * coefficients, double * derivative = nullptr);
   std::vector<double> HistogramPDF() const; // explicit export only
   std::vector<Probe> Probes() const; // explicit testing/export only, never optimizer path
   const Statistics & Stats() const;

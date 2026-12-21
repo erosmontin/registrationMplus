@@ -153,6 +153,7 @@ NormalizedGradientFieldImageToImageMetric<TFixedImage,TMovingImage>
     m_WarpedMovingImage = nullptr;
     m_BSplineGridCache.Invalidate();
     m_BSplineGridCacheActive = false;
+    InitializeCuda();
 }
 
 template <class TFixedImage, class TMovingImage> 
@@ -290,6 +291,8 @@ void NormalizedGradientFieldImageToImageMetric<FI,MI>::GetDerivative(
     const TransformParametersType & parameters,
     DerivativeType  & derivative ) const
 {
+    MeasureType cudaValue;
+    if(TryCuda(parameters,cudaValue,&derivative)) return;
     UpdateMovingField(parameters);
     const unsigned int ParametersDimension = this->GetNumberOfParameters();
     derivative = DerivativeType( ParametersDimension );
@@ -1150,6 +1153,8 @@ template <class FI, class MI>
 typename NormalizedGradientFieldImageToImageMetric<FI,MI>::MeasureType
 NormalizedGradientFieldImageToImageMetric<FI,MI>::GetValue( const TransformParametersType & parameters ) const
 {
+    MeasureType cudaValue;
+    if(TryCuda(parameters,cudaValue,nullptr)) return cudaValue;
     if (m_CachedValueParameters != parameters) {
         UpdateMovingField(parameters);
         m_CachedValueParameters = parameters;
@@ -1181,6 +1186,7 @@ void
 NormalizedGradientFieldImageToImageMetric<FI,MI>::GetValueAndDerivative( const TransformParametersType & parameters, 
 									  MeasureType& Value, DerivativeType& derivative ) const
 {
+    if(TryCuda(parameters,Value,&derivative)) return;
     // Update derivative (which may update m_MovingNGF etc.)
     GetDerivative(parameters, derivative);
 
@@ -1246,6 +1252,8 @@ NormalizedGradientFieldImageToImageMetric<FI,MI>::GetGradient(const TransformPar
 	}
 	return gradient; 
 }
+
+#include "itkCudaNGFAdapter.txx"
 
 NS_END(itk)
 
