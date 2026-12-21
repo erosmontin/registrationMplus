@@ -1,0 +1,125 @@
+{
+  "date": "2026-12-20",
+  "scope": "v2.1 audit sub-gate, no new accelerated component",
+  "v2_preserved_commit": "58a998b",
+  "old_cuda_source": "d4c0be3bf37363fbc46653cc7487238748c646d7",
+  "hardware": {
+    "cpu": "Intel Xeon E3-1505M v5",
+    "gpu": "NVIDIA Quadro M1200",
+    "nominal_vram_mib": 4096,
+    "driver": "565.77",
+    "cuda_toolkit": "12.6.85",
+    "cuda_architecture": "50",
+    "device_access": "requires execution outside sandbox",
+    "gpu_shared_with_gui": true
+  },
+  "registration": {
+    "status": "CPU_BASELINE_ONLY",
+    "count": 3,
+    "median_registration_s": 1.1069104969792534,
+    "median_registration_and_warp_s": 1.1179584109631833,
+    "peak_process_rss_bytes": 152399872,
+    "gpu_speedup": null,
+    "vram": null,
+    "transfer_time": null
+  },
+  "quality": {
+    "mapping_mean_mm": 0.4737611933229865,
+    "mapping_p95_mm": 0.8632724645681628,
+    "identity_mapping_mean_mm": 0.7598298943108736,
+    "jacobian_min": 0.8407835175770625,
+    "jacobian_max": 1.2428141195041247,
+    "nonpositive_fraction": 0.0,
+    "nonfinite_jacobians": 0,
+    "domain": "24^3 off-lattice points in [-11.5,11.5]^3 mm; h=.05 mm"
+  },
+  "stages": [
+    {
+      "stage": "similarity",
+      "evaluations": 12,
+      "iterations": 12,
+      "value": -2.6420145230550593,
+      "stop": "RegularStepGradientDescentOptimizer: Step too small after 11 iterations. Current step (0.0078125) is less than minimum step (0.01).",
+      "median_seconds": 0.096211317
+    },
+    {
+      "stage": "bspline",
+      "evaluations": 81,
+      "iterations": 24,
+      "value": -2.730685416430336,
+      "stop": "LBFGSBOptimizer: Too many iterations. Iterations = 80",
+      "median_seconds": 1.002168269
+    }
+  ],
+  "components": [
+    {
+      "term": "all",
+      "parameters": 1536,
+      "setup_s": 0.020988143,
+      "value_ms": 1.585417,
+      "value_derivative_ms": 6.280583999999999,
+      "peak_rss_mb": 23.828125,
+      "value": -2.5583982845065476,
+      "derivative_norm": 0.1147569705458842
+    },
+    {
+      "term": "mi",
+      "parameters": 1536,
+      "setup_s": 0.006102971,
+      "value_ms": 0.22192199999999998,
+      "value_derivative_ms": 2.241539,
+      "peak_rss_mb": 22.71875,
+      "value": -2.078044405723617,
+      "derivative_norm": 0.10706985806200063
+    },
+    {
+      "term": "ngf",
+      "parameters": 1536,
+      "setup_s": 0.01554346,
+      "value_ms": 1.288726,
+      "value_derivative_ms": 3.429503,
+      "peak_rss_mb": 22.34375,
+      "value": -0.4803538787829307,
+      "derivative_norm": 0.009134179455335262
+    }
+  ],
+  "existing_cuda_test": {
+    "status": "PASS",
+    "scope": "existing seeded EDT only; one invocation",
+    "maximum_distance_discrepancy_mm": 1.14441e-05,
+    "speedup_claim": false,
+    "vram_high_water": null
+  },
+  "limitations": [
+    "CPU registration timings overlapped profiling compilation; exploratory only.",
+    "Component times use a fixed coefficient perturbation, not the full optimization trajectory.",
+    "gprof collected four samples at 100 Hz; do not rank hotspots by percentages.",
+    "No GPU registration or new GPU derivative is implemented or certified.",
+    "No new finite-difference test: registration mathematics unchanged.",
+    "No whole-suite rerun for audit; existing native regression suite reserved for component gates.",
+    "No patient registration or published artifact."
+  ],
+  "provenance": {
+    "script_sha256": "61712aa3c267d907e5099cfd89cb00eecb9dca1693699394c3a33442cc3c293b",
+    "fixture_sha256": "89e91b326f23cbd9736bff18cfea1933587cee159150ff2c3c3485e3d7bbe14e",
+    "python": "/data/softwares/installations/miniconda/envs/able/bin/python",
+    "native_sha256": "dbf7938451d057a93300a07f847344023676d4a21d2b105a2e286d224a4a15e6",
+    "bench_sha256": null,
+    "source_commit": "58a998be1d7bfb02e74af469c0c4e5b0cf42e963",
+    "source_diff": " src/bench/mplus_bench.cxx | 3 ++-\n 1 file changed, 2 insertions(+), 1 deletion(-)\n",
+    "repetitions": 3,
+    "environment": {
+      "PYTHONPATH": "build-rc/site",
+      "OMP_NUM_THREADS": "1",
+      "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS": "1"
+    },
+    "command": [
+      "examples/validation/cuda_audit.py",
+      "--output",
+      "build-v21-audit/cpu-baseline",
+      "--repetitions",
+      "3"
+    ]
+  },
+  "bench_sha256": "87c4ff2c66ba160f8ec4e80298370264b712e357149b9032bd400262ace674e5"
+}
