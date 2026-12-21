@@ -80,3 +80,22 @@ The failed MSE tissue configuration used residual initialization with a scaled
 similarity upstream. Prepare a *new*, matched MI pair with `approximate` in both,
 identical grid/init/optimizer and bending, differing only bone rigidity. Bone
 rigidity penalizes `FᵀF−I`, allowing rotations/translations; it does not pin bones.
+
+
+### Resource correction and derivative checks
+
+The CPU regularizer now stores36 axis factors and a base per quadrature sample
+(312 bytes), expanding64 basis derivatives on the stack during evaluation. The
+quadrature, accumulation order and objective are preserved. The old per-sample
+basis payload was6656bytes (plus vector/sample metadata). At437,400 samples the
+new payload is130.15MiB/direction; actual reserved vector capacity is larger.
+This is a storage estimate, **not a measured Dixon RSS/runtime improvement**.
+The recomputation trades arithmetic for memory and requires owner timing.
+
+Short native tests passed: bending/rigidity FD error≤1.38e-9, combined metric FD
+≤1.87e-12, finite rigid rotation+translation energy9.45e-31; physical IC FD≤2.10e-10;
+joint symmetric image/regularization/IC FD≤2.52e-10; integrated SVF joint objective
+FD≤2.72e-10. These synthetic checks found no derivative defect explaining the
+Dixon failures. They do not validate the real-image trajectories. The SVF guard
+now reports determinant, threshold, physical point, cell and probe on rejection;
+its acceptance criterion is unchanged. No symmetric/SVF registration was repeated.

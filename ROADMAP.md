@@ -155,3 +155,10 @@ Targeted support/MSE/MI/NMI/NGF tests PASS <30s each; no Dixon registration reru
 Real-image validation WAITING_FOR_OWNER_RUN; see docs/dixon_v21_robustness.md and
 validation/v21_cubic_support.json. Symmetric/SVF acceleration remains blocked on
 correctness/resource review, not an accepted gate.
+
+21.3r resource correction: CPU regularizer now caches36 axis factors/base instead
+of64 complete derivative records (312 vs6656 bytes/sample payload). Quadrature and
+objective unchanged; no Dixon RSS claim until owner-run. Regularization/IC/joint
+symmetric/integrated SVF native derivatives PASS, each check capped30s. SVF guard
+preserved, rejection gains determinant/location diagnostics. Poor real symmetric
+trajectory and SVF rejection remain correctness limitations; no acceleration yet.

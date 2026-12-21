@@ -58,6 +58,7 @@ public:
     m_Settings = settings;
     m_Samples.clear();
     m_Transform = transform;
+    if(transform){const auto size=transform->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();m_Row=size[0];m_Plane=size[0]*size[1];}
     if (!settings.Enabled()) return;
     if (!transform || !fixed) throw std::invalid_argument("regularization requires a B-spline and fixed domain");
     const auto direction = transform->GetTransformDomainDirection();
@@ -132,10 +133,11 @@ public:
     const auto d = m_Transform->GetTransformDomainDirection();
     for (const auto & s : m_Samples)
     {
+      const auto basis=ExpandBasis(s);
       double g[3][3], h[3][3][3] = {}, strain[3][3] = {}, stress[3][3] = {};
       for (unsigned int c=0; c<3; ++c)
         for (unsigned int a=0; a<3; ++a) g[c][a] = d[c][a];
-      for (const auto & b : s.basis)
+      for (const auto & b : basis)
         for (unsigned int c=0; c<3; ++c)
           for (unsigned int a=0; a<3; ++a)
           {
@@ -154,7 +156,7 @@ public:
       for (unsigned int c=0; c<3; ++c)
         for (unsigned int a=0; a<3; ++a)
           for (unsigned int z=0; z<3; ++z) stress[c][a] += g[c][z]*strain[z][a];
-      for (const auto & b : s.basis)
+      for (const auto & b : basis)
         for (unsigned int c=0; c<3; ++c)
         {
           double v=0;
@@ -169,9 +171,15 @@ public:
     return energy;
   }
   std::size_t Samples() const { return m_Samples.size(); }
+  std::size_t CachedBytes() const { return m_Samples.capacity()*sizeof(Sample); }
 private:
   struct Basis { std::size_t index; std::array<double,3> first; std::array<double,9> second; };
-  struct Sample { double bending, rigidity; std::vector<Basis> basis; };
+  struct Sample
+  {
+    double bending,rigidity;
+    std::size_t base;
+    double b[3][4],db[3][4],ddb[3][4];
+  };
   void BuildBasis(const itk::Point<double,3> & x, Sample & sample) const
   {
     const auto image = m_Transform->GetCoefficientImages()[0];
@@ -193,10 +201,18 @@ private:
         ddb[a][j] = (r<1 ? -2+3*r : r<2 ? 2-r : 0)/(spacing[a]*spacing[a]);
       }
     }
+    sample.base=start[0]+size[0]*(start[1]+size[1]*start[2]);
+    for(int a=0;a<3;++a)for(int j=0;j<4;++j){sample.b[a][j]=b[a][j];sample.db[a][j]=db[a][j];sample.ddb[a][j]=ddb[a][j];}
+  }
+  std::array<Basis,64> ExpandBasis(const Sample & sample) const
+  {
+    std::array<Basis,64> result;
+    const auto & b=sample.b;const auto & db=sample.db;const auto & ddb=sample.ddb;
+    unsigned int count=0;
     for (int k=0; k<4; ++k) for (int j=0; j<4; ++j) for (int i=0; i<4; ++i)
     {
       int v[3]={i,j,k}; Basis basis{};
-      basis.index = start[0]+i + size[0]*(start[1]+j + size[1]*(start[2]+k));
+      basis.index = sample.base+i+m_Row*j+m_Plane*k;
       for (unsigned int a=0; a<3; ++a)
       {
         basis.first[a]=1;
@@ -209,12 +225,14 @@ private:
           basis.second[3*a+z]=value;
         }
       }
-      sample.basis.push_back(basis);
+      result[count++]=basis;
     }
+    return result;
   }
   RegularizationSettings m_Settings;
   BSplineTransform::ConstPointer m_Transform;
   std::vector<Sample> m_Samples;
+  std::size_t m_Row=0,m_Plane=0;
 };
 
 // Adapter keeps the existing combined image metric and independent metric weights intact.

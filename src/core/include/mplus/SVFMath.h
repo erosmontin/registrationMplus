@@ -1,4 +1,5 @@
 #pragma once
+#include <sstream>
 #include "mplus/Consistency.h"
 #include "mplus/TransformOps.h"
 #include "itkSparseTransformJacobian.h"
@@ -185,7 +186,11 @@ inline TopologyReport CheckTopology(const DenseFlowTransform * transform,const i
      itk::ContinuousIndex<double,3> fieldIndex;transform->grid.geometry->TransformPhysicalPointToContinuousIndex(x,fieldIndex);
      const auto size=transform->grid.geometry->GetLargestPossibleRegion().GetSize();for(int a=0;a<3;++a)if(fieldIndex[a]<0 || fieldIndex[a]>size[a]-1)throw std::runtime_error("SVF topology domain outside field; increase padding_mm");
      const auto j=DenseDifferential{transform}.Jacobian(x);const double det=vnl_determinant(j.GetVnlMatrix());
-     if(!std::isfinite(det) || det<=minimum)throw std::runtime_error("SVF rejected: nonfinite/nonpositive or below-threshold discrete Jacobian");
+     if(!std::isfinite(det) || det<=minimum)
+     {
+       std::ostringstream error;error.precision(17);error<<"SVF rejected: nonfinite/nonpositive or below-threshold discrete Jacobian: det="<<det<<" required>"<<minimum<<" physical_point="<<x<<" cell="<<i<<" probe="<<k;
+       throw std::runtime_error(error.str());
+     }
      report.minimum=std::min(report.minimum,det);report.maximum=std::max(report.maximum,det);++report.samples;
    }
   return report;
