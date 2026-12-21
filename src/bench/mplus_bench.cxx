@@ -150,7 +150,8 @@ int main(int argc, char ** argv)
     if (stage.kind == mplus::TransformKind::BSpline)
     {
       auto b = mplus::MakeBSplineTransform(fixedFull.GetPointer(), stage.bspline.gridSpacingMM,
-                                           stage.bspline.borderKnots, stage.bspline.marginMM);
+                                           stage.bspline.borderKnots, stage.bspline.marginMM,
+                                           stage.bspline.geometry);
       auto p = b->GetParameters();
       std::uniform_real_distribution<double> u(-1.0, 1.0);
       for (unsigned int i = 0; i < p.size(); ++i)
