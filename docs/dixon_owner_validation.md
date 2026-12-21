@@ -1,6 +1,7 @@
 # Owner validation after the Dixon robustness corrections
 
-Status: **WAITING_FOR_OWNER_RUN**, then owner quality review. No completed Dixon
+Status: **COMPLETED; PARTIAL PASS / OWNER REVIEW**. See the
+[review and unresolved gates](dixon_robustness_review.md). No completed Dixon
 registrations were repeated by the agent. Frozen v2.0 remains unchanged.
 
 The prepared batch is

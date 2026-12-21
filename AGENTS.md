@@ -126,3 +126,9 @@ Auto stays CPU with no accepted workload/hardware evidence; per-context caps are
 not a whole-registration memory limit. Do not claim global shared image storage,
 NGF trajectory acceptance or accelerated SVF. Stop for the frozen owner Dixon
 robustness/anatomical pair before advancing invalid trajectories.
+
+Owner robustness batch reviewed: selected CUDA cache/budget cases PASS, MI/MSE
+mapping parity PASS, NGF trajectory FAIL7.349mm. Memory reduction/absolute quality
+remain unmet; corrected bone-prior initialization does not remove compression or
+folds. See docs/dixon_robustness_review.md. Preserve completed evidence and stop
+for owner gate review; do not interpret successful process exits as acceptance.

@@ -16,8 +16,8 @@ and publication remain owner-controlled.
 | 21.1 | Shared device/stream/memory/capability infrastructure; B-spline evaluation, interpolation and sparse derivatives | Accepted by owner 2026-12-21; recovery limitation and RAM increase retained |
 | 21.2 | MI/NMI histograms and CPU-compatible derivatives | Owner-accepted parity/interfaces; M1200 workload speed/RAM FAIL retained; auto selects CPU |
 | 21.3 | NGF, automatic eta and explicit precomputed mode | Component parity PASS; final mapping parity FAIL; experimental, auto CPU |
-| 21.3h | Four execution modes, combined CPU/GPU derivatives and optional diagnostics | Targeted mixed objective, CPU-only and interfaces PASS; real-image owner gate pending |
-| 21.3r | Dixon cubic-cache robustness and regularization memory | Short checks PASS; owner real-image validation pending |
+| 21.3h | Four execution modes, combined CPU/GPU derivatives and optional diagnostics | Targeted mixed objective, CPU-only and interfaces PASS; real-image mixed objective not tested |
+| 21.3r | Dixon cubic-cache robustness and regularization memory | Three owner CUDA cache/budget cases PASS; NGF trajectory and quality FAIL |
 | 21.4 | Label distance metrics and spatial bending/rigidity | Pending |
 | 21.5 | SVF scaling/squaring, actual integration derivatives and inverse consistency | Pending |
 | 21.6 | Historical debug visualization and adaptive snapshots / animation | Pending after SVF |
@@ -186,3 +186,17 @@ verification and exact command: core docs/dixon_owner_validation.md. Preserve
 symmetric21.08% folds/38.27mm RT and SVF guard failure; advanced acceleration,
 debug snapshots and calibration remain gated on owner validation. No completed
 Dixon registration repeated; v2.0 reference58a998b unchanged.
+
+
+Owner batch v21-dixon-robustness-01 completed and read-only reviewed2026-12-21.
+Frozen hashes/matched pair verified; no agent registration reruns. Three selected
+CUDA cases fit unchanged256MiB cap. MI/MSE mapping parity PASS (max1.46e-12 /
+1.56e-7mm); NGF FAIL (max7.349mm, RMS1.6875mm). Cached-CPU/new-CUDA registration
+ratios1.48×/3.77×/2.07× are single observations, not accepted repeated performance
+or auto-selection evidence. Host RSS increases38.7%/84.9%/124.3%. All five jobs hit
+iteration caps. Approximate bone-pair initialization verified; rigidity lowers
+mean strain9.9%/19.8% but domain folding2.9623→3.0030%, femur severe compression
+slightly worsens. No anatomical-quality acceptance. Symmetric/SVF excluded and
+remain unresolved. Detailed report: core docs/dixon_robustness_review.md; private
+structured extraction in runs/reviews/v21-dixon-robustness-01/review.json.
+Status PARTIAL PASS / OWNER REVIEW; no automatic advance, no tuning or reruns.
