@@ -1,5 +1,6 @@
 #pragma once
 #include "mplus/TransformOps.h"
+#include "mplus/ROIQuality.h"
 #include "itkNearestNeighborInterpolateImageFunction.h"
 #include <map>
 #include <vector>
@@ -8,12 +9,15 @@ namespace mplus
 // Optional post-optimization acceptance gate. Never alters the objective or a step.
 struct DeformationQualitySettings
 {
-  bool enabled=false,reject=true;
+  bool enabled=false,reject=true,rollback=false;
+  std::map<short,TissueQualityCriteria> tissues;
   double spacingMM=4,jacobianStepMM=.01,maximumFoldFraction=0;
   double boneJacobianFloor=.3,maximumBoneCompressedFraction=1,maximumBoneMeanStrain=1e30;
   std::vector<short> boneLabels{1,2};
   void Validate() const
   {
+    for(const auto & [label,t]:tissues){if(label==0)throw std::invalid_argument("quality tissue label must be nonzero");t.Validate();}
+    if(rollback && (!enabled || !reject))throw std::invalid_argument("quality rollback requires enabled/reject true");
     const auto fraction=[](double x){return std::isfinite(x)&&x>=0&&x<=1;};
     if(!std::isfinite(spacingMM)||spacingMM<=0||!std::isfinite(jacobianStepMM)||jacobianStepMM<=0 ||
        !fraction(maximumFoldFraction)||!fraction(maximumBoneCompressedFraction)||
@@ -33,19 +37,21 @@ struct QualityRegion
 };
 struct DeformationQualityReport
 {
-  std::string direction,reason;
+  std::string direction,reason,checkpoint;
   bool accepted=true;
   QualityRegion domain;
-  std::map<short,QualityRegion> bones;
+  std::map<short,QualityRegion> bones,tissueDeformation;
+  std::map<short,ROIQualityReport> roi;
 };
 inline DeformationQualityReport EvaluateDeformationQuality(const TransformType * transform,
   const itk::ImageBase<3> * reference,const DeformationQualitySettings & settings,
-  const itk::Image<short,3> * labels=nullptr,const std::string & direction="forward")
+  const itk::Image<short,3> * labels=nullptr,const std::string & direction="forward",const QualityLabels * movingLabels=nullptr)
 {
   settings.Validate();DeformationQualityReport report;report.direction=direction;
   if(!transform||!reference)throw std::invalid_argument("deformation_quality requires transform and domain");
   if((settings.maximumBoneCompressedFraction<1 || settings.maximumBoneMeanStrain<1e30) && !labels)
     throw std::invalid_argument("deformation_quality bone thresholds require fixed-space labels for each direction");
+  report.roi=EvaluateROIs(transform,reference,labels,movingLabels,settings.tissues);
   auto labelAt=itk::NearestNeighborInterpolateImageFunction<itk::Image<short,3>,double>::New();
   if(labels)labelAt->SetInputImage(labels);
   const auto region=reference->GetLargestPossibleRegion();
@@ -69,6 +75,7 @@ inline DeformationQualityReport EvaluateDeformationQuality(const TransformType *
     {
       if(!labelAt->IsInsideBuffer(point))throw std::invalid_argument("deformation_quality label image does not cover samples");
       short label=labelAt->Evaluate(point);
+      if(settings.tissues.count(label))add(report.tissueDeformation[label],determinant,strain);
       if(std::find(settings.boneLabels.begin(),settings.boneLabels.end(),label)!=settings.boneLabels.end())add(report.bones[label],determinant,strain);
     }
   }
@@ -82,6 +89,16 @@ inline DeformationQualityReport EvaluateDeformationQuality(const TransformType *
   }
   if(labels && (settings.maximumBoneCompressedFraction<1 || settings.maximumBoneMeanStrain<1e30))
     for(auto label:settings.boneLabels)if(!report.bones.count(label))fail("configured bone label "+std::to_string(label)+" was not sampled");
+  for(const auto & [label,c]:settings.tissues)
+  {
+    const auto & r=report.roi.at(label);const auto it=report.tissueDeformation.find(label);
+    if(!r.defined || r.dice<c.minimumDice || r.hd95MM>c.maximumHD95MM || r.assdMM>c.maximumASSDMM ||
+       r.volumeRatio<c.minimumVolumeRatio || r.volumeRatio>c.maximumVolumeRatio || r.shapeChange>c.maximumShapeChange)
+      fail("tissue "+std::to_string(label)+" overlap/surface/volume/shape criterion");
+    if(it==report.tissueDeformation.end() || it->second.nonfinite || it->second.minimumJacobian<c.minimumJacobian ||
+       it->second.FoldFraction()>c.maximumFoldFraction || it->second.MeanStrain()>c.maximumMeanStrain)
+      fail("tissue "+std::to_string(label)+" missing samples/Jacobian/strain criterion");
+  }
   return report;
 }
 inline void RequireDeformationQuality(const DeformationQualityReport & report)

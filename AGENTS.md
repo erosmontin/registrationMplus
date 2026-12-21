@@ -192,3 +192,11 @@ max7.04e-13/1.03e-11mm, Dice/folds identical, observed3.63×/3.84× vs cached CP
 owned220.46MiB below256 cap; RAM~17.8% higher and anatomical folds~3% remain.
 NGF final mapping FAIL1.3876mm/RMS.24155mm despite improved precision; experimental,
 auto CPU. All hit iteration caps. No further tuning or full GPU completion gate.
+
+
+RC-Q targeted gate passes: optional tissue ROI metrics and explicit last-passing
+stage rollback, symmetric pair atomic init/final. Preserve disabled defaults,
+rejected optimizer audit, explicit quiet-mode fallbacks and no-acceptable-checkpoint
+failure. These are acceptance checks, not topology guarantees or optimizer barriers.
+Patient thresholds/behavior remain owner validation. Continue sequential RC-S work;
+full GPU acceleration is optional for release. Do not repeat owner registrations.

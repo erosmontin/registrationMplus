@@ -1,0 +1,44 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "backend": "cpu",
+  "preset": "similarity+bspline",
+  "registration": {
+    "deformation_quality": {
+      "enabled": true,
+      "reject": true,
+      "spacing_mm": 2,
+      "jacobian_step_mm": 0.01,
+      "maximum_fold_fraction": 0,
+      "rollback": true,
+      "tissues": {
+        "1": {
+          "minimum_dice": 0.7,
+          "maximum_hd95_mm": 10,
+          "maximum_assd_mm": 4,
+          "minimum_volume_ratio": 0.8,
+          "maximum_volume_ratio": 1.25,
+          "maximum_shape_change": 0.2,
+          "minimum_jacobian": 0.3,
+          "maximum_fold_fraction": 0,
+          "maximum_mean_strain": 0.2
+        },
+        "2": {
+          "minimum_dice": 0.7,
+          "maximum_hd95_mm": 10,
+          "maximum_assd_mm": 4,
+          "minimum_volume_ratio": 0.8,
+          "maximum_volume_ratio": 1.25,
+          "maximum_shape_change": 0.2,
+          "minimum_jacobian": 0.3,
+          "maximum_fold_fraction": 0,
+          "maximum_mean_strain": 0.2
+        }
+      }
+    }
+  },
+  "inputs": {
+    "fixed_labels": "fixed_roi.nii.gz",
+    "moving_labels": "moving_roi.nii.gz"
+  }
+}

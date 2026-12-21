@@ -1,0 +1,29 @@
+{
+  "status": "targeted_pass_patient_validation_deferred",
+  "default_enabled": false,
+  "native_test": "roi_quality_regression",
+  "results": {
+    "identity_dice": 1,
+    "identity_hd95_mm": 0,
+    "translation_mm": 2,
+    "translation_dice": 0.8,
+    "translation_hd95_mm": 2,
+    "rigid_shape_change_tolerance": 1e-12,
+    "explicit_stage_rollback": "pass",
+    "rejected_optimizer_audit": "pass",
+    "no_acceptable_checkpoint_failure": "pass"
+  },
+  "limits": [
+    "sampled Jacobians are not a topology proof",
+    "stage-level checkpoints only; symmetric pair atomic",
+    "no patient threshold validation",
+    "full-resolution ROI QC memory and runtime not measured"
+  ],
+  "interfaces": {
+    "gpu_enabled_cli_and_nanobind_build": "pass",
+    "python_pyable_cli_tests": 3,
+    "seconds": 3.033,
+    "cpu_only_native": "pass",
+    "logs": "build-v21-validation/roi-final.log, roi-interfaces.log, roi-interfaces-build.log"
+  }
+}

@@ -666,7 +666,20 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     {
       detail::Object q(r.At("deformation_quality"),r.Path("deformation_quality"));
       auto & s=config.registration.quality;
-      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("spacing_mm",s.spacingMM);
+      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("rollback",s.rollback);q.Get("spacing_mm",s.spacingMM);
+      if(q.Has("tissues"))
+      {
+        const auto & entries=q.At("tissues");if(!entries.is_object())throw ConfigError("quality tissues must be an object");s.tissues.clear();
+        for(const auto & entry:entries.items())
+        {
+          std::size_t used=0;int label=0;try{label=std::stoi(entry.key(),&used);}catch(...){throw ConfigError("quality tissue label must be an integer");}
+          if(used!=entry.key().size()||label==0||label<std::numeric_limits<short>::min()||label>std::numeric_limits<short>::max())throw ConfigError("quality tissue label outside nonzero short range");
+          detail::Object t(entry.value(),q.Path("tissues")+"."+entry.key());auto & c=s.tissues[short(label)];
+          t.Get("minimum_dice",c.minimumDice);t.Get("maximum_hd95_mm",c.maximumHD95MM);t.Get("maximum_assd_mm",c.maximumASSDMM);
+          t.Get("minimum_volume_ratio",c.minimumVolumeRatio);t.Get("maximum_volume_ratio",c.maximumVolumeRatio);t.Get("maximum_shape_change",c.maximumShapeChange);
+          t.Get("minimum_jacobian",c.minimumJacobian);t.Get("maximum_fold_fraction",c.maximumFoldFraction);t.Get("maximum_mean_strain",c.maximumMeanStrain);t.Finish();
+        }
+      }
       q.Get("jacobian_step_mm",s.jacobianStepMM);q.Get("maximum_fold_fraction",s.maximumFoldFraction);
       q.Get("bone_jacobian_floor",s.boneJacobianFloor);q.Get("maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction);
       q.Get("maximum_bone_mean_strain",s.maximumBoneMeanStrain);q.Get("bone_labels",s.boneLabels);q.Finish();s.Validate();
@@ -845,7 +858,11 @@ inline Json CudaStatisticsJson(const cuda::Statistics & s)
 
 inline Json QualityJson(const DeformationQualitySettings & s)
 {
-  return {{"enabled",s.enabled},{"reject",s.reject},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
+  Json tissues=Json::object();for(const auto & [label,c]:s.tissues)tissues[std::to_string(label)]={
+    {"minimum_dice",c.minimumDice},{"maximum_hd95_mm",c.maximumHD95MM},{"maximum_assd_mm",c.maximumASSDMM},
+    {"minimum_volume_ratio",c.minimumVolumeRatio},{"maximum_volume_ratio",c.maximumVolumeRatio},{"maximum_shape_change",c.maximumShapeChange},
+    {"minimum_jacobian",c.minimumJacobian},{"maximum_fold_fraction",c.maximumFoldFraction},{"maximum_mean_strain",c.maximumMeanStrain}};
+  return {{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
     {"maximum_fold_fraction",s.maximumFoldFraction},{"bone_jacobian_floor",s.boneJacobianFloor},
     {"maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction},{"maximum_bone_mean_strain",s.maximumBoneMeanStrain},{"bone_labels",s.boneLabels}};
 }
@@ -855,7 +872,13 @@ inline Json QualityJson(const DeformationQualityReport & r)
     {"minimum_jacobian",std::isfinite(s.minimumJacobian)?Json(s.minimumJacobian):Json(nullptr)},
     {"fold_fraction",s.FoldFraction()},{"compressed_fraction",s.CompressedFraction()},{"mean_green_strain_frobenius",s.MeanStrain()}};};
   Json bones=Json::object();for(const auto & [label,s]:r.bones)bones[std::to_string(label)]=region(s);
-  return {{"direction",r.direction},{"accepted",r.accepted},{"reason",r.reason},{"domain",region(r.domain)},{"bones",bones},
+  Json tissues=Json::object();for(const auto & [label,q]:r.roi)
+  {
+    tissues[std::to_string(label)]={{"defined",q.defined},{"fixed_voxels",q.fixedVoxels},{"warped_voxels",q.warpedVoxels},{"moving_voxels",q.movingVoxels},
+      {"dice",q.dice},{"hd95_mm",q.hd95MM},{"assd_mm",q.assdMM},{"volume_ratio_warped_to_native_moving",q.volumeRatio},{"normalized_shape_change",q.shapeChange}};
+    auto it=r.tissueDeformation.find(label);if(it!=r.tissueDeformation.end())tissues[std::to_string(label)]["deformation"]=region(it->second);
+  }
+  return {{"tissues",tissues},{"checkpoint",r.checkpoint},{"direction",r.direction},{"accepted",r.accepted},{"reason",r.reason},{"domain",region(r.domain)},{"bones",bones},
     {"scope","sampled physical voxel centers; no global topology guarantee"}};
 }
 

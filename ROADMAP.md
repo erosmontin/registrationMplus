@@ -4,7 +4,7 @@ Current owner-directed RC sequence (supersedes earlier GPU-completion gates):
 
 | Priority | Deliverable | Current status |
 | --- | --- | --- |
-| RC-Q | Tissue ROI quality + explicit last-acceptable rollback | In progress |
+| RC-Q | Tissue ROI quality + explicit last-acceptable rollback | Targeted native/CLI/NB/Pyable PASS; patient thresholds deferred |
 | RC-S | Symmetric/SVF correctness and resource corrections; guards preserved | Next |
 | RC-D | Accepted-iteration / anatomical-motion / level debug snapshots + animation | Pending |
 | RC-C | Time-budgeted low-res screening / refinement, hard anatomy rejection, reusable JSON / provenance | Pending |
@@ -275,3 +275,14 @@ max7.04e-13/1.03e-11mm, Dice/folds identical, observed3.63×/3.84× vs cached CP
 owned220.46MiB below256 cap; RAM~17.8% higher and anatomical folds~3% remain.
 NGF final mapping FAIL1.3876mm/RMS.24155mm despite improved precision; experimental,
 auto CPU. All hit iteration caps. No further tuning or full GPU completion gate.
+
+
+RC-Q implemented: optional per-tissue Dice, HD95/ASSD in mm, physical volume,
+rotation-invariant shape, sampled strain/Jacobian criteria; explicit stage rollback
+only to a checkpoint that passed. Symmetric pairs checked atomically at init/final.
+All failed work retained in audit; no accepted checkpoint is an error, not a silent
+fallback. Defaults unchanged. CPU-only native regression PASS; CUDA-enabled CLI/NB
+build and three Python/CLI/Pyable tests PASS (3.033s), including quiet fallback and
+report-only trajectory invariance. No patient reruns or clinical threshold claims.
+See core docs/deformation_quality.md and docs/validation/v21_roi_quality.json.
+Next RC-S compact SVF caches with integration/adjoint/guard math unchanged.

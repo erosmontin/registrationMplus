@@ -27,6 +27,7 @@ public:
     DoubleField::Pointer velocity,backwardVelocity;
     std::vector<FlowArtifacts> flows;
     std::vector<DeformationQualityReport> quality;
+    std::vector<std::string> fallbacks;
     std::vector<LevelReport> backwardReports;
     InversionReport inversion;
     std::vector<ConsistencyReport> consistency;
@@ -54,6 +55,7 @@ public:
     settings.quality.Validate();
     const auto & forwardStages=Base::GetStages();
     const auto & backwardStages=settings.backwardStages.empty() ? forwardStages:settings.backwardStages;
+    if(settings.quality.rollback)return RunWithRollback();
     if((settings.bidirectional || settings.symmetric) && settings.backwardStages.empty())
       for(const auto & s:forwardStages)
         if(s.regularization.Enabled() && ((forwardWeights && !backwardWeights) || (forwardLabels && !backwardLabels) ||
@@ -151,11 +153,11 @@ public:
     if(settings.quality.enabled)
     {
       const auto assess=[&](const TransformType * t,const TImage * domain,const LabelImageType * labels,const std::string & direction){
-        auto report=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction);
+        auto report=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction,direction=="forward"?movingLabels.GetPointer():fixedLabels.GetPointer());
         out.quality.push_back(report);if(settings.quality.reject)RequireDeformationQuality(report);
       };
-      assess(out.transform,fixed,forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer(),"forward");
-      if(out.backward)assess(out.backward,moving,backwardLabels?backwardLabels.GetPointer():movingLabels.GetPointer(),"backward");
+      assess(out.transform,fixed,!settings.quality.tissues.empty()?fixedLabels.GetPointer():(forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer()),"forward");
+      if(out.backward)assess(out.backward,moving,!settings.quality.tissues.empty()?movingLabels.GetPointer():(backwardLabels?backwardLabels.GetPointer():movingLabels.GetPointer()),"backward");
     }
     if(out.inverse && forwardFlow){out.inversion.method="integrated_negative_velocity";out.inversion.status="accepted_sampled_topology_and_round_trip";}
     if(settings.computeInverse && !out.inverse)
@@ -167,6 +169,56 @@ public:
   }
 
 private:
+  Result RunWithRollback() const
+  {
+    if(!fixed||!moving||Base::GetStages().empty())throw std::invalid_argument("quality rollback requires images and stages");
+    if(!settings.quality.tissues.empty() && (!fixedLabels||!movingLabels))throw std::invalid_argument("ROI rollback requires corresponding labels");
+    Result accepted;bool haveAccepted=false;std::vector<DeformationQualityReport> history;
+    const auto assess=[&](Result & candidate,const std::string & checkpoint){
+      bool ok=true;
+      auto evaluate=[&](const TransformType * t,const TImage * domain,const LabelImageType * labels,const LabelImageType * other,const std::string & direction){
+        auto q=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction,other);q.checkpoint=checkpoint;ok=ok&&q.accepted;history.push_back(q);
+      };
+      evaluate(candidate.transform,fixed,!settings.quality.tissues.empty()?fixedLabels.GetPointer():(forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer()),movingLabels,"forward");
+      if(settings.symmetric||settings.bidirectional){if(!candidate.backward)return false;evaluate(candidate.backward,moving,!settings.quality.tissues.empty()?movingLabels.GetPointer():(backwardLabels?backwardLabels.GetPointer():movingLabels.GetPointer()),fixedLabels,"backward");}
+      return ok;
+    };
+    accepted.transform=itk::CompositeTransform<double,3>::New();
+    if(initial)accepted.transform->AddTransform(initial->Clone());else accepted.transform->AddTransform(itk::IdentityTransform<double,3>::New());
+    if(settings.symmetric||settings.bidirectional)
+    {
+      auto inv=InvertTransform(accepted.transform,fixed,moving,settings.inversion);
+      accepted.backward=inv.transform;accepted.backwardKind="initialization_inverse";
+    }
+    haveAccepted=assess(accepted,"initialization");
+    const bool atomic=settings.symmetric||settings.bidirectional;
+    const auto & stages=Base::GetStages();const std::size_t count=atomic?1:stages.size();
+    for(std::size_t i=0;i<count;++i)
+    {
+      PairRegistration child;auto configuration=settings;configuration.quality.enabled=false;configuration.quality.rollback=false;configuration.computeInverse=false;
+      child.SetPairSettings(configuration);child.SetFixedImage(fixed);child.SetMovingImage(moving);child.SetFixedLabels(fixedLabels);child.SetMovingLabels(movingLabels);
+      child.SetRegularizationWeights(forwardWeights);child.SetRegularizationLabels(forwardLabels);child.SetBackwardRegularizationWeights(backwardWeights);child.SetBackwardRegularizationLabels(backwardLabels);
+      if(i==0){child.SetInitialTransform(initial);if(!fp.empty())child.SetInitialLandmarks(fp,mp);}else child.SetInitialTransform(accepted.transform);
+      if(atomic)for(const auto & stage:stages)child.AddStage(stage);else child.AddStage(stages[i]);
+      const std::string checkpoint=atomic?"joint_final":"stage_"+std::to_string(i)+":"+stages[i].name;
+      Result candidate;std::string failure;
+      try{candidate=child.Run();if(!assess(candidate,checkpoint))failure="anatomical criteria rejected "+checkpoint;}
+      catch(const std::runtime_error & e){failure=e.what();if(failure.find("SVF rejected:")!=0)throw;}
+      if(!failure.empty())
+      {
+        if(!haveAccepted)throw std::runtime_error("quality rollback: no acceptable checkpoint; "+failure);
+        for(auto & r:candidate.reports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.reports.push_back(r);}
+        for(auto & r:candidate.backwardReports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.backwardReports.push_back(r);}
+        accepted.fallbacks.push_back("rollback from "+checkpoint+" to last acceptable checkpoint: "+failure);break;
+      }
+      if(i && !atomic){candidate.reports.insert(candidate.reports.begin(),accepted.reports.begin(),accepted.reports.end());candidate.fits.insert(candidate.fits.begin(),accepted.fits.begin(),accepted.fits.end());}
+      accepted=std::move(candidate);haveAccepted=true;
+    }
+    if(!haveAccepted)throw std::runtime_error("quality rollback: no acceptable transformation");
+    accepted.quality=std::move(history);
+    if(settings.computeInverse && !accepted.inverse){auto inv=InvertTransform(accepted.transform,fixed,moving,settings.inversion);accepted.inverse=inv.transform;accepted.inversion=inv.report;}
+    return accepted;
+  }
   PairSettings settings;
   typename TImage::ConstPointer fixed,moving;
   typename LabelImageType::ConstPointer fixedLabels,movingLabels;

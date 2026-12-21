@@ -363,6 +363,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["evaluations"] = r.evaluations;
     d["value"] = r.value;
     d["stop"] = r.stopCondition;
+    d["checkpoint_rejected"]=r.checkpointRejected;
     d["seconds"] = r.seconds;
     d["execution"] = r.execution;
     const auto & cs=r.cudaStatistics;
@@ -406,12 +407,13 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
   nb::dict extra;
   nb::list quality;for(const auto & r:result.quality)quality.append(nb::module_::import_("json").attr("loads")(mplus::QualityJson(r).dump()));
   extra["deformation_quality"]=quality;
+  extra["fallbacks"]=result.fallbacks;
   extra["backward_kind"]=result.backwardKind;
   nb::list backwardReports;
   for(const auto & r:result.backwardReports)
   {
     nb::dict d;d["stage"]=r.stage;d["level"]=r.level;d["iterations"]=r.iterations;
-    d["evaluations"]=r.evaluations;d["value"]=r.value;d["stop"]=r.stopCondition;d["seconds"]=r.seconds;
+    d["evaluations"]=r.evaluations;d["value"]=r.value;d["stop"]=r.stopCondition;d["checkpoint_rejected"]=r.checkpointRejected;d["seconds"]=r.seconds;
     d["execution"]=r.execution;
     const auto & cs=r.cudaStatistics;nb::dict cuda;
     cuda["device"]=cs.device;cuda["device_name"]=cs.deviceName;

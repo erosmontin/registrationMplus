@@ -56,3 +56,7 @@ add_executable(cuda_regularization_regression cuda_regularization_regression.cxx
 target_link_libraries(cuda_regularization_regression PRIVATE Mplus::core)
 set_target_properties(cuda_regularization_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME cuda_regularization_regression COMMAND cuda_regularization_regression)
+add_executable(roi_quality_regression roi_quality_regression.cxx)
+target_link_libraries(roi_quality_regression PRIVATE Mplus::core)
+set_target_properties(roi_quality_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME roi_quality_regression COMMAND roi_quality_regression)

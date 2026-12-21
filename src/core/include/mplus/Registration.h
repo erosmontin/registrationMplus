@@ -113,6 +113,7 @@ struct LevelReport
   unsigned long evaluations = 0; // metric evaluations (value and/or derivative)
   double value = 0.0;
   std::string stopCondition;
+  bool checkpointRejected=false;
   double seconds = 0.0;
   std::string execution;
   cuda::Statistics cudaStatistics,regularizationCudaStatistics;
