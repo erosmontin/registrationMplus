@@ -58,7 +58,9 @@ void TestSchema()
   Rejects(R"({"stages": [{"transform": "rigid", "metric": {"mi": {"sampling": 1.5}}}]})", "sampling");
   Rejects(R"({"stages": [{"transform": "rigid", "metric": {"mi": {"weight": 0}}}]})", "all metric weights are zero");
   Rejects(R"({"stages": [{"transform": "rigid", "metric": {"label": {"weight": 1}}}]})", "fixed_labels");
+#ifndef MPLUS_WITH_CUDA
   Rejects(R"({"backend": "cuda"})", "backend");
+#endif
   Rejects(R"({"stages": [{"transform": "rigid", "optimizer": {"type": "lbfgsb"}}]})", "optimizer");
 
   for (const auto & preset : mplus::PresetNames())

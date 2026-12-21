@@ -2,10 +2,13 @@
 #define itkMplusMeanSquaresImageToImageMetric_hxx
 
 #include "itkBSplineBaseTransform.h"
+#include "itkBSplineTransform.h"
 #include "itkSparseTransformJacobian.h"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <type_traits>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -13,12 +16,111 @@
 
 namespace itk
 {
+template <typename F,typename M>
+void MplusMeanSquaresImageToImageMetric<F,M>::Initialize()
+{
+#ifdef MPLUS_WITH_CUDA
+    m_Cuda.reset();
+#endif
+    m_Execution="CPU MSE";
+    m_CudaUnavailable=false;
+    Superclass::Initialize();
+}
+
+template <typename F,typename M>
+bool MplusMeanSquaresImageToImageMetric<F,M>::PrepareCuda() const
+{
+    if((!m_CudaRequested && !m_CudaAutomatic) || m_CudaUnavailable) return false;
+    using BSpline=BSplineTransform<double,3,3>;
+    if constexpr(F::ImageDimension==3 && M::ImageDimension==3 && std::is_same_v<typename M::PixelType,float>)
+    {
+        auto bs=dynamic_cast<const BSpline *>(this->m_Transform.GetPointer());
+        if(!bs || !dynamic_cast<const LinearInterpolatorType *>(this->m_Interpolator.GetPointer()) || this->GetMovingImageMask())
+        {
+            m_Execution="CPU MSE (CUDA requires cubic BSplineTransform, linear interpolation, float3 moving image, no moving mask)";
+            return false;
+        }
+#ifdef MPLUS_WITH_CUDA
+        if(m_Cuda && (m_CudaMovingTime!=this->m_MovingImage->GetMTime() ||
+            m_CudaTransform!=bs || m_CudaFixedParameters!=bs->GetFixedParameters())) m_Cuda.reset();
+        if(!m_Cuda)
+        {
+            try
+            {
+                mplus::cuda::Geometry geometry;
+                const auto region=this->m_MovingImage->GetBufferedRegion();
+                for(int a=0;a<3;++a)
+                {
+                    if(region.GetSize()[a]>static_cast<std::size_t>(std::numeric_limits<int>::max()))
+                        throw std::invalid_argument("CUDA image dimension exceeds integer limit");
+                    geometry.size[a]=region.GetSize()[a]; geometry.start[a]=region.GetIndex()[a];
+                    geometry.origin[a]=this->m_MovingImage->GetOrigin()[a];
+                    for(int d=0;d<3;++d) geometry.physicalToIndex[3*a+d]=this->m_MovingImage->GetInverseDirection()[a][d]/this->m_MovingImage->GetSpacing()[a];
+                }
+                std::vector<mplus::cuda::Sample> samples(this->m_FixedImageSamples.size());
+                for(std::size_t i=0;i<samples.size();++i)
+                {
+                    auto & sample=samples[i];
+                    const auto & source=this->m_FixedImageSamples[i];
+                    for(int a=0;a<3;++a) sample.point[a]=source.point[a];
+                    sample.fixedValue=source.value;
+                    BSpline::WeightsType weights; BSpline::ParameterIndexArrayType indices;
+                    BSpline::OutputPointType mapped;bool inside;
+                    bs->TransformPoint(source.point,mapped,weights,indices,inside);
+                    for(int k=0;k<64;++k)
+                    { sample.index[k]=inside?static_cast<int>(indices[k]):-1;sample.weight[k]=inside?weights[k]:0; }
+                }
+                m_Cuda=std::make_unique<mplus::cuda::BSplineMSE>(this->m_MovingImage->GetBufferPointer(),geometry,
+                     samples,bs->GetNumberOfParametersPerDimension(),m_CudaOptions);
+                m_CudaMovingTime=this->m_MovingImage->GetMTime();m_CudaTransform=bs;m_CudaFixedParameters=bs->GetFixedParameters();
+                m_Execution="CUDA B-spline evaluation / linear interpolation / sparse transpose / MSE on "+m_Cuda->Stats().deviceName;
+            }
+            catch(const std::exception & error)
+            {
+                if(!m_CudaAutomatic) throw;
+                m_Execution=std::string("CPU MSE (auto CUDA unavailable: ")+error.what()+")";
+                m_CudaUnavailable=true;
+                return false;
+            }
+        }
+        return true;
+#else
+        if(m_CudaRequested) itkExceptionMacro("CUDA B-spline MSE requires MPLUS_ENABLE_CUDA=ON");
+        m_Execution="CPU MSE (auto: CPU-only build)";
+#endif
+    }
+    else m_Execution="CPU MSE (unsupported CUDA pixel type/dimension)";
+    return false;
+}
+
+template <typename F,typename M>
+auto MplusMeanSquaresImageToImageMetric<F,M>::GetValue(const ParametersType & parameters) const -> MeasureType
+{
+#ifdef MPLUS_WITH_CUDA
+    if(PrepareCuda()) { this->m_Transform->SetParameters(parameters); return m_Cuda->Evaluate(parameters.data_block()); }
+#else
+    PrepareCuda();
+#endif
+    return Superclass::GetValue(parameters);
+}
+
 template <typename TFixedImage, typename TMovingImage>
 void MplusMeanSquaresImageToImageMetric<TFixedImage, TMovingImage>
 ::GetValueAndDerivative(const ParametersType &parameters,
                         MeasureType &value,
                         DerivativeType &derivative) const
 {
+#ifdef MPLUS_WITH_CUDA
+    if(PrepareCuda())
+    {
+        this->m_Transform->SetParameters(parameters);
+        derivative.SetSize(parameters.Size());
+        value=m_Cuda->Evaluate(parameters.data_block(),derivative.data_block());
+        return;
+    }
+#else
+    PrepareCuda();
+#endif
     if (!dynamic_cast<const LinearInterpolatorType *>(this->m_Interpolator.GetPointer()))
     {
         Superclass::GetValueAndDerivative(parameters, value, derivative);

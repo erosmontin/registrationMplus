@@ -228,6 +228,22 @@ public:
 	/** Compute label distance maps on the GPU (requires MPLUS_WITH_CUDA). */
 	itkGetMacro( UseCUDA, bool);
 	itkSetMacro( UseCUDA, bool);
+    void SetCudaExecutionOptions(bool automatic, mplus::cuda::Options options)
+    { m_CudaAutomatic=automatic; m_CudaOptions=options; }
+    mplus::cuda::Statistics GetCudaStatistics() const { return m_MSE->CudaStatistics(); }
+    std::string GetExecutionDescription() const
+    {
+        std::string result;
+        if(m_Nu!=0 || m_NuDerivative!=0) result=m_MSE->ExecutionDescription();
+        const auto add=[&](const char * term) { if(!result.empty()) result+="; "; result+=term; };
+        if(m_Alpha!=0 || m_AlphaDerivative!=0) add("CPU MI");
+        if(m_Lambda!=0 || m_LambdaDerivative!=0) add("CPU NGF");
+        if(m_Sigma!=0 || m_SigmaDerivative!=0) add("CPU NMI");
+        if(m_Rho!=0 || m_RhoDerivative!=0) add("CPU GD");
+        if(m_Yota!=0 || m_YotaDerivative!=0) add("CPU NC");
+        if(m_LabelKappa!=0 || m_LabelKappaDerivative!=0) add(("CPU label metric; "+m_CudaDistanceExecution).c_str());
+        return result;
+    }
 
 	/** Signed Euclidean distance transform: negative inside label, positive outside. */
 	typename TFixedImage::Pointer
@@ -490,6 +506,9 @@ protected:
 	mutable SizeValueType m_NumberOfEvaluations;
 	double       m_SamplerGradientFraction;
 	bool         m_UseCUDA;
+    bool m_CudaAutomatic=false;
+    mplus::cuda::Options m_CudaOptions;
+    mutable std::string m_CudaDistanceExecution="CPU distance preprocessing";
 	bool   m_UseFixedImageThreshold;
 
 	/** Cached per-metric derivative-norm scale factors (set in GetDerivative mode 2,

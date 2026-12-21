@@ -6,6 +6,14 @@
 
 int main()
 {
+#ifdef MPLUS_WITH_CUDA
+  // Verify the installed C++ target propagates CUDA runtime linkage. This
+  // deliberately invalid device is rejected before contacting a GPU driver.
+  bool rejected=false;
+  try { mplus::cuda::Context context({-1,0}); }
+  catch(const std::invalid_argument &) { rejected=true; }
+  if(!rejected) return 2;
+#endif
   using ImageType = itk::Image<float, 3>;
   auto image = ImageType::New();
   ImageType::SizeType size;

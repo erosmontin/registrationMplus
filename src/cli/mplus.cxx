@@ -25,7 +25,7 @@ using ImageType = itk::Image<float, 3>;
 using RegistrationType = mplus::PairRegistration<ImageType>;
 using LabelImageType = RegistrationType::LabelImageType;
 
-constexpr const char * kVersion = "2.0.0.dev0";
+constexpr const char * kVersion = "2.1.0.dev0";
 
 struct UsageError : std::runtime_error
 {
@@ -253,7 +253,8 @@ int Register(int argc, char ** argv)
                 << r.iterations << "  evaluations " << r.evaluations << "  value " << r.value << "  " << r.seconds << " s  stop: " << r.stopCondition
                 << "  knot spacing " << r.knotSpacingMM << " mm  mesh " << r.meshSize
                 << "  coefficients " << r.coefficientSize << "  regularization " << r.regularizationValue
-                << " (" << r.regularizationSamples << " samples)" << std::endl;
+                << " (" << r.regularizationSamples << " samples)  execution: " << r.execution
+                << "  CUDA owned peak " << r.cudaStatistics.peakOwnedBytes << " bytes" << std::endl;
 
   if(!config.outputs.backwardTransform.empty()) mplus::WriteTransform(config.outputs.backwardTransform,result.backward);
   if(!config.outputs.inverseTransform.empty())

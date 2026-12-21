@@ -6,6 +6,9 @@
 #include "SeededDistanceTransform.h"
 
 #include <cuda_runtime.h>
+#include <algorithm>
+#include <stdexcept>
+#include <limits>
 
 namespace mplus
 {
@@ -90,39 +93,43 @@ bool Check(cudaError_t e, const char * what, std::string * error)
 bool SeededSquaredDistance(const unsigned char * seeds, float * squaredDistance, int sx, int sy, int sz,
                            float spx, float spy, float spz, std::string * error)
 {
-  const long n = static_cast<long>(sx) * sy * sz;
-  const long maxLen = sx > sy ? (sx > sz ? sx : sz) : (sy > sz ? sy : sz);
-  const long maxRows = n / (sx < sy ? (sx < sz ? sx : sz) : (sy < sz ? sy : sz));
+  return SeededSquaredDistance(seeds,squaredDistance,sx,sy,sz,spx,spy,spz,error,{},nullptr);
+}
 
-  unsigned char * dSeeds = nullptr;
-  float *         dA = nullptr;
-  float *         dB = nullptr;
-  int *           dV = nullptr;
-  double *        dZ = nullptr;
-  bool            ok = Check(cudaMalloc(&dSeeds, n), "cudaMalloc seeds", error) &&
-            Check(cudaMalloc(&dA, n * sizeof(float)), "cudaMalloc a", error) &&
-            Check(cudaMalloc(&dB, n * sizeof(float)), "cudaMalloc b", error) &&
-            Check(cudaMalloc(&dV, maxRows * maxLen * sizeof(int)), "cudaMalloc v", error) &&
-            Check(cudaMalloc(&dZ, maxRows * (maxLen + 1) * sizeof(double)), "cudaMalloc z", error) &&
-            Check(cudaMemcpy(dSeeds, seeds, n, cudaMemcpyHostToDevice), "copy seeds", error);
-  if (ok)
+bool SeededSquaredDistance(const unsigned char * seeds, float * squaredDistance, int sx, int sy, int sz,
+                           float spx, float spy, float spz, std::string * error, Options options, Statistics * statistics)
+{
+  try
   {
-    constexpr int block = 128;
-    const long    sxy = static_cast<long>(sx) * sy;
-    InitSeeds<<<static_cast<int>((n + 255) / 256), 256>>>(dSeeds, dA, n);
-    // X: rows indexed by (y, z); Y: by (x, z); Z: by (x, y).
-    Dt1d<<<(sy * sz + block - 1) / block, block>>>(dA, dB, dV, dZ, 1, sx, sy * sz, sy, sx, sxy, double(spx) * spx);
-    Dt1d<<<(sx * sz + block - 1) / block, block>>>(dB, dA, dV, dZ, sx, sy, sx * sz, sx, 1, sxy, double(spy) * spy);
-    Dt1d<<<(sx * sy + block - 1) / block, block>>>(dA, dB, dV, dZ, sxy, sz, sx * sy, sx, 1, sx, double(spz) * spz);
-    ok = Check(cudaGetLastError(), "kernel launch", error) &&
-         Check(cudaMemcpy(squaredDistance, dB, n * sizeof(float), cudaMemcpyDeviceToHost), "copy result", error);
+    if(sx<1 || sy<1 || sz<1 || !(spx>0 && spy>0 && spz>0))
+      throw std::invalid_argument("CUDA distance requires positive dimensions and spacing");
+    const auto n=CheckedBytes(CheckedBytes(sx,sy),sz);
+    if(CheckedBytes(sx,sy)>std::numeric_limits<int>::max() ||
+       CheckedBytes(sx,sz)>std::numeric_limits<int>::max() ||
+       CheckedBytes(sy,sz)>std::numeric_limits<int>::max())
+      throw std::invalid_argument("CUDA distance row count exceeds kernel integer limit");
+    const std::size_t maxLen=std::max({sx,sy,sz});
+    const std::size_t maxRows=n/std::min({sx,sy,sz});
+    Context context(options);Context::DeviceScope scope(options.device);
+    auto stream=static_cast<cudaStream_t>(context.Stream());
+    auto * dSeeds=static_cast<unsigned char *>(context.Allocate(n));
+    auto * dA=static_cast<float *>(context.Allocate(CheckedBytes(n,sizeof(float))));
+    auto * dB=static_cast<float *>(context.Allocate(CheckedBytes(n,sizeof(float))));
+    auto * dV=static_cast<int *>(context.Allocate(CheckedBytes(CheckedBytes(maxRows,maxLen),sizeof(int))));
+    auto * dZ=static_cast<double *>(context.Allocate(CheckedBytes(CheckedBytes(maxRows,maxLen+1),sizeof(double))));
+    context.Mark(0);context.Upload(dSeeds,seeds,n);context.Mark(1);
+    constexpr int block=128;
+    const long sxy=static_cast<long>(sx)*sy;
+    InitSeeds<<<static_cast<int>((n+255)/256),256,0,stream>>>(dSeeds,dA,n);
+    Dt1d<<<(sy*sz+block-1)/block,block,0,stream>>>(dA,dB,dV,dZ,1,sx,sy*sz,sy,sx,sxy,double(spx)*spx);
+    Dt1d<<<(sx*sz+block-1)/block,block,0,stream>>>(dB,dA,dV,dZ,sx,sy,sx*sz,sx,1,sxy,double(spy)*spy);
+    Dt1d<<<(sx*sy+block-1)/block,block,0,stream>>>(dA,dB,dV,dZ,sxy,sz,sx*sy,sx,1,sx,double(spz)*spz);
+    if(!Check(cudaGetLastError(),"distance kernel launch",error))return false;
+    context.Mark(2);context.Download(squaredDistance,dB,CheckedBytes(n,sizeof(float)));context.Mark(3);
+    context.FinishEvaluation();if(statistics)*statistics=context.Stats();return true;
   }
-  cudaFree(dSeeds);
-  cudaFree(dA);
-  cudaFree(dB);
-  cudaFree(dV);
-  cudaFree(dZ);
-  return ok;
+  catch(const std::exception & exception)
+  { if(error)*error=exception.what();return false; }
 }
 
 } // namespace cuda

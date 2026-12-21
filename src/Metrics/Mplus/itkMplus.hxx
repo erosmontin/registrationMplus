@@ -425,6 +425,7 @@ namespace itk
 
 		if ((this->m_Nu != 0.0) || (this->m_NuDerivative != 0.0))
 		{
+			m_MSE->SetCudaExecution(m_UseCUDA,m_CudaAutomatic,m_CudaOptions);
 			m_MSE->SetFixedImage(this->m_FixedImage);
 			m_MSE->SetMovingImage(this->m_MovingImage);
 			m_MSE->SetInterpolator(this->m_Interpolator);
@@ -1915,10 +1916,12 @@ namespace itk
 	            out->SetRegions(region);
 	            out->Allocate();
 	            std::string error;
+            mplus::cuda::Statistics distanceStatistics;
 	            if (mplus::cuda::SeededSquaredDistance(seeds.data(), out->GetBufferPointer(),
 	                    int(size[0]), int(size[1]), int(size[2]),
-	                    float(spacing[0]), float(spacing[1]), float(spacing[2]), &error))
+	                    float(spacing[0]), float(spacing[1]), float(spacing[2]), &error, m_CudaOptions, &distanceStatistics))
 	            {
+                m_CudaDistanceExecution="CUDA distance preprocessing on "+distanceStatistics.deviceName;
 	                auto * d = out->GetBufferPointer();
 	                for (size_t i = 0; i < n; ++i)
 	                {
@@ -1927,6 +1930,7 @@ namespace itk
 	                }
 	                return out;
 	            }
+            m_CudaDistanceExecution="CPU distance preprocessing (CUDA failed: "+error+")";
 	            std::cout << "[LabelMetric] WARNING: CUDA distance map failed (" << error
 	                      << "); falling back to CPU" << std::endl;
 	        }

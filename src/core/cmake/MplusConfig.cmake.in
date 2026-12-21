@@ -1,6 +1,9 @@
 @PACKAGE_INIT@
 include(CMakeFindDependencyMacro)
 find_dependency(ITK 5.4.8)
+if(@MPLUS_ENABLE_CUDA@)
+  find_dependency(CUDAToolkit)
+endif()
 include(${ITK_USE_FILE})
 if(@OpenMP_CXX_FOUND@)
   find_dependency(OpenMP COMPONENTS CXX)

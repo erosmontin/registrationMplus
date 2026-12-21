@@ -123,6 +123,8 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
       r.size=m->GetFixedImage()->GetLargestPossibleRegion().GetSize();
       r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.value=value;r.seconds=seconds;
       r.stopCondition=optimizer->GetStopConditionDescription();r.meshSize=t->GetTransformDomainMeshSize();
+      r.execution=m->GetExecutionDescription()+"; CPU inverse consistency and regularization";
+      r.cudaStatistics=m->GetCudaStatistics();
       r.coefficientSize=t->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();
       for(int a=0;a<3;++a)r.knotSpacingMM[a]=t->GetTransformDomainPhysicalDimensions()[a]/r.meshSize[a];
       r.regularizationValue=m->regularizer.Evaluate(t->GetParameters());r.regularizationSamples=m->regularizer.Samples();return r;

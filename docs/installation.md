@@ -68,7 +68,7 @@ the existing two-tuple; add `return_result=True` for reports and paired artifact
 
 ## CUDA and containers
 
-`MPLUS_ENABLE_CUDA=ON` builds the optional seeded label-distance transform kernel.
+For the frozen v2.0 candidate, `MPLUS_ENABLE_CUDA=ON` builds the optional seeded label-distance transform kernel.
 It does **not** move the registration optimizer, all metrics, bending/rigidity,
 symmetric registration, resampling or SVF integration onto the GPU. SVF rejects
 CUDA. This candidate gate checks CPU only; CUDA compilation, device compatibility,
@@ -78,6 +78,13 @@ The existing Docker/Singularity recipes and release-triggered Docker workflow
 are historical ITK4 artifacts, not v2 installation instructions. Do not publish
 them as v2 images. No container, GPU or hosted CI run was executed for this gate.
 The local source/wheel checks below are the release evidence, not that workflow.
+
+On `v2.1-dev`, the shared CUDA context and cubic B-spline MSE pipeline add optional
+GPU transformation evaluation, interpolation and sparse derivatives. See
+[CUDA B-spline installation and limitations](cuda_bspline.md) for CUDA12.6,
+architecture50 (Quadro M1200), `cpu`/`cuda`/`auto`, device/memory selection and
+actual execution reports. CPU-only builds remain supported. The frozen v2.0
+artifacts are preserved; no v2.1 GPU wheel/container is published by this gate.
 
 Project and inherited attributions are complete in [LICENSE](../LICENSE) and
 [the dependency inventory](../THIRD_PARTY_NOTICES.md). Verbatim upstream notices

@@ -7,6 +7,7 @@
 #include <map>
 #include <stdexcept>
 #include <vector>
+#include "cuda/Execution.h"
 
 namespace mplus
 {
@@ -51,6 +52,8 @@ struct MetricSettings
   double samplerGradientFraction = 0.5;
   // Label distance maps on the GPU (set from Config::backend == "cuda").
   bool cuda = false;
+  bool cudaAutomatic = false;
+  mplus::cuda::Options cudaOptions;
 
   unsigned int miBins = 64;
   bool mattesV4 = false;
@@ -114,6 +117,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   metric->SetFixedSampler(static_cast<int>(s.sampler));
   metric->SetSamplerGradientFraction(s.samplerGradientFraction);
   metric->SetUseCUDA(s.cuda);
+  metric->SetCudaExecutionOptions(s.cudaAutomatic,s.cudaOptions);
   metric->SetDerivativeMode(s.derivativeMode);
   metric->SetMainMetricIndex(s.mainMetric);
   metric->SetComputeOverlap(s.computeOverlap);

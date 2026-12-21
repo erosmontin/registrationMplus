@@ -364,6 +364,14 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["value"] = r.value;
     d["stop"] = r.stopCondition;
     d["seconds"] = r.seconds;
+    d["execution"] = r.execution;
+    const auto & cs=r.cudaStatistics;
+    nb::dict cuda;
+    cuda["device"]=cs.device;cuda["device_name"]=cs.deviceName;
+    cuda["peak_owned_bytes"]=cs.peakOwnedBytes;cuda["allocations"]=cs.allocations;
+    cuda["evaluations"]=cs.evaluations;cuda["uploaded_bytes"]=cs.uploadedBytes;cuda["downloaded_bytes"]=cs.downloadedBytes;
+    cuda["upload_ms"]=cs.uploadMS;cuda["compute_ms"]=cs.computeMS;cuda["download_ms"]=cs.downloadMS;
+    d["cuda"]=cuda;
     d["knot_spacing_mm"] = std::array<double,3>{r.knotSpacingMM[0],r.knotSpacingMM[1],r.knotSpacingMM[2]};
     d["mesh_size"] = std::array<std::size_t,3>{r.meshSize[0],r.meshSize[1],r.meshSize[2]};
     d["coefficient_size"] = std::array<std::size_t,3>{r.coefficientSize[0],r.coefficientSize[1],r.coefficientSize[2]};
@@ -389,6 +397,13 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
   {
     nb::dict d;d["stage"]=r.stage;d["level"]=r.level;d["iterations"]=r.iterations;
     d["evaluations"]=r.evaluations;d["value"]=r.value;d["stop"]=r.stopCondition;d["seconds"]=r.seconds;
+    d["execution"]=r.execution;
+    const auto & cs=r.cudaStatistics;nb::dict cuda;
+    cuda["device"]=cs.device;cuda["device_name"]=cs.deviceName;
+    cuda["peak_owned_bytes"]=cs.peakOwnedBytes;cuda["allocations"]=cs.allocations;cuda["evaluations"]=cs.evaluations;
+    cuda["uploaded_bytes"]=cs.uploadedBytes;cuda["downloaded_bytes"]=cs.downloadedBytes;
+    cuda["upload_ms"]=cs.uploadMS;cuda["compute_ms"]=cs.computeMS;cuda["download_ms"]=cs.downloadMS;
+    d["cuda"]=cuda;
     backwardReports.append(d);
   }
   extra["backward_reports"]=backwardReports;
@@ -422,7 +437,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
 NB_MODULE(_mplus, m)
 {
   m.doc() = "Native Mplus registration core";
-  m.attr("__version__") = "2.0.0.dev0";
+  m.attr("__version__") = "2.1.0.dev0";
   m.attr("CONFIG_SCHEMA") = mplus::kConfigSchema;
   m.attr("CONFIG_VERSION") = mplus::kConfigVersion;
   nb::exception<mplus::ConfigError>(m, "ConfigError", PyExc_ValueError);

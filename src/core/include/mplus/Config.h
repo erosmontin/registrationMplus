@@ -46,6 +46,7 @@ struct Config
 {
   std::string preset = "similarity+bspline";
   std::string backend = "cpu";
+  cuda::Options gpu;
   PairSettings registration;
   Inputs inputs;
   Outputs outputs;
@@ -674,6 +675,18 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
   }
   o.Get("preset", config.preset);
   o.Get("backend", config.backend);
+  if(o.Has("gpu"))
+  {
+    detail::Object gpu(o.At("gpu"),"config.gpu");
+    gpu.Get("device",config.gpu.device);
+    double memoryMB=0;
+    gpu.Get("memory_limit_mb",memoryMB);
+    if(config.gpu.device<0 || !std::isfinite(memoryMB) || memoryMB<0 || (memoryMB>0 && memoryMB*1048576<1) ||
+       memoryMB>static_cast<double>(std::numeric_limits<std::size_t>::max()/1048576))
+      throw ConfigError("gpu: device must be nonnegative and memory_limit_mb finite and in range");
+    config.gpu.memoryLimitBytes=static_cast<std::size_t>(memoryMB*1048576);
+    gpu.Finish();
+  }
   o.Get("threads", config.threads);
   o.Get("seed", config.seed);
   if (o.Has("inputs"))
@@ -731,11 +744,12 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
 // Final checks and propagation of global settings; call after all overrides.
 inline void ResolveConfig(Config & config)
 {
+  if(config.gpu.device<0) throw ConfigError("gpu.device: must be nonnegative");
 #ifdef MPLUS_WITH_CUDA
-  if (config.backend != "cpu" && config.backend != "cuda")
-    throw ConfigError("backend: expected 'cpu' or 'cuda', got '" + config.backend + "'");
+  if (config.backend != "cpu" && config.backend != "cuda" && config.backend != "auto")
+    throw ConfigError("backend: expected 'cpu', 'cuda' or 'auto', got '" + config.backend + "'");
 #else
-  if (config.backend != "cpu")
+  if (config.backend != "cpu" && config.backend != "auto")
     throw ConfigError("backend: '" + config.backend + "' is not available in this build (rebuild with MPLUS_ENABLE_CUDA=ON for 'cuda')");
 #endif
   if (config.stages.empty())
@@ -768,7 +782,10 @@ inline void ResolveConfig(Config & config)
   if(!config.outputs.velocity.empty() && config.stages.back().kind!=TransformKind::SVF)throw ConfigError("velocity output requires SVF");
   if(!config.outputs.backwardVelocity.empty() && (config.registration.backwardStages.empty()?config.stages:config.registration.backwardStages).back().kind!=TransformKind::SVF)throw ConfigError("backward_velocity output requires backward SVF");
   for(auto & s:config.registration.backwardStages)
-  { s.metric.threads=config.threads;s.metric.seed=config.seed;s.metric.cuda=config.backend=="cuda"; }
+  {
+    s.metric.threads=config.threads;s.metric.seed=config.seed;s.metric.cuda=config.backend=="cuda";
+    s.metric.cudaAutomatic=config.backend=="auto";s.metric.cudaOptions=config.gpu;
+  }
   bool seenBSpline = false;
   for (std::size_t i = 0; i < config.stages.size(); ++i)
   {
@@ -779,6 +796,8 @@ inline void ResolveConfig(Config & config)
     s.metric.threads = config.threads;
     s.metric.seed = config.seed;
     s.metric.cuda = config.backend == "cuda";
+    s.metric.cudaAutomatic=config.backend=="auto";
+    s.metric.cudaOptions=config.gpu;
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
                      m.label.kappa;
@@ -808,6 +827,7 @@ inline Json ConfigJson(const Config & c)
                { "version", kConfigVersion },
                { "preset", c.preset },
                { "backend", c.backend },
+               { "gpu", {{"device",c.gpu.device},{"memory_limit_mb",c.gpu.memoryLimitBytes/1048576.0}} },
                { "threads", c.threads },
                { "seed", c.seed },
                { "inputs",

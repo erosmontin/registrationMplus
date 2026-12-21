@@ -250,7 +250,12 @@ Performance options (milestone 07). All are optional, and the defaults reproduce
 | `metric.ngf_reference_adjoint` | `false`, `true` | Use the slower reference NGF adjoint (validation only) |
 | linear `optimizer.type` | `rsgd`, `lbfgs` | `lbfgs` requires `scales: physical_shift`; options `line_search_accuracy` (0.9) and `default_step_length` (1.0) |
 | linear `optimizer.scales` | `legacy`, `physical_shift` | Parameter scales from the maximum physical voxel shift |
-| `backend` | `cpu`, `cuda` | Label distance maps on the GPU; needs a build with `-DMPLUS_ENABLE_CUDA=ON` |
+| `backend` | `cpu`, `cuda`, `auto` | v2.1: eligible cubic B-spline MSE evaluation/interpolation/sparse derivatives and existing label-distance preprocessing; other operations report CPU execution. CUDA requires `-DMPLUS_ENABLE_CUDA=ON`. |
+| `gpu` | `{"device": 0, "memory_limit_mb": 0}` | CUDA ordinal and per-context owned-buffer budget in MiB; zero means no application cap. CPU remains the default. |
+
+See [CUDA B-spline execution](docs/cuda_bspline.md) for supported combinations,
+actual-device reports, numerical evidence, end-to-end timing and memory limitations.
+MI/NMI and NGF acceleration are subsequent gates; this is not full GPU registration.
 
 Per-level reports include `evaluations` (metric evaluations), which separates the cost per
 evaluation from convergence. The `mplus_bench` tool measures the cost per evaluation of each

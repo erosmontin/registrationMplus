@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.1.0.dev0 — CUDA development, unpublished
+
+- Per-metric CUDA device/stream context, bounded resident allocations, explicit
+  initialization fallback for `auto`, and operation/device/transfer reports.
+- GPU cubic B-spline evaluation, linear interpolation and deterministic sparse
+  transpose accumulation, connected to the existing MSE objective. No dense
+  sample-by-parameter Jacobians or application buffer allocations during evaluation.
+- Retain validated label-distance kernels and original entry point, using the
+  shared context for device selection, memory limits and cleanup.
+- Preserve CPU defaults and fixed-to-moving physical geometry; JSON/CLI/Nanobind
+  and existing Pyable configuration/results expose optional execution selection.
+- Correct metric microbenchmark grid selection. Numerical and bounded performance
+  evidence: [CUDA B-spline gate](docs/cuda_bspline.md). MI/NMI, NGF and later GPU
+  components are pending; no patient registrations or GPU release publication.
+
 ## 2.0.0.dev0 — frozen, unpublished candidate
 
 - ITK 5.4.8 shared C++ registration core; simplified CLI/versioned JSON and
