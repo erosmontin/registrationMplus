@@ -1,4 +1,5 @@
 #include "BSplineMSE.h"
+#include "CubicSupport.h"
 #include <cuda_runtime.h>
 #include <algorithm>
 #include <cmath>
@@ -36,7 +37,7 @@ __device__ void Cell(const float * image, Geometry g, const double * ci, const l
   }
 }
 __global__ void EvaluatePoints(const float * image, Geometry g, const double * points,
-    const double * fixed, const int * indices, const double * weights, const double * coefficients,
+    const double * fixed, const int * bases, const double * factors, int row,int plane,const double * coefficients,
     std::size_t n, std::size_t nc, Probe * output, double * squares, double * counts, bool derivative, bool unitSensitivity=false)
 {
   const std::size_t i=static_cast<std::size_t>(blockIdx.x)*blockDim.x+threadIdx.x;
@@ -47,8 +48,12 @@ __global__ void EvaluatePoints(const float * image, Geometry g, const double * p
     double sum=0;
     for(int k=0;k<64;++k)
     {
-      const auto offset=k*n+i; const int j=indices[offset];
-      if(j>=0) sum+=weights[offset]*coefficients[d*nc+j];
+      if(bases[i]>=0)
+      {
+        const int x=k&3,y=(k>>2)&3,z=k>>4,j=bases[i]+x+row*y+plane*z;
+        const double w=factors[x*n+i]*factors[(4+y)*n+i]*factors[(8+z)*n+i];
+        sum+=w*coefficients[d*nc+j];
+      }
     }
     probe.point[d]=points[d*n+i]+sum;
   }
@@ -130,7 +135,7 @@ __global__ void FinalReduce(const double * sums, const double * counts, std::siz
   result[0]=c?s/c:0; result[1]=c;
 }
 __global__ void Transpose(const Probe * probes, const std::size_t * offsets, const int * samples,
-                          const double * weights, std::size_t nc, const double * result, double * gradient, bool normalize=true)
+                          const int * bases,const double * factors,std::size_t n,int row,int plane,std::size_t nc, const double * result, double * gradient, bool normalize=true)
 {
   const int lane=threadIdx.x%32;
   const std::size_t column=static_cast<std::size_t>(blockIdx.x)*4+threadIdx.x/32;
@@ -138,7 +143,12 @@ __global__ void Transpose(const Probe * probes, const std::size_t * offsets, con
   const auto coefficient=column%nc; const int d=column/nc;
   double sum=0;
   for(auto j=offsets[coefficient]+lane;j<offsets[coefficient+1];j+=32)
-    sum+=weights[j]*probes[samples[j]].sensitivity[d];
+  {
+    const auto i=samples[j];const int offset=coefficient-bases[i];
+    const int z=offset/plane,y=(offset%plane)/row,x=offset%row;
+    const double w=factors[x*n+i]*factors[(4+y)*n+i]*factors[(8+z)*n+i];
+    sum+=w*probes[i].sensitivity[d];
+  }
   for(int offset=16;offset;offset/=2) sum+=__shfl_down_sync(0xffffffff,sum,offset);
   if(!lane) gradient[column]=normalize?(result[1]?sum/result[1]:0):sum;
 }
@@ -397,8 +407,9 @@ struct BSplineMSE::Impl
   Geometry geometry;
   std::size_t n,nc,blocks;
   float * image;
-  double * points,*fixed,*weights,*coefficients,*squares,*counts,*sums,*totals,*result,*gradient,*edgeWeights;
-  int * indices,*edgeSamples;
+  double * points,*fixed,*weights,*coefficients,*squares,*counts,*sums,*totals,*result,*gradient;
+  int * bases,*edgeSamples;
+  int row=0,plane=0;
   std::size_t * offsets;
   Probe * probes;
   Histogram histogram;
@@ -421,50 +432,25 @@ struct BSplineMSE::Impl
       if(g.size[a]<1) throw std::invalid_argument("CUDA image size must be positive");
       voxels=CheckedBytes(voxels,g.size[a]);
     }
-    // Reject oversized plans before allocating host support/cache staging arrays.
-    // Conservative upper bound assumes all 64 edges are nonzero.
-    const auto estimate=CheckedBytes(voxels,sizeof(float))+CheckedBytes(n,1800)+CheckedBytes(nc,40);
+    // Bound device storage before staging support arrays. No dense Jacobian.
+    const auto estimate=CheckedBytes(voxels,sizeof(float))+CheckedBytes(n,480)+CheckedBytes(nc,40);
     context.RequireMemory(estimate);
     cudaFuncAttributes attributes{};Check(cudaFuncGetAttributes(&attributes,EvaluatePoints));
-    const auto support=CheckedBytes(n,64);
-    std::vector<double> hostPoints(CheckedBytes(n,3)),hostFixed(n),hostWeights(support);
-    std::vector<int> hostIndices(support);
-    std::vector<std::size_t> hostOffsets(nc+1,0);
-    for(std::size_t i=0;i<n;++i)
-    {
-      hostFixed[i]=samples[i].fixedValue;
-      for(int d=0;d<3;++d) hostPoints[d*n+i]=samples[i].point[d];
-      for(int k=0;k<64;++k)
-      {
-        const int j=samples[i].index[k]; const double w=samples[i].weight[k];
-        if(j < -1 || j>=static_cast<long>(nc) || !(w>=0) || !std::isfinite(w))
-          throw std::invalid_argument("CUDA invalid cubic support cache");
-        hostIndices[k*n+i]=j;hostWeights[k*n+i]=w;
-        if(j>=0 && w!=0) ++hostOffsets[j+1];
-      }
-    }
-    for(std::size_t j=1;j<=nc;++j) hostOffsets[j]+=hostOffsets[j-1];
-    std::vector<int> hostEdgeSamples(hostOffsets.back());
-    std::vector<double> hostEdgeWeights(hostOffsets.back());
-    auto next=hostOffsets;
-    for(std::size_t i=0;i<n;++i) for(int k=0;k<64;++k)
-    {
-      const int j=samples[i].index[k]; const double w=samples[i].weight[k];
-      if(j>=0 && w!=0) { const auto edge=next[j]++;hostEdgeSamples[edge]=i;hostEdgeWeights[edge]=w; }
-    }
+    const auto support=BuildCubicSupport(samples,nc);row=support.row;plane=support.plane;
+    std::vector<double> hostPoints(CheckedBytes(n,3)),hostFixed(n);
+    for(std::size_t i=0;i<n;++i){hostFixed[i]=samples[i].fixedValue;for(int d=0;d<3;++d)hostPoints[d*n+i]=samples[i].point[d];}
     image=Allocate<float>(voxels);points=Allocate<double>(3*n);fixed=Allocate<double>(n);
-    weights=Allocate<double>(support);indices=Allocate<int>(support);coefficients=Allocate<double>(3*nc);
+    weights=Allocate<double>(12*n);bases=Allocate<int>(n);coefficients=Allocate<double>(3*nc);
     squares=Allocate<double>(n);counts=Allocate<double>(n);probes=Allocate<Probe>(n);
     sums=Allocate<double>(blocks);totals=Allocate<double>(blocks);result=Allocate<double>(2);gradient=Allocate<double>(3*nc);
-    offsets=Allocate<std::size_t>(nc+1);edgeWeights=Allocate<double>(hostEdgeWeights.size());edgeSamples=Allocate<int>(hostEdgeSamples.size());
+    offsets=Allocate<std::size_t>(nc+1);edgeSamples=Allocate<int>(support.edgeSamples.size());
     context.Upload(image,input,CheckedBytes(voxels,sizeof(float)));
     context.Upload(points,hostPoints.data(),CheckedBytes(3*n,sizeof(double)));
     context.Upload(fixed,hostFixed.data(),CheckedBytes(n,sizeof(double)));
-    context.Upload(weights,hostWeights.data(),CheckedBytes(support,sizeof(double)));
-    context.Upload(indices,hostIndices.data(),CheckedBytes(support,sizeof(int)));
-    context.Upload(offsets,hostOffsets.data(),CheckedBytes(nc+1,sizeof(std::size_t)));
-    context.Upload(edgeWeights,hostEdgeWeights.data(),CheckedBytes(hostEdgeWeights.size(),sizeof(double)));
-    context.Upload(edgeSamples,hostEdgeSamples.data(),CheckedBytes(hostEdgeSamples.size(),sizeof(int)));
+    context.Upload(weights,support.factors.data(),CheckedBytes(12*n,sizeof(double)));
+    context.Upload(bases,support.bases.data(),CheckedBytes(n,sizeof(int)));
+    context.Upload(offsets,support.offsets.data(),CheckedBytes(nc+1,sizeof(std::size_t)));
+    context.Upload(edgeSamples,support.edgeSamples.data(),CheckedBytes(support.edgeSamples.size(),sizeof(int)));
     context.Synchronize(); // host setup arrays may now be released
   }
 };
@@ -478,11 +464,11 @@ double BSplineMSE::Evaluate(const double * coefficients,double * derivative)
   p.context.Mark(0);
   p.context.Upload(p.coefficients,coefficients,CheckedBytes(3*p.nc,sizeof(double)));
   p.context.Mark(1);
-  EvaluatePoints<<<p.blocks,128,0,stream>>>(p.image,p.geometry,p.points,p.fixed,p.indices,p.weights,p.coefficients,p.n,p.nc,p.probes,p.squares,p.counts,derivative!=nullptr);
+  EvaluatePoints<<<p.blocks,128,0,stream>>>(p.image,p.geometry,p.points,p.fixed,p.bases,p.weights,p.row,p.plane,p.coefficients,p.n,p.nc,p.probes,p.squares,p.counts,derivative!=nullptr);
   Check(cudaGetLastError());
   Reduce<<<p.blocks,128,0,stream>>>(p.squares,p.counts,p.n,p.sums,p.totals);Check(cudaGetLastError());
   FinalReduce<<<1,1,0,stream>>>(p.sums,p.totals,p.blocks,p.result);Check(cudaGetLastError());
-  if(derivative) { Transpose<<<(3*p.nc+3)/4,128,0,stream>>>(p.probes,p.offsets,p.edgeSamples,p.edgeWeights,p.nc,p.result,p.gradient);Check(cudaGetLastError()); }
+  if(derivative) { Transpose<<<(3*p.nc+3)/4,128,0,stream>>>(p.probes,p.offsets,p.edgeSamples,p.bases,p.weights,p.n,p.row,p.plane,p.nc,p.result,p.gradient);Check(cudaGetLastError()); }
   p.context.Mark(2);
   double result[2];
   p.context.Download(result,p.result,sizeof(result));
@@ -515,13 +501,13 @@ double BSplineMSE::EvaluateHistogram(const double * coefficients,double * deriva
   if(!p.pdf)throw std::runtime_error("CUDA histogram not configured");
   auto stream=static_cast<cudaStream_t>(p.context.Stream());
   p.context.Mark(0);p.context.Upload(p.coefficients,coefficients,CheckedBytes(3*p.nc,sizeof(double)));p.context.Mark(1);
-  EvaluatePoints<<<p.blocks,128,0,stream>>>(p.image,p.geometry,p.points,p.fixed,p.indices,p.weights,p.coefficients,p.n,p.nc,p.probes,p.squares,p.counts,false);Check(cudaGetLastError());
+  EvaluatePoints<<<p.blocks,128,0,stream>>>(p.image,p.geometry,p.points,p.fixed,p.bases,p.weights,p.row,p.plane,p.coefficients,p.n,p.nc,p.probes,p.squares,p.counts,false);Check(cudaGetLastError());
   HistogramBins<<<(p.histogram.bins*p.histogram.bins+127)/128,128,0,stream>>>(p.probes,p.binOffsets,p.binSamples,p.histogram,p.pdf,p.fixedMass);Check(cudaGetLastError());
   HistogramObjective<<<1,1,0,stream>>>(p.histogram,p.pdf,p.fixedMass,p.movingMass,p.forces,p.result);Check(cudaGetLastError());
   if(derivative)
   {
     HistogramSensitivity<<<p.blocks,128,0,stream>>>(p.image,p.geometry,p.probes,p.n,p.fixedBins,p.histogram,p.forces);Check(cudaGetLastError());
-    Transpose<<<(3*p.nc+3)/4,128,0,stream>>>(p.probes,p.offsets,p.edgeSamples,p.edgeWeights,p.nc,p.result,p.gradient);Check(cudaGetLastError());
+    Transpose<<<(3*p.nc+3)/4,128,0,stream>>>(p.probes,p.offsets,p.edgeSamples,p.bases,p.weights,p.n,p.row,p.plane,p.nc,p.result,p.gradient);Check(cudaGetLastError());
   }
   p.context.Mark(2);double result[2];p.context.Download(result,p.result,sizeof(result));
   if(derivative)p.context.Download(derivative,p.gradient,CheckedBytes(3*p.nc,sizeof(double)));
@@ -551,7 +537,7 @@ double BSplineMSE::EvaluateNGF(const double * coefficients,double * derivative)
   auto & p=*m_Impl;auto lock=p.context.Acquire();Context::DeviceScope scope(p.context.Stats().device);
   if(!p.ngfFixed)throw std::runtime_error("CUDA NGF not configured");auto stream=static_cast<cudaStream_t>(p.context.Stream());
   p.context.Mark(0);p.context.Upload(p.coefficients,coefficients,CheckedBytes(3*p.nc,sizeof(double)));p.context.Mark(1);
-  EvaluatePoints<<<p.blocks,128,0,stream>>>(p.image,p.geometry,p.points,p.fixed,p.indices,p.weights,p.coefficients,p.n,p.nc,p.probes,p.squares,p.counts,derivative && !p.ngf.precomputed,true);Check(cudaGetLastError());
+  EvaluatePoints<<<p.blocks,128,0,stream>>>(p.image,p.geometry,p.points,p.fixed,p.bases,p.weights,p.row,p.plane,p.coefficients,p.n,p.nc,p.probes,p.squares,p.counts,derivative && !p.ngf.precomputed,true);Check(cudaGetLastError());
   if(p.ngf.precomputed){NGFVectorWarp<<<p.blocks,128,0,stream>>>(p.ngfMoving,p.geometry,p.n,p.probes,p.ngfRaw);Check(cudaGetLastError());}
   else
   {
@@ -573,7 +559,7 @@ double BSplineMSE::EvaluateNGF(const double * coefficients,double * derivative)
       NGFAddEta<<<p.blocks,128,0,stream>>>(p.ngfRaw,p.n,p.ngf.noise,p.ngfEta,p.ngfAdjoint);Check(cudaGetLastError());
       NGFDivergence<<<p.blocks,128,0,stream>>>(p.ngfAdjoint,p.n,p.ngf,p.probes);Check(cudaGetLastError());
     }
-    Transpose<<<(3*p.nc+3)/4,128,0,stream>>>(p.probes,p.offsets,p.edgeSamples,p.edgeWeights,p.nc,p.result,p.gradient,false);Check(cudaGetLastError());
+    Transpose<<<(3*p.nc+3)/4,128,0,stream>>>(p.probes,p.offsets,p.edgeSamples,p.bases,p.weights,p.n,p.row,p.plane,p.nc,p.result,p.gradient,false);Check(cudaGetLastError());
   }
   Reduce<<<p.blocks,128,0,stream>>>(p.squares,p.counts,p.n,p.sums,p.totals);Check(cudaGetLastError());
   FinalReduce<<<1,1,0,stream>>>(p.sums,p.totals,p.blocks,p.result);Check(cudaGetLastError());

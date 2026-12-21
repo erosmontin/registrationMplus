@@ -131,14 +131,14 @@ int main()
     Require(other.get(),"concurrent shared-context use accepted");
     auto parallel=std::async(std::launch::async,[&]{auto t=mplus::MakeBSplineTransform(fixed.GetPointer(),12,1,0,mplus::BSplineGridGeometry::ExactSpacing);auto metric=MakeMetric(fixed,moving,t,true);return metric->GetValue(parameters);});
     Require(std::abs(parallel.get()-unmaskedReference)<1e-12,"independent concurrent contexts");
-    auto fallback=MakeMetric(fixed,moving,transform,false);fallback->SetCudaExecution(false,true,{99999,0});fallback->GetValue(parameters);
+    auto fallback=MakeMetric(fixed,moving,transform,false);fallback->SetCudaExecution(true,true,{99999,0});fallback->GetValue(parameters);
     Require(fallback->ExecutionDescription().find("unavailable")!=std::string::npos,"auto device failure not reported");
     Require(std::isfinite(gpu->GetValue(parameters)),"auto fallback poisoned later GPU work");
     std::cout<<"resident peak "<<after.peakOwnedBytes<<" bytes, allocations "<<after.allocations<<'\n';
 #else
     auto f=flow_phantom::Image(true),m=flow_phantom::Image(false);auto t=mplus::MakeBSplineTransform(f.GetPointer(),12,1);
     auto automatic=MakeMetric(f,m,t,false);automatic->SetCudaExecution(false,true,{});automatic->GetValue(t->GetParameters());
-    Require(automatic->ExecutionDescription().find("CPU-only")!=std::string::npos,"CPU auto report");
+    Require(automatic->ExecutionDescription().find("auto: CPU")!=std::string::npos,"CPU auto report");
 #endif
     std::cout<<"PASS\n";return 0;
   }

@@ -92,3 +92,30 @@ run failed declared final-mapping parity (.0423mm). Preserve this unresolved res
 no tuning/repeated timing to hide it, no claim of acceptance, no automatic NGF
 preference. Explicit CUDA NGF remains experimental; report CPU initialization,
 float numerical sensitivity and RAM increase. Hybrid work must retain this limit.
+
+
+## Dixon robustness priority and owner-run limit (owner directive 2026-12-21)
+
+Resume committed v2.1-dev; preserve v2.0 and all completed C-5/C-6 evidence under
+runs/dixon-lowres-01 and runs/dixon-timeout-retry-4threads. Label 1 is acetabulum,
+label 2 femur; both are bone. Do not repeat their registrations. Prioritize invalid
+cubic support caches and configured VRAM failures using tiny numerical reproducers,
+then hybrid placement and conservative auto selection / combined derivatives.
+Never increase memory limits or suppress validation to pass. Correct anatomical
+comparison initialization to approximate when absorbing nonrigid similarity; match
+MI/init/grid/optimizer in control and tissue-rigidity comparison. Evaluate Dice,
+surface distances, physical bone strain, per-bone Jacobians and domain folds.
+
+Investigate symmetric objective components/scaling, physical geometry, derivatives,
+initialization and memory before acceleration. Preserve SVF discrete-Jacobian guard;
+failed trajectories are not acceleration targets. Stop for owner validation of
+material fixes before advanced acceleration. Next sequence remains spatial
+regularization, SVF/consistency, adaptive debug/animation and hardware-aware,
+time-budgeted calibration; calibration assesses anatomy, plausible deformation,
+runtime and memory, never Dice alone.
+
+Agent runs short targeted numerical checks only. Any registration/test expected
+to exceed 30 seconds is normally an immutable standalone owner-run handoff, with
+configs/fingerprints, structured results, logs and resumability. No polling or
+waiting for owner runs. Commit each independent correction and update roadmap;
+report unvalidated gates honestly, retain simple shared interfaces.

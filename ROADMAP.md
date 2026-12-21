@@ -135,3 +135,23 @@ float/line-search sensitivity without proving a unique cause. No tuning or repea
 Auto stays CPU; explicit NGF experimental. Hybrid infrastructure may proceed with
 this unresolved gate disclosed; no silent automatic NGF preference. See core
 `docs/cuda_ngf.md`, `docs/validation/v21_ngf_cuda.json`.
+
+
+Dixon owner priority (C-5/C-6, completed lowres +4-thread timeout retry): read-only
+review; no completed registrations repeated. New sub-gate21.3r: cubic-cache
+robustness/VRAM footprint and hybrid combined derivatives before advanced CUDA.
+Both labels bone (1 acetabulum,2 femur). Correct MI tissue/control pair uses
+approximate initialization. Symmetric21.08% sampled folds/38.27mm RT/6.61GiB and
+SVF guard failure require correctness/resource diagnosis; guard retained.
+Agent checks <30s normally; longer registrations/tests immutable, resumable,
+owner-run only. Pending owner validation blocks advanced acceleration. Calibration
+must consider anatomical overlap, deformation plausibility, runtime and memory.
+
+21.3r cache correction: synthetic native ITK near-knot weights min−1.18e-16
+reproduce strict-sign rejection. Bounded signed roundoff retained with tensor,
+partition/index/finite validation; malformed supports rejected.12-factor separable
+cache and implicit transpose weights replace duplicated64-weight/index caches.
+Targeted support/MSE/MI/NMI/NGF tests PASS <30s each; no Dixon registration rerun.
+Real-image validation WAITING_FOR_OWNER_RUN; see docs/dixon_v21_robustness.md and
+validation/v21_cubic_support.json. Symmetric/SVF acceleration remains blocked on
+correctness/resource review, not an accepted gate.
