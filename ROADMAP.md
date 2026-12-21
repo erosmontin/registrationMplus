@@ -1,5 +1,21 @@
 # Mplus v2.1 development roadmap
 
+Current owner-directed RC sequence (supersedes earlier GPU-completion gates):
+
+| Priority | Deliverable | Current status |
+| --- | --- | --- |
+| RC-Q | Tissue ROI quality + explicit last-acceptable rollback | In progress |
+| RC-S | Symmetric/SVF correctness and resource corrections; guards preserved | Next |
+| RC-D | Accepted-iteration / anatomical-motion / level debug snapshots + animation | Pending |
+| RC-C | Time-budgeted low-res screening / refinement, hard anatomy rejection, reusable JSON / provenance | Pending |
+| RC-I | CPU-only/native/CLI/NB/Pyable integration and owner RC validation | Pending |
+
+Complete GPU acceleration is not required for v2.1. Preserve accepted numerical
+components and mark unresolved CUDA paths experimental. Completed NGF/spatial evidence reviewed: CUDA priors accepted numerically; NGF
+trajectory FAIL1.3876mm remains experimental. Do not repeat registrations. Work through these priorities
+sequentially with short targeted tests and independent commits.
+
+
 Owner scope: CUDA performance and memory improvement, authorized 2026-12-20.
 Preserve the v2.0 scientific feature set, numerical definitions, defaults and
 C++/JSON/CLI/Nanobind/Pyable interfaces. No research feature expansion.
@@ -252,3 +268,10 @@ Status WAITING_FOR_OWNER_RUN; exact command/limitations in core
 Next remains symmetric/SVF CPU correctness/resources before acceleration, adaptive
 debugging and quality-constrained calibration. No completion/release claims for
 those pending features, no v2.0 changes or publication. No agent polling.
+
+Completed NGF/spatial owner gate reviewed (core docs/ngf_spatial_review.md).
+Frozen hashes verified, no reruns. Accept CUDA spatial implementation: CPU/GPU map
+max7.04e-13/1.03e-11mm, Dice/folds identical, observed3.63×/3.84× vs cached CPU,
+owned220.46MiB below256 cap; RAM~17.8% higher and anatomical folds~3% remain.
+NGF final mapping FAIL1.3876mm/RMS.24155mm despite improved precision; experimental,
+auto CPU. All hit iteration caps. No further tuning or full GPU completion gate.

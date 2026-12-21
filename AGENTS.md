@@ -1,5 +1,24 @@
 # Mplus v2.1 development instructions
 
+## Current owner priorities — v2.1 release candidate
+
+Implement sequentially: (1) ROI-aware tissue-specific overlap/surface/shape/volume/
+strain/Jacobian quality control and explicit rollback to last acceptable checkpoint;
+(2) confirmed symmetric/SVF correctness/resource fixes with topology guards intact;
+(3) historical debug images with accepted-iteration/anatomical-motion/level adaptive
+snapshots and animation; (4) bounded hardware-aware low-resolution screening and
+progressive calibration, rejecting unacceptable anatomy and exporting reusable
+JSON/provenance; (5) integration/release candidate. Full GPU coverage is NOT a
+v2.1 release requirement. Preserve validated CUDA work; unresolved paths remain
+explicitly experimental and excluded from automatic preference. No unrestricted
+search, completed-run repetitions or patient/Oxford runs by agent. Short tests only;
+longer validation is immutable/resumable owner-run, never polled. Keep simple shared
+C++/JSON/CLI/Nanobind/Pyable paths. Preserve v2.0; no merge/tag/publish without approval.
+Owner NGF/spatial results reviewed: CUDA priors accepted for numerical implementation;
+NGF trajectory still FAIL1.3876mm, experimental/auto CPU. Anatomy and RAM limitations
+remain. Continue authorized RC priorities; do not repeat completed experiments.
+
+
 Read `readme.md`, `ROADMAP.md` and the canonical testing-workspace instructions
 at `/data/PROJECTS/mplus-regression/AGENTS.md`. These owner requirements apply
 across the Mplus, regression and Pyable workspaces. Preserve frozen v2.0 and
@@ -166,3 +185,10 @@ prior parity does not make the known folded anatomical maps acceptable. See core
 docs/ngf_spatial_owner_validation.md. Symmetric/SVF GPU, adaptive debug and automatic
 calibration remain pending, explicitly separate from the preserved successful CUDA
 components. No repeated Oxford/patient registrations by the agent.
+
+Completed NGF/spatial owner gate reviewed (core docs/ngf_spatial_review.md).
+Frozen hashes verified, no reruns. Accept CUDA spatial implementation: CPU/GPU map
+max7.04e-13/1.03e-11mm, Dice/folds identical, observed3.63×/3.84× vs cached CPU,
+owned220.46MiB below256 cap; RAM~17.8% higher and anatomical folds~3% remain.
+NGF final mapping FAIL1.3876mm/RMS.24155mm despite improved precision; experimental,
+auto CPU. All hit iteration caps. No further tuning or full GPU completion gate.
