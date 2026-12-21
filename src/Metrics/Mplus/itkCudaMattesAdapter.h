@@ -55,7 +55,8 @@ public:
     m_Cuda.reset();
 #endif
     bool eligible=false;
-    if(m_Requested || m_Automatic)
+    if(m_Automatic && !m_Requested)m_Execution+=" (auto: CPU; CUDA speed/RAM benefit unproven for MI/NMI)";
+    if(m_Requested)
     {
       if constexpr(F::ImageDimension==3 && M::ImageDimension==3 && std::is_same_v<typename M::PixelType,float>)
         eligible=dynamic_cast<BSplineTransform<double,3,3> *>(this->m_Transform.GetPointer()) &&

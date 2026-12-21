@@ -47,7 +47,7 @@ template<class Metric>void Check(const char * name,Image * f,Image * m,mplus::BS
   cpu->GetValueAndDerivative(p,cv,cd);gpu->GetValueAndDerivative(p,gv,gd);gpuPDF=gpu->GetJointPDF();
   for(unsigned j=0;j<32*32;++j)pdfError=std::max(pdfError,std::abs(cpuPDF->GetBufferPointer()[j]-gpuPDF->GetBufferPointer()[j]));
   Require(pdfError<1e-12,"histogram export parity");
-  auto fallback=Make<Metric>(f,m,t,false,1,exact);fallback->SetCudaExecution(false,true,{99999,0});fallback->ReinitializeSeed(42);fallback->Initialize();
+  auto fallback=Make<Metric>(f,m,t,false,1,exact);fallback->SetCudaExecution(true,true,{99999,0});fallback->ReinitializeSeed(42);fallback->Initialize();
   Require(std::abs(fallback->GetValue(p)-cv)<1e-10,"auto fallback changed sample/objective");
   Require(fallback->ExecutionDescription().find("unavailable")!=std::string::npos,"auto fallback report");
   Require(std::isfinite(gpu->GetValue(p)),"auto failure poisoned GPU");
@@ -71,7 +71,7 @@ template<class Metric>void Masked(Image * f,Image * m,mplus::BSplineTransform * 
     Require(std::abs(cv-gv)<1e-10 && error<1e-10,"masked two-thread parity/cache invalidation");
   };
   compare();m->Modified();compare();
-  gpu->SetCudaExecution(false,true,{0,16});gpu->ReinitializeSeed(42);gpu->Initialize();
+  gpu->SetCudaExecution(true,true,{0,16});gpu->ReinitializeSeed(42);gpu->Initialize();
   Require(std::abs(gpu->GetValue(p)-cv)<1e-10,"budget auto fallback changed sample/objective");
   Require(gpu->ExecutionDescription().find("unavailable")!=std::string::npos,"budget fallback not reported");
 }
@@ -106,13 +106,29 @@ void Combined(Image * f,Image * m,mplus::BSplineTransform * t)
     Require(std::abs(gfd-cfd)<1e-9,"combined FD parity");Require(std::abs(rfd-dot_product(rg,direction))<1e-8,"regularization derivative");
   }
 }
-int main()
+int main(int argc,char ** argv)
 {
   try {
     auto f=flow_phantom::Image(true),m=flow_phantom::Image(false);
     auto t=mplus::MakeBSplineTransform(f.GetPointer(),12,1,0,mplus::BSplineGridGeometry::ExactSpacing);
+    if(argc==2 && std::string(argv[1])=="--policy-only") {
+      auto p=t->GetParameters();
+      auto mi=Make<itk::MplusMattesMetric<Image,Image>>(f,m,t,false);
+      auto nmi=Make<itk::NMIFromMattesMetric<Image,Image>>(f,m,t,false);
+      double referenceMI=mi->GetValue(p),referenceNMI=nmi->GetValue(p);
+      mi->SetCudaExecution(false,true,{99999,1});nmi->SetCudaExecution(false,true,{99999,1});
+      mi->ReinitializeSeed(42);nmi->ReinitializeSeed(42);mi->Initialize();nmi->Initialize();
+      Require(mi->CudaStatistics().device<0 && nmi->CudaStatistics().device<0,"auto selected unevidenced MI/NMI CUDA");
+      Require(mi->ExecutionDescription().find("unproven")!=std::string::npos && nmi->ExecutionDescription().find("unproven")!=std::string::npos,"selection reason missing");
+      Require(std::abs(mi->GetValue(p)-referenceMI)<1e-12 && std::abs(nmi->GetValue(p)-referenceNMI)<1e-12,"auto changed objective/samples");
+      std::cout<<"PASS auto MI/NMI CPU policy and value parity\n";return 0;
+    }
     auto p=t->GetParameters();for(unsigned j=0;j<p.Size();++j)p[j]=.19*std::sin(j*.23);t->SetParameters(p);
 #ifdef MPLUS_WITH_CUDA
+    auto automatic=Make<itk::MplusMattesMetric<Image,Image>>(f,m,t,false);
+    automatic->SetCudaExecution(false,true,{99999,0});automatic->ReinitializeSeed(42);automatic->Initialize();
+    Require(automatic->CudaStatistics().device<0,"auto MI selected unevidenced GPU");
+    Require(automatic->ExecutionDescription().find("auto: CPU")!=std::string::npos,"auto MI selection reason missing");
     Check<itk::MplusMattesMetric<Image,Image>>("MI",f,m,t);Check<itk::NMIFromMattesMetric<Image,Image>>("NMI",f,m,t);
     Check<itk::MplusMattesMetric<Image,Image>>("exact-cell MI",f,m,t,true);Check<itk::NMIFromMattesMetric<Image,Image>>("exact-cell NMI",f,m,t,true);
     Combined(f,m,t);
@@ -126,7 +142,7 @@ int main()
     Masked<itk::MplusMattesMetric<Image,Image>>(f,m,t);Masked<itk::NMIFromMattesMetric<Image,Image>>(f,m,t);
 #else
     auto metric=Make<itk::MplusMattesMetric<Image,Image>>(f,m,t,false);metric->SetCudaExecution(false,true,{});metric->Initialize();
-    Require(std::isfinite(metric->GetValue(p)),"CPU auto failed");Require(metric->ExecutionDescription().find("CPU-only")!=std::string::npos,"CPU auto report");
+    Require(std::isfinite(metric->GetValue(p)),"CPU auto failed");Require(metric->ExecutionDescription().find("auto: CPU")!=std::string::npos,"CPU auto report");
 #endif
     std::cout<<"PASS\n";return 0;
   }catch(const std::exception & e){std::cerr<<e.what()<<'\n';return 1;}

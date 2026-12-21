@@ -219,3 +219,22 @@ Exact auto-fallback sample reproducibility is verified with an explicit seed
 (the normal shared-core configuration always supplies one). Direct unseeded ITK
 sampling retains its existing nondeterministic behavior. Histogram export requires
 a completed evaluation. No dense PDF-parameter export is implied by GPU parity.
+
+## Owner acceptance and automatic-selection policy (2026-12-21)
+
+The owner accepts numerical parity and interface validation and authorizes NGF
+and subsequent milestones. The measured speed/RAM gate remains failed for the
+M1200 / 16³ workload. Earlier instructions to stop at this limitation are superseded;
+no MI/NMI optimization campaign or completed timing repetition is authorized.
+Explicit `cuda` retains the implementation. `auto` uses CPU MI/NMI and reports
+that speed/RAM benefit is unproven; a CUDA-capable device alone is insufficient.
+This decision does not alter explicit CPU/CUDA objectives, seeds or weights.
+
+Existing timing review: median upload14.79ms, compute1613.52ms, download21.54ms.
+The events enclose aggregate kernels and copy phases; the final host stream wait
+is included in wall time but lacks a separate timer. Histogram construction,
+entropy/force reduction and sparse accumulation were not individually timed.
+No attribution to synchronization, histogram or transpose is established by these
+records. Compute dominates the measured phase budget; transfers alone cannot
+explain the slowdown. Suspected serial work remains a hypothesis. No new timings
+were run for this review. See [standalone larger-image owner benchmark](cuda_mattes_large_benchmark.md).

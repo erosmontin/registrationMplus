@@ -11,7 +11,10 @@ without owner approval.
 After interruption inspect Git, working files, fingerprints and saved results.
 Preserve successful evidence; repeat a check only when relevant source changed
 or evidence is missing. Persist new logs under `build-v21-validation`, not `/tmp`.
-Finish MI/NMI and interface validation first. Then work sequentially through
+MI/NMI parity/interfaces are owner-accepted; its M1200 speed/RAM gate failed.
+Retain explicit CUDA MI/NMI, but auto must prefer CPU without matching performance
+evidence. Review saved phases only; no new MI/NMI optimization campaign.
+Proceed sequentially through
 NGF, hybrid execution, spatial regularization, SVF/inverse consistency, adaptive
 debug visualization, and final integration. Commit each milestone, update the
 roadmap and disclose failed/deferred validation. No optimizer tuning campaigns.
@@ -62,3 +65,23 @@ correctness at the relevant milestones. Measure whole registration, transfer
 cost, peak RAM/VRAM, accuracy and termination; separate CUDA acceptance from
 absolute recovery. No patients, exhaustive searches, long stress tests or broad
 benchmark matrices. Existing regression suite only at milestone gates.
+
+
+## Owner continuation directive (2026-12-21)
+
+Accept MI/NMI numerical/interface validation separately from its failed workload/
+hardware performance gate. Do not let that accepted limitation block NGF and later
+authorized milestones. Existing phase data does not isolate histogram construction,
+synchronization or sparse accumulation; report that gap without rerunning completed
+measurements. Prepare a standalone owner-run larger-image/modern-GPU benchmark.
+
+Proceed NGF (automatic eta, dynamic derivatives, precomputed modes), then hybrid,
+hardware-aware per-component selection, combined derivative checks/diagnostics,
+and remaining roadmap work including adaptive debug and **optional automatic
+time-budgeted calibration**. Calibration is a separate opt-in milestone, with an
+explicit wall-time/evaluation budget, provenance and reports; preserve scientific
+defaults and do not tune registration parameters to pass tests. Hardware/workload
+speed evidence is required for automatic GPU preference. Preserve simple existing
+JSON/CLI/Nanobind/Pyable paths, physical units and CPU-only builds. Targeted small
+phantom checks only; local timing at most three repetitions per new gate, no laptop
+stress, patients, repeated successful tests or exhaustive tuning.

@@ -14,13 +14,14 @@ and publication remain owner-controlled.
 | --- | --- | --- |
 | 21.0 | Existing CUDA audit, small CPU profile, architecture and test plan | Accepted by owner 2026-12-21 |
 | 21.1 | Shared device/stream/memory/capability infrastructure; B-spline evaluation, interpolation and sparse derivatives | Accepted by owner 2026-12-21; recovery limitation and RAM increase retained |
-| 21.2 | MI/NMI histograms and CPU-compatible derivatives | Numerical/interfaces PASS; end-to-end speed and RAM gate FAIL; stop here |
-| 21.3 | NGF, automatic eta and explicit precomputed mode | Pending |
+| 21.2 | MI/NMI histograms and CPU-compatible derivatives | Owner-accepted parity/interfaces; M1200 workload speed/RAM FAIL retained; auto selects CPU |
+| 21.3 | NGF, automatic eta and explicit precomputed mode | In progress, authorized despite MI/NMI performance limitation |
 | 21.3h | Four execution modes, combined CPU/GPU derivatives and optional diagnostics | Pending after NGF |
 | 21.4 | Label distance metrics and spatial bending/rigidity | Pending |
 | 21.5 | SVF scaling/squaring, actual integration derivatives and inverse consistency | Pending |
 | 21.6 | Historical debug visualization and adaptive snapshots / animation | Pending after SVF |
 | 21.6a | Resampling, Gaussian smoothing and image pyramids | Retained integration work; no new scientific objective |
+| 21.6c | Optional automatic time-budgeted calibration, provenance and diagnostics | Pending, opt-in; preserve defaults |
 | 21.7 | Complete registration parity/performance, interfaces, CPU-only build and owner-run frozen cases | Pending |
 | Release | Owner approval before merge/tag/publication | Not requested / not granted |
 
@@ -108,3 +109,15 @@ failed gate; next work remains GPU histogram reduction under a new bounded plan.
 Recovery preserved old results, repaired damaged build artifacts and saved new
 logs persistently. Native/interface and CPU-only targeted checks pass; full suite
 not repeated. Newly documented portability/hybrid/debug requirements remain pending.
+
+
+Owner acceptance/continuation 2026-12-21 supersedes the earlier21.2 stop: numerical
+parity/interfaces accepted, speed/RAM failure retained for this hardware/workload.
+Explicit CUDA MI/NMI remains available; auto uses CPU until matching speed evidence
+exists. Saved GPU phases measure aggregate compute (~1.614s), upload14.79ms and
+download21.54ms. Histogram construction, entropy/force reduction, sparse transpose
+and synchronization have no individual measurements; source suspects are not
+measured attributions. No additional MI/NMI campaign. Prepare an owner-run standalone
+larger-image/modern-GPU benchmark; proceed NGF → hybrid/hardware selection → combined
+diagnostics and later features. Automatic time-budgeted calibration is opt-in,
+separate from correctness/performance validation; no benchmark parameter tuning.
