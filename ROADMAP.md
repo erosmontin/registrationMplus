@@ -171,3 +171,18 @@ claim. Optional last-joint-evaluation diagnostics with parameter provenance and
 runtime CC/free VRAM reporting. Auto CPU conservative, explicit mixed placement
 available. Owner validation pending; advanced acceleration/debug/calibration not
 started across this gate. See docs/hybrid_execution.md / validation/v21_hybrid.json.
+
+
+Owner handoff prepared and verified (no registration execution):
+`runs/handoffs/v21-dixon-robustness-01/run.sh` in the testing workspace.
+State WAITING_FOR_OWNER_RUN. Five sequential immutable jobs: previously failed
+CUDA MI/MSE/NGF at unchanged256MiB cap, plus matched MI approximate-control/bone-
+rigidity pair. Bone labels1 acetabulum/2 femur; original tissue initializer fixed
+locally to approximate. Candidate/native/ELF dependencies, inputs, CPU references,
+configs and worker are snapshotted; missing jobs/QC resume, completed results skip.
+Includes Dice/surfaces, physical Green strain, bone/domain Jacobians, actual backend,
+termination, runtime/RSS and owned VRAM, with no automatic quality PASS. Generator/
+verification and exact command: core docs/dixon_owner_validation.md. Preserve
+symmetric21.08% folds/38.27mm RT and SVF guard failure; advanced acceleration,
+debug snapshots and calibration remain gated on owner validation. No completed
+Dixon registration repeated; v2.0 reference58a998b unchanged.

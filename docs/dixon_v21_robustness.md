@@ -99,3 +99,18 @@ FD≤2.72e-10. These synthetic checks found no derivative defect explaining the
 Dixon failures. They do not validate the real-image trajectories. The SVF guard
 now reports determinant, threshold, physical point, cell and probe on rejection;
 its acceptance criterion is unchanged. No symmetric/SVF registration was repeated.
+
+
+Precomputed NGF stopped at function tolerance after1 iteration/9 evaluations and
+returned the similarity mapping; that stopping condition is not anatomical
+recovery. Other listed deformable CPU methods hit the iteration cap. MSE's femur
+Dice.9173 coexists with acetabulum HD95=44.19mm and6.90% domain folds, illustrating
+why overlap alone is inadequate. Hybrid diagnostics in a symmetric report are
+*directional* metric contributions before the joint one-half factor; consistency
+is reported separately. No default objective scaling was changed.
+
+The concrete owner batch is prepared and hash/config verified without registration:
+[owner command, scope and results](dixon_owner_validation.md). Resident MSE owned
+memory on the existing small check falls6.481→1.871MiB; this does not establish
+Dixon RSS or performance. CPU-only and mixed-device short tests pass. Larger-image
+performance and invalid symmetric/SVF trajectories remain unvalidated.

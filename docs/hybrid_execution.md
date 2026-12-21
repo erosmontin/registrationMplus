@@ -55,3 +55,10 @@ bounded64–256MiB) in addition to the configured limit. Kernel-image availabili
 is checked; out-of-memory and unsupported capabilities are errors or reported
 hybrid fallback. No untested-GPU compatibility or speed claim. CUDA architectures
 remain configurable through `CMAKE_CUDA_ARCHITECTURES`; CPU-only hybrid uses CPU.
+
+
+In symmetric B-spline reports, diagnostic terms describe each directional metric
+before the driver's one-half factor; inverse-consistency energy is separate in the
+pair report. Do not sum one direction's diagnostics and compare it with the joint
+symmetric objective. `regularizer_cached_bytes` measures the standard B-spline
+basis cache, not all process memory or the separate SVF regularizer.
