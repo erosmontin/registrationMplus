@@ -13,12 +13,14 @@ and publication remain owner-controlled.
 | Gate | Scope | Status |
 | --- | --- | --- |
 | 21.0 | Existing CUDA audit, small CPU profile, architecture and test plan | Accepted by owner 2026-12-21 |
-| 21.1 | Shared device/stream/memory/capability infrastructure; B-spline evaluation, interpolation and sparse derivatives | Implemented; parity/tests PASS; absolute quality gate FAIL, owner review required |
-| 21.2 | MI/NMI histograms and consistent derivatives | Not started; await 21.1 review |
+| 21.1 | Shared device/stream/memory/capability infrastructure; B-spline evaluation, interpolation and sparse derivatives | Accepted by owner 2026-12-21; recovery limitation and RAM increase retained |
+| 21.2 | MI/NMI histograms and consistent derivatives | In progress: resident MI/NMI histograms and sparse derivatives |
 | 21.3 | NGF, automatic eta and explicit precomputed mode | Pending |
+| 21.3h | Four execution modes, combined CPU/GPU derivatives and optional diagnostics | Pending after NGF |
 | 21.4 | Label distance metrics and spatial bending/rigidity | Pending |
 | 21.5 | SVF scaling/squaring, actual integration derivatives and inverse consistency | Pending |
-| 21.6 | Resampling, Gaussian smoothing and image pyramids | Pending |
+| 21.6 | Historical debug visualization and adaptive snapshots / animation | Pending after SVF |
+| 21.6a | Resampling, Gaussian smoothing and image pyramids | Retained integration work; no new scientific objective |
 | 21.7 | Complete registration parity/performance, interfaces, CPU-only build and owner-run frozen cases | Pending |
 | Release | Owner approval before merge/tag/publication | Not requested / not granted |
 
@@ -64,7 +66,26 @@ memory-access check pass. Only targeted tests; no patient registration.
 0.759830 mm. The predeclared improvement condition failed; results and failed exit
 are preserved. Both hit the iteration cap, not convergence; no sampled folds.
 This is shared baseline quality failure, not an observed GPU parity regression.
-Do not mark acceptance complete, relax thresholds, tune settings, repeat the three
-timings or begin MI/NMI without owner review. Overall RAM reduction is not achieved.
+Owner subsequently accepted the CUDA implementation with separate criteria: parity
+and acceleration PASS, absolute recovery FAIL for this configuration, memory
+efficiency requires improvement. Configuration/source review identified no new CPU
+regression; see the gate report addendum. No tuning or baseline rerun. MI/NMI is
+now authorized. Overall RAM reduction is not achieved.
 See [gate report](docs/cuda_bspline.md) and
 [structured measurements](docs/validation/v21_bspline_cuda.json).
+
+
+Owner recovery directive (2026-12-21): finish MI/NMI first, then NGF → hybrid →
+spatial regularization → SVF/inverse consistency → adaptive debugging → final
+integration. Requirements are in [AGENTS.md](AGENTS.md). Four backend modes,
+runtime capabilities/free VRAM, configurable build architectures, conservative
+allocation, optional metric diagnostics, combined regularized derivatives and
+historical debug outputs are required upcoming work, **not implemented claims**.
+Match consistent-mode value/derivative weights; preserve independent weights and
+approximate modes explicitly. Hardware choice normally needs one option.
+Document central-difference parity separately from exact derivatives. Recover
+snapshots from 1.3 with accepted-iteration/level/motion/objective/time/start/end
+triggers, configurable size/path/frame cap, animation utility and trajectory
+invariance. No untested hardware claims; larger HPC benchmarks owner-run.
+Preserve successful evidence after shutdown; local checks remain bounded to one
+phantom and at most three timing repeats. LNCC/MIND/new multimodal features v2.2.

@@ -232,3 +232,32 @@ establish full-pipeline speedup or patient quality.
 No full GPU acceleration, globally preserved topology or patient validation is
 claimed. Positive evaluated Jacobians apply only to the stated grid. The next
 gate is MI/NMI acceleration; no histogram implementation starts here.
+
+## Owner review of gate 21.1 (2026-12-21)
+
+The owner separated CUDA acceptance from absolute recovery and authorized MI/NMI.
+The implementation is **accepted**: CPU/GPU numerical parity and computational
+acceleration passed; absolute recovery failed for this configuration, and memory
+efficiency still requires improvement. The original failed run and thresholds
+remain unchanged.
+
+The audit baseline used similarity followed by B-spline, MI=1 and NGF=0.5;
+it obtained mean mapping error 0.473761 mm. Gate 21.1 used a single forward
+B-spline stage with MSE=1, no similarity initialization and no regularization;
+both backends obtained 0.849597 mm versus identity 0.759830 mm. The earlier
+milestone-10 flow example also differs: bidirectional registration with bending
+0.05 and rigidity 0.01. These are different optimization problems. The exact
+12 mm knot spacing, border 1, mesh 5³ and 1536 parameters match in the actual
+registrations. The audit's historical 648-parameter microbenchmark discrepancy
+was confined to its benchmark tool, corrected before gate 21.1; it did not alter
+registration geometry.
+
+Source review against preserved v2.0 confirms that the CPU linear-MSE numerical
+body is unchanged; new dispatch selects it when GPU execution is disabled.
+Together with targeted CPU numerical tests and matched CPU/GPU results, this
+identifies no new CPU regression. No matched frozen-v2 registration was rerun,
+so this is a configuration/source/evidence review, not a new bitwise v2 replay.
+The difference is consistent with initialization, metric and regularization
+changes; these results cannot isolate their individual effects. No tuning or
+additional registration was performed for this review. Both gate-21.1 runs
+reached the iteration cap, which remains a recovery limitation, not convergence.
