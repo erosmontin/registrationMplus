@@ -461,7 +461,7 @@ private:
     if(s.type==LinearOptimizer::ConjugateGradient){auto optimizer=ConfiguredConjugateGradient::New();optimizer->SetScales(scales);optimizer->evaluations=s.iterations;optimizer->gradientTolerance=s.gradientTolerance;runLevels(optimizer.GetPointer());}
     else if (lbfgs)
     {
-      auto optimizer = itk::LBFGSOptimizer::New();
+      auto optimizer = CheckedLBFGSOptimizer::New();
       optimizer->SetScales(scales);
       optimizer->SetMaximumNumberOfFunctionEvaluations(s.iterations);
       optimizer->SetGradientConvergenceTolerance(s.gradientTolerance);

@@ -72,11 +72,14 @@ def _worker(path):
     image_score = float(np.sum(a*b)**2 / denominator) if denominator > 0 else 0.
     checks = r.pair_report.get('deformation_quality', [])
     acceptable = bool(checks) and all(q['accepted'] for q in checks) and not r.pair_report.get('fallbacks')
+    stops=[str(x.get('stop','')).lower() for x in r.reports+r.pair_report.get('backward_reports',[])]
+    failures=[text for text in stops if any(key in text for key in ('abnormal termination','line search failed','dodgy input',': failure','tolerance too small')) or 'vnl termination code -1' in text or 'vnl termination code 0' in text]
+    acceptable=acceptable and not failures
     tissues = [t for q in checks for t in q.get('tissues', {}).values() if t['defined']]
     domain_strain = max([q['domain']['mean_green_strain_frobenius'] for q in checks] or [0])
     probes = np.ascontiguousarray(__import__('mplus').displacement_field(r.transform, evaluation).reshape(-1,3))
     probes = probes[::max(1,math.ceil(len(probes)/512))]
-    report = {'mapping_probe_mm':probes.tolist(), 'acceptable': acceptable, 'fold_fraction':max([q['domain']['fold_fraction'] for q in checks] or [1]),
+    report = {'optimizer_failures':failures,'mapping_probe_mm':probes.tolist(), 'acceptable': acceptable, 'fold_fraction':max([q['domain']['fold_fraction'] for q in checks] or [1]),
               'minimum_jacobian':min([q['domain']['minimum_jacobian'] for q in checks if q['domain']['minimum_jacobian'] is not None] or [0]), 'image_score': image_score, 'strain': domain_strain,
               'roi_measures_available': bool(tissues), 'reports': r.reports, 'pair_report': r.pair_report,
               'elapsed_seconds': time.monotonic()-start, 'peak_rss_mb': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
