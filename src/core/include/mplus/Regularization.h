@@ -1,4 +1,6 @@
 #pragma once
+#include "mplus/MetricBalancing.h"
+#include <functional>
 
 #include "mplus/Transforms.h"
 #include "mplus/Outputs.h"
@@ -315,13 +317,17 @@ public:
   using typename Superclass::MeasureType;
   BSplineRegularizer regularizer;
   void SetSpatialContributions(const itk::Image<float,3> * mask,const itk::Image<float,3> * weights,const itk::Image<float,3> * moving){physicalMask=mask;physicalWeights=weights;physicalMovingMask=moving;}
-  void AddChannel(const std::string & name,double weight,Self * child){channels.push_back({name,weight,child});}
+  void AddChannel(const std::string & name,double weight,Self * child){if(balance.enabled&&compositionReady&&!composition.weights.empty())throw std::invalid_argument("cannot add channels after balancing calibration");if(this->GetMetricDiagnostics())child->SetMetricDiagnostics(true);channels.push_back({name,weight,child});compositionReady=false;}
   void SetPhysicalSettings(const std::vector<PhysicalMetricSettings> & settings){physicalSettings.clear();for(const auto & s:settings)if(s.Enabled())physicalSettings.push_back(s);}
   void SetLandmarkUpstream(const TransformType * t){landmarkUpstream=t;}
   void SetPhysicalMovingImage(const TImage * image,const TransformType * t){physicalSource=image;imageUpstream=t;}
+  void SetSpatialDerivativeConsistency(bool enabled){consistentSpatialDerivatives=enabled;}
+  void SetMetricBalancing(const MetricBalancing & options){options.Validate();ResetCompositionWeights();balance=options;compositionReady=false;}
+  void SetCompositionAnchor(const ParametersType & p){if(balance.enabled){if(compositionReady&&!composition.weights.empty())throw std::invalid_argument("composition weights already frozen");anchor=p;compositionReady=false;}for(auto & c:channels)c.metric->SetCompositionAnchor(p);}
+  const CompositionReport & GetCompositionReport() const {EnsureComposition();if(balance.enabled||this->GetMetricDiagnostics())UpdateCompositionDiagnostics();return composition;}
   void Initialize() override
   {
-    Superclass::Initialize();physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),physicalSource?physicalSource.GetPointer():this->GetMovingImage(),s,physicalMask,physicalWeights,physicalMovingMask,this->GetComputeOverlap()?this->GetOverlapPaddingMM():0);physical.back().SetLandmarkUpstream(landmarkUpstream);physical.back().SetImageUpstream(imageUpstream);}
+    ResetCompositionWeights();if(balance.enabled)anchor=this->GetTransform()->GetParameters();else anchor.SetSize(0);compositionReady=true;physical.clear();componentGradients.clear();this->m_ComponentDiagnosticGradients.clear();Superclass::Initialize();if(balance.enabled)this->m_Transform->SetParameters(anchor);compositionReady=false;composition={};if(consistentSpatialDerivatives&&this->GetNormalizedCorrelationMetric())this->GetNormalizedCorrelationMetric()->SetMovingImageMask(this->GetMovingImageMask());physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),physicalSource?physicalSource.GetPointer():this->GetMovingImage(),s,physicalMask,physicalWeights,physicalMovingMask,this->GetComputeOverlap()?this->GetOverlapPaddingMM():0);physical.back().SetLandmarkUpstream(landmarkUpstream);physical.back().SetImageUpstream(imageUpstream);}
   }
   std::string GetExecutionDescription() const
   {auto out=Superclass::GetExecutionDescription();if(this->m_Rho!=0||this->m_RhoDerivative!=0)out+="; GD minimizes negative ITK similarity; full-grid central differences cost 2P+1 image evaluations per value/gradient";for(const auto & s:physicalSettings)if(s.Enabled())out+="; CPU "+s.kind+" (physical sparse derivatives; CUDA unsupported)";for(const auto & c:channels)out+="; channel "+c.name+": "+c.metric->GetExecutionDescription();return out;}
@@ -333,21 +339,81 @@ public:
     return total;
   }
   double ChannelValue(const ParametersType & p,DerivativeType * gradient=nullptr) const
-  {double value=0;for(const auto & c:channels){double term;if(gradient){DerivativeType g;c.metric->GetValueAndDerivative(p,term,g);double norm=0;for(unsigned i=0;i<g.Size();++i){(*gradient)[i]+=c.weight*g[i];norm+=g[i]*g[i];}if(this->GetMetricDiagnostics())this->AddMetricDiagnostic("channel/"+c.name,c.weight*term,std::sqrt(norm),c.weight*std::sqrt(norm));}else term=c.metric->GetValue(p);value+=c.weight*term;}return value;}
+  {double value=0;for(const auto & c:channels){double term;if(gradient){DerivativeType g;c.metric->GetValueAndDerivative(p,term,g);double norm=0;for(unsigned i=0;i<g.Size();++i){(*gradient)[i]+=c.weight*g[i];norm+=g[i]*g[i];}if(this->GetMetricDiagnostics()){this->AddMetricDiagnostic("channel/"+c.name,c.weight*term,std::sqrt(norm),c.weight*std::sqrt(norm));for(const auto & child:c.metric->componentGradients){auto vector=child.second;for(auto & x:vector)x*=c.weight;componentGradients["channel/"+c.name+"/"+child.first]=vector;}}}else term=c.metric->GetValue(p);value+=c.weight*term;}return value;}
   double PhysicalValue(const ParametersType & p,DerivativeType * g=nullptr) const
-  {if(physical.empty())return 0;this->m_Transform->SetParameters(p);double value=0;for(unsigned i=0;i<physical.size();++i){const auto before=(g&&this->GetMetricDiagnostics())?*g:DerivativeType{};double term=physical[i].Evaluate(this->m_Transform,g);value+=term;if(g&&this->GetMetricDiagnostics()){double norm=0;for(unsigned j=0;j<g->Size();++j)norm+=std::pow((*g)[j]-before[j],2);double rawNorm;if(physicalSettings[i].derivative!=0)rawNorm=std::sqrt(norm)/physicalSettings[i].derivative;else{DerivativeType raw(g->Size());raw.Fill(0);physical[i].Evaluate(this->m_Transform,&raw,true);double n=0;for(auto v:raw)n+=v*v;rawNorm=std::sqrt(n);}this->AddMetricDiagnostic(physicalSettings[i].kind,term,rawNorm,std::sqrt(norm));}}return value;}
+  {if(physical.empty())return 0;this->m_Transform->SetParameters(p);double value=0;for(unsigned i=0;i<physical.size();++i){const auto before=(g&&this->GetMetricDiagnostics())?*g:DerivativeType{};double term=physical[i].Evaluate(this->m_Transform,g);value+=term;if(g&&this->GetMetricDiagnostics()){double norm=0;for(unsigned j=0;j<g->Size();++j)norm+=std::pow((*g)[j]-before[j],2);double rawNorm;if(physicalSettings[i].derivative!=0)rawNorm=std::sqrt(norm)/physicalSettings[i].derivative;else{DerivativeType raw(g->Size());raw.Fill(0);physical[i].Evaluate(this->m_Transform,&raw,true);double n=0;for(auto v:raw)n+=v*v;rawNorm=std::sqrt(n);}this->AddMetricDiagnostic(physicalSettings[i].kind,term,rawNorm,std::sqrt(norm));auto component=*g;for(unsigned j=0;j<g->Size();++j)component[j]-=before[j];componentGradients[physicalSettings[i].kind]=component;}}return value;}
   MeasureType GetValue(const ParametersType & p) const override
-  { return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p)+ChannelValue(p); }
+  { EnsureComposition();return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p)+ChannelValue(p); }
   void GetDerivative(const ParametersType & p, DerivativeType & g) const override
-  { Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g);ChannelValue(p,&g); }
+  { EnsureComposition();Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g);ChannelValue(p,&g); }
   void GetValueAndDerivative(const ParametersType & p, MeasureType & v, DerivativeType & g) const override
   {
-    Superclass::GetValueAndDerivative(p,v,g);v+=PhysicalValue(p,&g)+ChannelValue(p,&g);
+    EnsureComposition();Superclass::GetValueAndDerivative(p,v,g);if(this->GetMetricDiagnostics())componentGradients=this->GetComponentDiagnosticGradients();v+=PhysicalValue(p,&g)+ChannelValue(p,&g);
     if(!this->GetMetricDiagnostics()){v+=regularizer.Evaluate(p,&g);return;}
     const auto imageGradient=g;const double value=regularizer.Evaluate(p,&g);v+=value;
     double norm=0;for(unsigned int i=0;i<g.Size();++i){const double delta=g[i]-imageGradient[i];norm+=delta*delta;}
-    this->AddMetricDiagnostic("regularization",value,std::sqrt(norm),std::sqrt(norm));
+    this->AddMetricDiagnostic("regularization",value,std::sqrt(norm),std::sqrt(norm));auto prior=g;for(unsigned i=0;i<g.Size();++i)prior[i]-=imageGradient[i];componentGradients["regularization"]=prior;UpdateCompositionDiagnostics();
   }
+protected:
+  void GetNCValueAndDerivative(const ParametersType & p,MeasureType & v,DerivativeType & g) const override
+  {if(!consistentSpatialDerivatives){Superclass::GetNCValueAndDerivative(p,v,g);return;}v=this->GetNormalizedCorrelationMetric()->GetValue(p);GetNCDerivative(p,g);}
+  void GetNCDerivative(const ParametersType & p,DerivativeType & g) const override
+  {
+    if(!consistentSpatialDerivatives){Superclass::GetNCDerivative(p,g);return;}auto * nc=this->GetNormalizedCorrelationMetric();auto * interpolator=dynamic_cast<const itk::LinearInterpolateImageFunction<TImage,double> *>(nc->GetInterpolator());if(!interpolator)throw std::invalid_argument("consistent NC derivatives require linear interpolation");this->m_Transform->SetParameters(p);g.SetSize(p.Size());g.Fill(0);double ff=0,mm=0,fm=0,sf=0,sm=0,n=0;
+    auto sample=[&](const auto & it,auto & fixedPoint,auto & mapped){this->GetFixedImage()->TransformIndexToPhysicalPoint(it.GetIndex(),fixedPoint);if(nc->GetFixedImageMask()&&!nc->GetFixedImageMask()->IsInsideInWorldSpace(fixedPoint))return false;mapped=this->m_Transform->TransformPoint(fixedPoint);return (!nc->GetMovingImageMask()||nc->GetMovingImageMask()->IsInsideInWorldSpace(mapped))&&interpolator->IsInsideBuffer(mapped);};
+    for(itk::ImageRegionConstIteratorWithIndex<TImage> it(this->GetFixedImage(),nc->GetFixedImageRegion());!it.IsAtEnd();++it){itk::Point<double,3> x,y;if(!sample(it,x,y))continue;double f=it.Get(),m=interpolator->Evaluate(y);ff+=f*f;mm+=m*m;fm+=f*m;sf+=f;sm+=m;++n;}if(n==0)return;double meanF=0,meanM=0;if(nc->GetSubtractMean()){meanF=sf/n;meanM=sm/n;ff-=sf*sf/n;mm-=sm*sm/n;fm-=sf*sm/n;}if(ff<=0||mm<=0)return;const double denominator=std::sqrt(ff*mm);
+    for(itk::ImageRegionConstIteratorWithIndex<TImage> it(this->GetFixedImage(),nc->GetFixedImageRegion());!it.IsAtEnd();++it){itk::Point<double,3> x,y;if(!sample(it,x,y))continue;physical_metric_detail::Pixel pixel;if(!physical_metric_detail::SampleClamped(this->GetMovingImage(),y,pixel))throw std::runtime_error("NC interpolation support mismatch");double force=-((it.Get()-meanF)-(fm/mm)*(pixel.value-meanM))/denominator;physical_metric_detail::Scatter(this->m_Transform,x,pixel.gradient*force,g);}
+  }
+  itk::CovariantVector<double,TImage::ImageDimension> LabelSpatialGradient(typename Superclass::LabelPixelType label,const typename Superclass::OutputPointType & point) const override
+  {if(!consistentSpatialDerivatives)return Superclass::LabelSpatialGradient(label,point);physical_metric_detail::Pixel p;if(!physical_metric_detail::SampleClamped(this->GetMovingDistanceImage(label).GetPointer(),point,p))throw std::runtime_error("label interpolation support mismatch");itk::CovariantVector<double,TImage::ImageDimension> out;for(unsigned i=0;i<TImage::ImageDimension;++i)out[i]=p.gradient[i];return out;}
+
+private:
+  struct LegacyWeight{const char * name;double * value;double * derivative;};
+  std::vector<LegacyWeight> LegacyWeights()
+  {return {{"MI",&this->m_Alpha,&this->m_AlphaDerivative},{"NGF",&this->m_Lambda,&this->m_LambdaDerivative},{"MSE",&this->m_Nu,&this->m_NuDerivative},{"GD",&this->m_Rho,&this->m_RhoDerivative},{"NC",&this->m_Yota,&this->m_YotaDerivative},{"NMI",&this->m_Sigma,&this->m_SigmaDerivative},{"Label",&this->m_LabelKappa,&this->m_LabelKappaDerivative}};}
+  static double Norm(const DerivativeType & g){double n=0;for(auto v:g)n+=v*v;return std::sqrt(n);}
+  void CheckConservativeWeights()
+  {
+    if(this->m_DerivativeMode!=0)throw std::invalid_argument("fixed balancing requires weighted_sum in every channel");
+    for(auto w:LegacyWeights())if(*w.value!=*w.derivative)throw std::invalid_argument("fixed balancing requires matching value/gradient weights");
+    for(const auto & p:physicalSettings)if(p.weight!=p.derivative)throw std::invalid_argument("fixed balancing requires matching physical weights");
+    for(auto & c:channels)c.metric->CheckConservativeWeights();
+  }
+  void ResetCompositionWeights()
+  {
+    for(auto w:LegacyWeights()){auto it=composition.weights.find(w.name);if(it!=composition.weights.end()){*w.value/=it->second.factor;*w.derivative/=it->second.factor;}}
+    for(auto & p:physicalSettings){auto it=composition.weights.find(p.kind);if(it!=composition.weights.end()){p.weight/=it->second.factor;p.derivative/=it->second.factor;}}
+    for(auto & c:channels){auto it=composition.weights.find("channel/"+c.name);if(it!=composition.weights.end())c.weight/=it->second.factor;}
+    composition={};
+  }
+  void EnsureComposition() const
+  {
+    if(compositionReady)return;auto * self=const_cast<Self *>(this);self->compositionReady=true;
+    if(!balance.enabled)return;
+    self->CheckConservativeWeights();
+    struct Term{std::string name;double norm;std::function<void(double)> apply;};std::vector<Term> terms;
+    try{
+      double value;DerivativeType gradient;self->Superclass::GetValueAndDerivative(anchor,value,gradient);
+      for(auto w:self->LegacyWeights())if(*w.value!=0||*w.derivative!=0){auto it=this->m_LastDerivativeStats.find(w.name);double n=it==this->m_LastDerivativeStats.end()?0:it->second.norm*std::abs(*w.derivative);terms.push_back({w.name,n,[w](double f){*w.value*=f;*w.derivative*=f;}});}
+      self->m_Transform->SetParameters(anchor);
+      for(unsigned i=0;i<physical.size();++i){DerivativeType g(anchor.Size());g.Fill(0);physical[i].Evaluate(this->m_Transform,&g);terms.push_back({physicalSettings[i].kind,Norm(g),[self,i](double f){self->physical[i].ScaleWeights(f);self->physicalSettings[i].weight*=f;self->physicalSettings[i].derivative*=f;}});}
+      for(unsigned i=0;i<channels.size();++i){double v;DerivativeType g;channels[i].metric->GetValueAndDerivative(anchor,v,g);terms.push_back({"channel/"+channels[i].name,std::abs(channels[i].weight)*Norm(g),[self,i](double f){self->channels[i].weight*=f;}});}
+      std::vector<double> norms;for(const auto & term:terms)if(std::isfinite(term.norm)&&term.norm>balance.normFloor)norms.push_back(term.norm);std::sort(norms.begin(),norms.end());const double target=norms.empty()?1:norms[norms.size()/2];
+      for(auto & term:terms){if(!std::isfinite(term.norm))throw std::runtime_error("balancing encountered nonfinite gradient");const bool zero=term.norm<=balance.normFloor;const double f=zero?1:std::clamp(target/term.norm,balance.minimumFactor,balance.maximumFactor);term.apply(f);self->composition.weights[term.name]={0,0,f,term.norm,zero};}
+      self->m_Transform->SetParameters(anchor);
+    }catch(...){self->compositionReady=false;self->m_Transform->SetParameters(anchor);throw;}
+  }
+  void UpdateCompositionDiagnostics() const
+  {
+    auto * self=const_cast<Self *>(this);
+    for(auto w:self->LegacyWeights())if(*w.value!=0||*w.derivative!=0){auto & r=composition.weights[w.name];r.value=*w.value;r.derivative=*w.derivative;}
+    for(const auto & p:physicalSettings){auto & r=composition.weights[p.kind];r.value=p.weight;r.derivative=p.derivative;}
+    for(const auto & c:channels){auto & r=composition.weights["channel/"+c.name];r.value=c.weight;r.derivative=c.weight;for(const auto & child:c.metric->GetCompositionReport().weights){auto w=child.second;w.value*=c.weight;w.derivative*=c.weight;composition.weights["channel/"+c.name+"/"+child.first]=w;}}
+    composition.weights["regularization"].value=composition.weights["regularization"].derivative=1;
+    composition.cosines.clear();for(auto a=componentGradients.begin();a!=componentGradients.end();++a)for(auto b=std::next(a);b!=componentGradients.end();++b){double n=Norm(a->second)*Norm(b->second),dot=0;for(unsigned i=0;i<a->second.Size();++i)dot+=a->second[i]*b->second[i];GradientCosine c;c.defined=std::isfinite(n)&&std::isfinite(dot)&&n>balance.normFloor*balance.normFloor;if(c.defined)c.value=std::clamp(dot/n,-1.,1.);composition.cosines[a->first+" / "+b->first]=c;}
+  }
+  bool consistentSpatialDerivatives=false;MetricBalancing balance;ParametersType anchor;mutable bool compositionReady=false;mutable CompositionReport composition;mutable std::map<std::string,DerivativeType> componentGradients;
+
 private:
   struct Channel {std::string name;double weight;typename Self::Pointer metric;};std::vector<Channel> channels;
   itk::Image<float,3>::ConstPointer physicalMask,physicalWeights,physicalMovingMask;

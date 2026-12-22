@@ -177,7 +177,7 @@ inline const std::vector<std::pair<std::string, BSplineInit>> & BSplineInitNames
 inline const std::vector<std::pair<std::string, LinearOptimizer>> & LinearOptimizerNames()
 {
   static const std::vector<std::pair<std::string, LinearOptimizer>> v{ { "rsgd", LinearOptimizer::RSGD },
-                                                                       { "lbfgs", LinearOptimizer::LBFGS } };
+                                                                       { "lbfgs", LinearOptimizer::LBFGS }, {"conjugate_gradient",LinearOptimizer::ConjugateGradient} };
   return v;
 }
 
@@ -323,10 +323,13 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   if(o.Has("derivative_mode")){const auto & mode=o.At("derivative_mode");if(mode.is_string()){try{m.SetDerivativeComposition(ParseDerivativeComposition(mode.get<std::string>()));}catch(const std::invalid_argument & e){throw ConfigError(o.Path("derivative_mode")+": "+e.what());}}else if(mode.is_number_integer())m.derivativeMode=mode.get<int>();else throw ConfigError(o.Path("derivative_mode")+": expected descriptive name or legacy integer");}
   o.Get("backends",m.backends);
   o.Get("diagnostics",m.diagnostics);
+  std::string spatial=m.consistentSpatialDerivatives?"consistent":"legacy";o.Get("spatial_derivatives",spatial);if(spatial!="consistent"&&spatial!="legacy")throw ConfigError("spatial_derivatives: expected consistent or legacy");m.consistentSpatialDerivatives=spatial=="consistent";
   std::string weightMode=m.consistentWeights?"consistent":"independent";
   o.Get("weight_mode",weightMode);
   if(weightMode!="consistent" && weightMode!="independent")throw ConfigError(o.Path("weight_mode")+": expected consistent or independent");
   m.consistentWeights=weightMode=="consistent";
+  if(o.Has("balancing")){Object balance(o.At("balancing"),o.Path("balancing"));balance.Get("enabled",m.balancing.enabled);balance.Get("minimum_factor",m.balancing.minimumFactor);balance.Get("maximum_factor",m.balancing.maximumFactor);balance.Get("norm_floor",m.balancing.normFloor);balance.Finish();m.balancing.Validate();}
+  o.Mark("balancing");o.Mark("derivative_mode");
   o.Get("overlap_padding_voxels", m.overlapPaddingVoxels);
   o.Get("overlap_padding_mm", m.overlapPaddingMM);
   o.Finish();
@@ -378,6 +381,8 @@ inline Json MetricJson(const MetricSettings & m)
                { "normalize_mse", m.normalizeMSE },
                { "normalize_gd", m.normalizeGD },
                { "derivative_mode", Name(m.GetDerivativeComposition()) },
+               {"spatial_derivatives",m.consistentSpatialDerivatives?"consistent":"legacy"},
+               {"balancing",{{"enabled",m.balancing.enabled},{"minimum_factor",m.balancing.minimumFactor},{"maximum_factor",m.balancing.maximumFactor},{"norm_floor",m.balancing.normFloor}}},
                { "backends", m.backends }, { "diagnostics", m.diagnostics },
                { "weight_mode", m.consistentWeights?"consistent":"independent" },
                { "overlap_padding_voxels", m.overlapPaddingVoxels },
@@ -393,13 +398,13 @@ inline void ReadOptimizer(Object & parent, Stage & s)
   if (!parent.Has("optimizer"))
     return;
   Object o(parent.At("optimizer"), parent.Path("optimizer"));
-  std::string type = bspline ? "lbfgsb" : NameOf(s.linear.type, LinearOptimizerNames());
+  std::string type = bspline ? (s.bspline.type==NonrigidOptimizer::LBFGSB?"lbfgsb":s.bspline.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd") : NameOf(s.linear.type, LinearOptimizerNames());
   o.Get("type", type);
-  if (bspline && type != "lbfgsb")
-    throw ConfigError(o.Path("type") + ": '" + type + "' is not available for bspline (use lbfgsb)");
+  if(bspline&&type!="lbfgsb"&&type!="lbfgs"&&type!="rsgd")throw ConfigError(o.Path("type")+": expected lbfgsb, lbfgs or rsgd for nonrigid transform");
   if (bspline)
   {
     BSplineSettings & b = s.bspline;
+    b.type=type=="lbfgsb"?NonrigidOptimizer::LBFGSB:type=="lbfgs"?NonrigidOptimizer::LBFGS:NonrigidOptimizer::RSGD;
     o.Get("iterations", b.iterations);
     o.Get("evaluations", b.evaluations);
     o.Get("corrections", b.corrections);
@@ -414,12 +419,16 @@ inline void ReadOptimizer(Object & parent, Stage & s)
     }
     else
       o.Mark("bounds_mm");
+    if(b.type==NonrigidOptimizer::LBFGS){o.Get("line_search_accuracy",b.lineSearchAccuracy);o.Get("default_step_length",b.defaultStepLength);}
+    if(b.type==NonrigidOptimizer::RSGD){o.Get("minimum_step",b.minimumStep);o.Get("maximum_step",b.maximumStep);o.Get("relaxation",b.relaxation);}
+    if(b.type!=NonrigidOptimizer::LBFGSB&&b.bound)throw ConfigError("nonrigid bounds require lbfgsb");
+    if(!(b.lineSearchAccuracy>0&&b.lineSearchAccuracy<1&&b.defaultStepLength>0&&b.minimumStep>0&&b.maximumStep>=b.minimumStep&&b.relaxation>0&&b.relaxation<1))throw ConfigError("invalid native nonrigid optimizer step settings");
   }
   else
   {
     LinearOptimizerSettings & l = s.linear;
     l.type = OneOf(o.Path("type"), type, LinearOptimizerNames());
-    const bool lbfgs = l.type == LinearOptimizer::LBFGS;
+    const bool lbfgs = l.type != LinearOptimizer::RSGD;
     // lbfgs ignores the legacy translation scale and needs physical-shift scales.
     std::string scales = NameOf(lbfgs ? ParameterScales::PhysicalShift : l.scales, ScalesNames());
     o.Get("scales", scales);
@@ -428,7 +437,7 @@ inline void ReadOptimizer(Object & parent, Stage & s)
       throw ConfigError(o.Path("scales") + ": lbfgs requires physical_shift");
     o.Get("iterations", l.iterations);
     o.Get("gradient_tolerance", l.gradientTolerance);
-    if (lbfgs)
+    if (l.type==LinearOptimizer::LBFGS)
     {
       o.Get("line_search_accuracy", l.lineSearchAccuracy);
       o.Get("default_step_length", l.defaultStepLength);
@@ -437,7 +446,7 @@ inline void ReadOptimizer(Object & parent, Stage & s)
       if (!(l.defaultStepLength > 0))
         throw ConfigError(o.Path("default_step_length") + ": must be > 0");
     }
-    else
+    else if(l.type==LinearOptimizer::RSGD)
     {
       o.Get("minimum_step", l.minimumStep);
       o.Get("maximum_step", l.maximumStep);
@@ -458,13 +467,15 @@ inline Json OptimizerJson(const Stage & s)
   if ((s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF))
   {
     const BSplineSettings & b = s.bspline;
-    Json j{ { "type", "lbfgsb" },
+    Json j{ { "type", b.type==NonrigidOptimizer::LBFGSB?"lbfgsb":b.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd" },
             { "iterations", b.iterations },
             { "evaluations", b.evaluations },
             { "corrections", b.corrections },
             { "cost_convergence_factor", b.costFunctionConvergenceFactor },
             { "projected_gradient_tolerance", b.projectedGradientTolerance } };
     j["bounds_mm"] = b.bound == 2 ? Json{ b.lowerBound, b.upperBound } : Json();
+    if(b.type==NonrigidOptimizer::LBFGS){j["line_search_accuracy"]=b.lineSearchAccuracy;j["default_step_length"]=b.defaultStepLength;}
+    if(b.type==NonrigidOptimizer::RSGD){j["minimum_step"]=b.minimumStep;j["maximum_step"]=b.maximumStep;j["relaxation"]=b.relaxation;}
     return j;
   }
   const LinearOptimizerSettings & l = s.linear;
@@ -472,6 +483,7 @@ inline Json OptimizerJson(const Stage & s)
           { "scales", NameOf(l.scales, ScalesNames()) },
           { "iterations", l.iterations },
           { "gradient_tolerance", l.gradientTolerance } };
+  if(l.type==LinearOptimizer::ConjugateGradient)return j;
   if (l.type == LinearOptimizer::LBFGS)
   {
     j["line_search_accuracy"] = l.lineSearchAccuracy;
@@ -623,6 +635,10 @@ inline Stage ParseStage(const Json & json, const std::string & path)
   }
   detail::ReadMetric(o, s.metric);
   detail::ReadOptimizer(o, s);
+  const bool nonrigid=s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF;
+  const bool rsgd=nonrigid?s.bspline.type==NonrigidOptimizer::RSGD:s.linear.type==LinearOptimizer::RSGD;
+  if(s.metric.GetDerivativeComposition()==DerivativeComposition::NormalizedDirection&&!rsgd)throw ConfigError("normalized_direction is nonconservative and requires rsgd; line-search optimizers require a scalar-objective derivative");
+  try{ValidateOptimizerCompatibility(s);}catch(const std::invalid_argument & e){throw ConfigError(e.what());}
   o.Get("default_pixel_value", s.defaultPixelValue);
   o.Finish();
   return s;
@@ -672,7 +688,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
                       " (expected '" + kConfigSchema + "' version " + std::to_string(kConfigVersion) + ")");
   if(o.Has("calibration"))
   {
-    detail::Object q(o.At("calibration"),o.Path("calibration"));double budget=60,memory=0;unsigned candidates=2,refinements=1;q.Get("budget_seconds",budget);q.Get("memory_limit_mb",memory);q.Get("maximum_candidates",candidates);q.Get("maximum_refinements",refinements);q.Finish();if(!std::isfinite(budget)||budget<=0||!std::isfinite(memory)||memory<0||candidates<1||candidates>3||refinements>1)throw ConfigError("invalid calibration budget/resources/counts");config.calibration={{"budget_seconds",budget},{"memory_limit_mb",memory},{"maximum_candidates",candidates},{"maximum_refinements",refinements}};
+    detail::Object q(o.At("calibration"),o.Path("calibration"));double budget=60,memory=0;unsigned candidates=2,refinements=1;bool optimizers=false,balancing=false;q.Get("consider_optimizers",optimizers);q.Get("consider_balancing",balancing);q.Get("budget_seconds",budget);q.Get("memory_limit_mb",memory);q.Get("maximum_candidates",candidates);q.Get("maximum_refinements",refinements);q.Finish();if(!std::isfinite(budget)||budget<=0||!std::isfinite(memory)||memory<0||candidates<1||candidates>3||refinements>1)throw ConfigError("invalid calibration budget/resources/counts");config.calibration={{"budget_seconds",budget},{"memory_limit_mb",memory},{"maximum_candidates",candidates},{"maximum_refinements",refinements},{"consider_optimizers",optimizers},{"consider_balancing",balancing}};
   }
   if(o.Has("channels"))
   {
@@ -856,8 +872,8 @@ inline void ResolveConfig(Config & config)
     s.metric.cuda = config.backend == "cuda";
     s.metric.cudaAutomatic=config.backend=="auto";
     s.metric.cudaOptions=config.gpu;s.metric.cudaHybrid=config.backend=="hybrid";
-    s.metric.ValidateExecution();
-    if(s.metric.consistentWeights)for(const auto & c:config.registration.channels){auto check=c.metric;check.consistentWeights=true;check.ValidateExecution();}
+    s.metric.ValidateExecution();ValidateOptimizerCompatibility(s,config.registration.symmetric);
+    if(s.metric.consistentWeights||s.metric.balancing.enabled)for(const auto & c:config.registration.channels){auto check=c.metric;check.consistentWeights=true;check.ValidateExecution();}
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
                      !config.registration.channels.empty() || m.label.kappa || std::any_of(m.physical.begin(),m.physical.end(),[](const auto & s){return s.weight!=0;});
@@ -956,6 +972,13 @@ inline Json ConfigJson(const Config & c)
      {"jacobian_step_mm",c.registration.inversion.jacobianStepMM}};
   if(!backward.empty()) result["backward_stages"]=backward;
   return result;
+}
+
+inline Json CompositionJson(const CompositionReport & report)
+{
+ Json weights=Json::object(),cosines=Json::object();for(const auto & item:report.weights){const auto & w=item.second;weights[item.first]={{"value_weight",w.value},{"derivative_weight",w.derivative},{"fixed_factor",w.factor},{"initial_weighted_gradient_norm",w.initialNorm},{"near_zero",w.nearZero}};}
+ for(const auto & item:report.cosines)cosines[item.first]={{"defined",item.second.defined},{"cosine",item.second.defined?Json(item.second.value):Json(nullptr)}};
+ return {{"weights",weights},{"pairwise_gradient_cosines",cosines},{"calibration","fixed at resolution initialization; priors are not automatically reweighted"},{"norm_space","metric parameters; SVF diagnostics precede velocity pullback"}};
 }
 
 } // namespace mplus

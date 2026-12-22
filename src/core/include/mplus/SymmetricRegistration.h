@@ -52,7 +52,8 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
   double consistencyWeight,double sampleSpacing,const TransformType * initial=nullptr,
   const std::vector<PointType> & fp={},const std::vector<PointType> & mp={},DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={})
 {
-  if(!fixed || !moving || sf.kind!=TransformKind::BSpline || sb.kind!=TransformKind::BSpline || sf.levels.empty() || sf.levels.size()!=sb.levels.size())
+  ValidateOptimizerCompatibility(sf,true);ValidateOptimizerCompatibility(sb,true);
+  if(!fixed || !moving || sf.kind!=TransformKind::BSpline || sb.kind!=TransformKind::BSpline || sf.levels.empty() || sf.bspline.type!=sb.bspline.type || sf.bspline.lineSearchAccuracy!=sb.bspline.lineSearchAccuracy || sf.bspline.defaultStepLength!=sb.bspline.defaultStepLength || sf.bspline.minimumStep!=sb.bspline.minimumStep || sf.bspline.maximumStep!=sb.bspline.maximumStep || sf.bspline.relaxation!=sb.bspline.relaxation || sf.levels.size()!=sb.levels.size())
     throw std::invalid_argument("symmetric registration requires one B-spline stage per direction with matching level counts");
   sf.regularization.Validate();sb.regularization.Validate();
   if(sf.metric.derivativeMode || sb.metric.derivativeMode)
@@ -102,18 +103,14 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     cost->fixedPoints=fixedSamples;cost->movingPoints=movingSamples;
     cost->forwardMetric=metric(sf,fixed,moving,fixedLabels,movingLabels,f,fw,fl,level);
     cost->backwardMetric=metric(sb,moving,fixed,movingLabels,fixedLabels,b,bw,bl,level);
-    ConfigureImageChannels(cost->forwardMetric.GetPointer(),forwardChannels,sf.levels[level],f.GetPointer(),nullptr,sf.metric.consistentWeights);ConfigureImageChannels(cost->backwardMetric.GetPointer(),backwardChannels,sb.levels[level],b.GetPointer(),nullptr,sb.metric.consistentWeights);
+    ConfigureImageChannels(cost->forwardMetric.GetPointer(),forwardChannels,sf.levels[level],f.GetPointer(),nullptr,sf.metric.consistentWeights||sf.metric.balancing.enabled);ConfigureImageChannels(cost->backwardMetric.GetPointer(),backwardChannels,sb.levels[level],b.GetPointer(),nullptr,sb.metric.consistentWeights||sb.metric.balancing.enabled);
     const unsigned int nf=f->GetNumberOfParameters(),nb=b->GetNumberOfParameters(),n=nf+nb;
     typename SymmetricCost<TImage>::ParametersType parameters(n);for(unsigned int i=0;i<nf;++i)parameters[i]=f->GetParameters()[i];for(unsigned int i=0;i<nb;++i)parameters[nf+i]=b->GetParameters()[i];
-    auto optimizer=itk::LBFGSBOptimizer::New();optimizer->SetCostFunction(cost);optimizer->MinimizeOn();
+    auto optimizer=std::make_unique<NativeOptimizer>(sf.bspline,n);optimizer->SetCostFunction(cost);
     itk::LBFGSBOptimizer::BoundSelectionType select(n);itk::LBFGSBOptimizer::BoundValueType lower(n),upper(n);
     for(unsigned int i=0;i<n;++i)
     { const auto & settings=i<nf ? sf.bspline:sb.bspline;select[i]=settings.bound;lower[i]=settings.lowerBound;upper[i]=settings.upperBound; }
-    optimizer->SetBoundSelection(select);optimizer->SetLowerBound(lower);optimizer->SetUpperBound(upper);
-    optimizer->SetCostFunctionConvergenceFactor(sf.bspline.costFunctionConvergenceFactor);
-    optimizer->SetProjectedGradientTolerance(sf.bspline.projectedGradientTolerance);
-    optimizer->SetMaximumNumberOfIterations(sf.bspline.iterations);optimizer->SetMaximumNumberOfEvaluations(sf.bspline.evaluations);
-    optimizer->SetMaximumNumberOfCorrections(sf.bspline.corrections);optimizer->SetInitialPosition(parameters);
+    optimizer->SetBounds(select,lower,upper);optimizer->SetInitialPosition(parameters);
     const auto snapshot=[&](const auto & p,double v,unsigned i,const std::string & event){
       if(forwardDebug){auto t=f->Clone();typename BSplineTransform::ParametersType x(nf);for(unsigned k=0;k<nf;++k)x[k]=p[k];t->SetParameters(x);forwardDebug(t,sf.name,level,i,v,event);}
       if(backwardDebug){auto t=b->Clone();typename BSplineTransform::ParametersType x(nb);for(unsigned k=0;k<nb;++k)x[k]=p[nf+k];t->SetParameters(x);backwardDebug(t,sb.name,level,i,v,event);}
@@ -131,7 +128,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
       r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.value=value;r.seconds=seconds;
       r.stopCondition=optimizer->GetStopConditionDescription();r.meshSize=t->GetTransformDomainMeshSize();
       r.execution=m->GetExecutionDescription()+"; CPU inverse consistency and regularization";if(s.metric.diagnostics)r.execution+="; per-direction diagnostics before joint half-weight and consistency";
-      r.cudaStatistics=m->GetCudaStatistics();r.metricDiagnostics=m->GetMetricDiagnosticTerms();
+      r.cudaStatistics=m->GetCudaStatistics();r.metricDiagnostics=m->GetMetricDiagnosticTerms();r.composition=m->GetCompositionReport();
       r.diagnosticsAtReturnedParameters=m->GetMetricDiagnosticParameters()==t->GetParameters();
       r.regularizerCachedBytes=m->regularizer.CachedBytes();
       r.coefficientSize=t->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();

@@ -136,7 +136,7 @@ int main(int argc, char *argv[])
     ("sigma", po::value<double>()->default_value(0.0), "Sigma weight for Normalized Mutual Information (NMI)")
     ("sigmaderivative", po::value<double>()->default_value(0.0), "Sigma derivative for NMI")
     ("nmibins", po::value<int>()->default_value(64), "Number of histogram bins for NMI")
-    ("derivativemode", po::value<int>()->default_value(0), "Derivative merge mode: 0=consistent, 2=main-metric adaptive (mode 1 not allowed for bsplines)")
+    ("derivativemode", po::value<std::string>()->default_value("weighted_sum"), "Derivative composition: weighted_sum or legacy_reference_balance; numeric aliases accepted")
     ("mainmetric", po::value<int>()->default_value(0), "Main metric index for mode 2: 0=MI, 1=NGF, 2=MSE, 3=NC, 4=Label, 5=GD, 6=NMI")
     ("ngfspacing", po::value<std::string>()->default_value("4,4,4"), "NGF spacing per dimension (x,y,z)")
     ("workingresolution", po::value<std::string>()->default_value("0,0,0"),
@@ -351,7 +351,7 @@ int main(int argc, char *argv[])
 	double SIGMADERIVATIVE = vm["sigmaderivative"].as<double>();
 	int    NMIBINS         = vm["nmibins"].as<int>();
 	bool METRICOVERLAP = vm["metric-overlap"].as<bool>();
-	int  DERIVMODE = vm["derivativemode"].as<int>();
+	int  DERIVMODE = static_cast<int>(mplus::ParseDerivativeComposition(vm["derivativemode"].as<std::string>()));
 	int  MAINMETRIC = vm["mainmetric"].as<int>();
 	if (DERIVMODE == 1) {
 		std::cerr << "ERROR: derivativemode=1 (normalized) is not compatible with "

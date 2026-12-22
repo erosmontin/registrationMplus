@@ -102,7 +102,7 @@ int main( int argc, char *argv[] )
         ("transformin,W", po::value<std::string>()->default_value("N"), "Input no rigid transform for transform")
 		("dfltpixelvalue,P", po::value<double>()->default_value(0), "Default pixel value")
 		("verbose,V", po::value<bool>()->default_value(false), "verbose")
-		("derivativemode", po::value<int>()->default_value(0), "Derivative merge mode: 0=consistent, 1=normalized (RSGD), 2=main-metric adaptive")
+		("derivativemode", po::value<std::string>()->default_value("weighted_sum"), "Derivative composition: weighted_sum, normalized_direction (RSGD), legacy_reference_balance; numeric aliases accepted")
 		("mainmetric", po::value<int>()->default_value(0), "Main metric index for mode 2: 0=MI, 1=NGF, 2=MSE, 3=NC, 4=Label, 5=GD, 6=NMI")
 		// ("cir,c", po::value<boost::optional<std::vector<double>>>()->default_value(boost::none, ""), "CR 3D point index (x y z)")
 		// ("CIR,C", po::value<std::vector<double>>()->multitoken()->default_value(boost::none, ""), "CR 3D index index (i j k)")
@@ -246,7 +246,7 @@ int main( int argc, char *argv[] )
 	RegistrationType::Pointer   registration  = RegistrationType::New();
 
 	bool METRICOVERLAP = vm["metric-overlap"].as<bool>();
-	int  DERIVMODE = vm["derivativemode"].as<int>();
+	int  DERIVMODE = static_cast<int>(mplus::ParseDerivativeComposition(vm["derivativemode"].as<std::string>()));
 	int  MAINMETRIC = vm["mainmetric"].as<int>();
 
 	// ── label map options

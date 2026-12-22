@@ -385,6 +385,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     cuda["total_device_bytes"]=cs.totalDeviceBytes;cuda["free_device_bytes_at_initialization"]=cs.freeDeviceBytesAtInitialization;
     cuda["runtime_version"]=cs.runtimeVersion;cuda["driver_version"]=cs.driverVersion;
     d["cuda"]=cuda;
+    if(!r.composition.weights.empty())d["composition"]=nb::module_::import_("json").attr("loads")(mplus::CompositionJson(r.composition).dump());
     if(!r.metricDiagnostics.empty())
     {
       nb::dict terms;
@@ -434,6 +435,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     cuda["total_device_bytes"]=cs.totalDeviceBytes;cuda["free_device_bytes_at_initialization"]=cs.freeDeviceBytesAtInitialization;
     cuda["runtime_version"]=cs.runtimeVersion;cuda["driver_version"]=cs.driverVersion;
     d["cuda"]=cuda;
+    if(!r.composition.weights.empty())d["composition"]=nb::module_::import_("json").attr("loads")(mplus::CompositionJson(r.composition).dump());
     if(!r.metricDiagnostics.empty())
     {
       nb::dict terms;
@@ -501,7 +503,7 @@ NB_MODULE(_mplus, m)
 
   m.def("preset_names", &mplus::PresetNames);
   m.def("calibration_hardware",[](int device){return mplus::CalibrationHardware(device).dump();},"device"_a=0);
-  m.def("calibration_plan",[](const std::string & config,double seconds,double memory,unsigned candidates,unsigned refinements,const std::string & resources){mplus::CalibrationOptions options;options.budgetSeconds=seconds;options.memoryLimitMB=memory;options.maximumCandidates=candidates;options.maximumRefinements=refinements;return mplus::CalibrationPlan(Resolve(config,mplus::Json::parse(resources).value("has_rois",false)),options,mplus::Json::parse(resources)).dump();});
+  m.def("calibration_plan",[](const std::string & config,double seconds,double memory,unsigned candidates,unsigned refinements,const std::string & resources,bool optimizers,bool balancing){mplus::CalibrationOptions options;options.considerOptimizers=optimizers;options.considerBalancing=balancing;options.budgetSeconds=seconds;options.memoryLimitMB=memory;options.maximumCandidates=candidates;options.maximumRefinements=refinements;return mplus::CalibrationPlan(Resolve(config,mplus::Json::parse(resources).value("has_rois",false)),options,mplus::Json::parse(resources)).dump();},"config"_a,"seconds"_a,"memory"_a,"candidates"_a,"refinements"_a,"resources"_a,"consider_optimizers"_a=false,"consider_balancing"_a=false);
   m.def("calibration_score",[](const std::string & report){return mplus::CalibrationScore(mplus::Json::parse(report));});
   m.def("integrate_velocity",[](nb::ndarray<const double, nb::shape<-1,-1,-1,3>,nb::c_contig,nb::device::cpu> u,const Geometry & geometry,unsigned int steps,double minimum)
   {

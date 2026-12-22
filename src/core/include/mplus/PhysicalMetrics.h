@@ -41,6 +41,13 @@ template<class Image> bool Sample(const Image * image,const itk::Point<double,3>
   for(int a=0;a<3;++a){const double rounded=std::round(q[a]);bool knot=std::abs(q[a]-rounded)<1e-10;const int patterns=knot?2:1;for(int side=0;side<patterns;++side){const long lower=knot?long(rounded)-1+side:lo[a];if(lower<first[a]||lower>=last[a])continue;for(int k=0;k<8;++k){typename Image::IndexType index;double w=((k>>a)&1)?1:-1;for(int b=0;b<3;++b){bool up=(k>>b)&1;index[b]=(a==b?lower:lo[b])+up;if(a!=b)w*=up?t[b]:1-t[b];}local[a]+=w*image->GetPixel(index)/(patterns*image->GetSpacing()[a]);}}}
   for(int a=0;a<3;++a)for(int b=0;b<3;++b)result.gradient[a]+=image->GetInverseDirection()[b][a]*local[b];return std::isfinite(result.value);
 }
+// Match ITK linear interpolation's constant extension in its half-voxel support.
+// Callers first test the maintained interpolator's IsInsideBuffer predicate.
+template<class Image> bool SampleClamped(const Image * image,const itk::Point<double,3> & point,Pixel & result)
+{
+ auto q=image->template TransformPhysicalPointToContinuousIndex<double>(point),clamped=q;const auto r=image->GetBufferedRegion();for(int a=0;a<3;++a){if(!std::isfinite(q[a]))return false;clamped[a]=std::clamp(q[a],double(r.GetIndex()[a]),double(r.GetUpperIndex()[a]));}itk::Point<double,3> p;image->TransformContinuousIndexToPhysicalPoint(clamped,p);if(!Sample(image,p,result,true))return false;
+ const auto original=result.gradient;for(int b=0;b<3;++b)if(q[b]<r.GetIndex()[b]||q[b]>r.GetUpperIndex()[b]){double local=0;for(int a=0;a<3;++a)local+=original[a]*image->GetDirection()[a][b];for(int a=0;a<3;++a)result.gradient[a]-=image->GetInverseDirection()[b][a]*local;}return true;
+}
 inline bool MaskInside(const itk::Image<float,3> * mask,const itk::Point<double,3> & p)
 {if(!mask)return true;itk::Index<3> i;mask->TransformPhysicalPointToIndex(p,i);return mask->GetBufferedRegion().IsInside(i)&&std::isfinite(mask->GetPixel(i))&&mask->GetPixel(i)>0;}
 inline void Scatter(const TransformType * transform,const itk::Point<double,3> & point,const itk::Vector<double,3> & force,itk::Array<double> & derivative)
@@ -75,6 +82,7 @@ template<class TImage> class PhysicalMetric
     }return out;
   }
 public:
+  void ScaleWeights(double f){settings.weight*=f;settings.derivative*=f;}
   void SetLandmarkUpstream(const TransformType * t){upstream=t;}
   void SetImageUpstream(const TransformType * t){imageUpstream=t;}
   bool Mapped(const TransformType * transform,const Point & point,Point & out) const

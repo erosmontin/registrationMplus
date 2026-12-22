@@ -189,7 +189,8 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         hardware['has_rois'] = fixed_labels is not None
         native_plan = json.loads(_mplus.calibration_plan(json.dumps(c), budget,
             float(options.get('memory_limit_mb', 0)), int(options.get('maximum_candidates', 2)),
-            int(options.get('maximum_refinements', 1)), json.dumps(hardware)))
+            int(options.get('maximum_refinements', 1)), json.dumps(hardware),
+            bool(options.get('consider_optimizers',False)),bool(options.get('consider_balancing',False))))
         inputs = {'asset_'+str(i):{'path':path,'sha256':digest} for i,(path,digest) in enumerate(assets.items())}
         for key, value in [('fixed',fixed),('moving',moving),('fixed_labels',fixed_labels),('moving_labels',moving_labels)]:
             if value is None: continue

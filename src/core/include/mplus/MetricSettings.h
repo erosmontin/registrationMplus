@@ -1,5 +1,6 @@
 #pragma once
 #include "mplus/DerivativeComposition.h"
+#include "mplus/MetricBalancing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -61,10 +62,14 @@ struct MetricSettings
   // Explicit placement in hybrid mode; otherwise selected from backend policy.
   std::map<std::string,std::string> backends;
   bool diagnostics = false;
+  bool consistentSpatialDerivatives=false; // explicit opt-in; retain validated legacy derivatives by default
+  MetricBalancing balancing;
   bool consistentWeights = false; // opt in; historical independent weights retained
   void ValidateExecution() const
   {
-    for(const auto & s:physical){s.Validate();if(s.Enabled()&&derivativeMode!=0)throw std::invalid_argument("physical metrics require derivative_mode 0");if(consistentWeights&&s.weight!=s.derivative)throw std::invalid_argument("consistent weight_mode requires matching physical metric weights");}
+    if(sampler!=Sampler::Random&&sampler!=Sampler::Stratified&&sampler!=Sampler::Gradient)throw std::invalid_argument("unknown fixed sampling policy");
+    balancing.Validate();if(balancing.enabled&&derivativeMode!=0)throw std::invalid_argument("fixed balancing requires weighted_sum composition");
+    for(const auto & s:physical){s.Validate();if(s.Enabled()&&derivativeMode!=0)throw std::invalid_argument("physical metrics require derivative_mode 0");if((consistentWeights||balancing.enabled)&&s.weight!=s.derivative)throw std::invalid_argument("consistent weight_mode requires matching physical metric weights");}
     for(const auto & item:backends)
     {
       if(item.first!="mi" && item.first!="nmi" && item.first!="mse" && item.first!="ngf" &&
@@ -76,7 +81,7 @@ struct MetricSettings
       if(item.second=="cuda" && (item.first=="huber"||item.first=="charbonnier"||item.first=="lncc"||item.first=="mind"||item.first=="landmark"))throw std::invalid_argument("CUDA unsupported for physical metric "+item.first);
       if(!cudaHybrid) throw std::invalid_argument("metric.backends requires backend hybrid");
     }
-    if(consistentWeights)
+    if(consistentWeights||balancing.enabled)
     {
       if(derivativeMode!=0)throw std::invalid_argument("consistent weight_mode requires derivative_mode 0");
       for(const auto & t:{mi,ngf,mse,gd,nc,nmi})
@@ -153,7 +158,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   if (!metric)
     throw std::invalid_argument("ConfigureMetric: null metric");
   s.ValidateExecution();
-  if constexpr(HasPhysicalMetrics<TMetric>::value)metric->SetPhysicalSettings(s.physical);
+  if constexpr(HasPhysicalMetrics<TMetric>::value){metric->SetSpatialDerivativeConsistency(s.consistentSpatialDerivatives);metric->SetMetricBalancing(s.balancing);metric->SetPhysicalSettings(s.physical);}
   else if(!s.physical.empty())throw std::invalid_argument("physical metrics require shared registration adapter");
   metric->SetHybridExecution(s.cudaHybrid,s.backends);
   metric->SetMetricDiagnostics(s.diagnostics);

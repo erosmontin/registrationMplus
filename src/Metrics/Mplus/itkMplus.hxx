@@ -853,6 +853,7 @@ namespace itk
 	::CacheDerivativeStats(const std::string & name, const DerivativeType & der) const
 	{
 	  this->m_LastDerivativeStats[name] = this->ComputeDerivativeStats(der);
+      if(m_MetricDiagnosticsEnabled)m_ComponentDiagnosticGradients[name]=der;
 	}
 
 	template<class TFixedImage, class TMovingImage>
@@ -869,6 +870,7 @@ namespace itk
       if (m_DerivativeMode == 1 && stats.norm > 1.0e-12)
           scale /= stats.norm;
 	  const double absScale = std::fabs(scale);
+      if(m_MetricDiagnosticsEnabled){auto it=m_ComponentDiagnosticGradients.find(name);if(it!=m_ComponentDiagnosticGradients.end())for(auto & v:it->second)v*=scale;}
 	  const double oldMinimum = stats.minimum;
 	  const double oldMaximum = stats.maximum;
 
@@ -1180,13 +1182,13 @@ namespace itk
 			if (normG > kMinNorm)
 				for (unsigned int i = 0; i < g.size(); ++i) g[i] /= normG;
 
-			const double wA = std::abs(this->m_AlphaDerivative);
-			const double wB = std::abs(this->m_LambdaDerivative);
-			const double wC = std::abs(this->m_NuDerivative);
-			const double wD = std::abs(this->m_RhoDerivative);
-			const double wE = std::abs(this->m_YotaDerivative);
-			const double wF = std::abs(this->m_LabelKappaDerivative);
-			const double wG = std::abs(this->m_SigmaDerivative);
+			const double wA = this->m_AlphaDerivative;
+			const double wB = this->m_LambdaDerivative;
+			const double wC = this->m_NuDerivative;
+			const double wD = this->m_RhoDerivative;
+			const double wE = this->m_YotaDerivative;
+			const double wF = this->m_LabelKappaDerivative;
+			const double wG = this->m_SigmaDerivative;
 
 			derivative = a;
 #pragma omp parallel for
@@ -1204,12 +1206,12 @@ namespace itk
 
 			// rescale to weighted average of original norms
 			double contributionScale = 1.0;
-			const double wSum = wA + wB + wC + wD + wE + wF + wG;
+			const double wSum = std::abs(wA)+std::abs(wB)+std::abs(wC)+std::abs(wD)+std::abs(wE)+std::abs(wF)+std::abs(wG);
 			if (wSum > kMinNorm)
 			{
-				const double avgNorm = (wA * normA + wB * normB + wC * normC
-				                        + wD * normD + wE * normE + wF * normF
-				                        + wG * normG) / wSum;
+				const double avgNorm = (std::abs(wA)*normA + std::abs(wB)*normB + std::abs(wC)*normC
+				                        + std::abs(wD)*normD + std::abs(wE)*normE + std::abs(wF)*normF
+				                        + std::abs(wG)*normG) / wSum;
 				const double mergedNorm = this->ComputeDerivativeNorm(derivative);
 				if (mergedNorm > kMinNorm)
 				{
@@ -1536,11 +1538,11 @@ namespace itk
 		if (!this->m_NCDegenerate)
 		{
 			if (this->m_Yota != 0.0 && this->m_YotaDerivative != 0.0)
-				m_NC->GetValueAndDerivative(parameters, rawValE, rawDerE);
+				this->GetNCValueAndDerivative(parameters, rawValE, rawDerE);
 			else if (this->m_Yota != 0.0)
 				rawValE = m_NC->GetValue(parameters);
 			else if (this->m_YotaDerivative != 0.0)
-				m_NC->GetDerivative(parameters, rawDerE);
+				this->GetNCDerivative(parameters, rawDerE);
 		}
 
 		// Kappa (label metric)
@@ -1619,13 +1621,13 @@ namespace itk
 			double normG = this->ComputeDerivativeNorm(rawDerG);
 			if (normG > kMinNorm) for (unsigned i = 0; i < nParams; ++i) rawDerG[i] /= normG;
 
-			const double wA = std::abs(this->m_AlphaDerivative);
-			const double wB = std::abs(this->m_LambdaDerivative);
-			const double wC = std::abs(this->m_NuDerivative);
-			const double wD = std::abs(this->m_RhoDerivative);
-			const double wE = std::abs(this->m_YotaDerivative);
-			const double wF = std::abs(this->m_LabelKappaDerivative);
-			const double wG = std::abs(this->m_SigmaDerivative);
+			const double wA = this->m_AlphaDerivative;
+			const double wB = this->m_LambdaDerivative;
+			const double wC = this->m_NuDerivative;
+			const double wD = this->m_RhoDerivative;
+			const double wE = this->m_YotaDerivative;
+			const double wF = this->m_LabelKappaDerivative;
+			const double wG = this->m_SigmaDerivative;
 
 			Derivative.SetSize(nParams);
 #pragma omp parallel for
@@ -1634,10 +1636,10 @@ namespace itk
 				              + wD*rawDerD[p] + wE*rawDerE[p] + wF*rawDerF[p]
 				              + wG*rawDerG[p];
 
-			const double wSum = wA + wB + wC + wD + wE + wF + wG;
+			const double wSum = std::abs(wA)+std::abs(wB)+std::abs(wC)+std::abs(wD)+std::abs(wE)+std::abs(wF)+std::abs(wG);
 			if (wSum > kMinNorm) {
-				const double avgNorm = (wA*normA + wB*normB + wC*normC + wD*normD
-				                        + wE*normE + wF*normF + wG*normG) / wSum;
+				const double avgNorm = (std::abs(wA)*normA + std::abs(wB)*normB + std::abs(wC)*normC + std::abs(wD)*normD
+				                        + std::abs(wE)*normE + std::abs(wF)*normF + std::abs(wG)*normG) / wSum;
 				const double mergedNorm = this->ComputeDerivativeNorm(Derivative);
 				if (mergedNorm > kMinNorm) {
 					const double scale = avgNorm / mergedNorm;
@@ -2298,7 +2300,7 @@ namespace itk
 	                const double clampMovingFactor = (std::abs(dMovingRaw) <= dmax) ? 1.0 : 0.0;
 	                if (clampMovingFactor == 0.0) continue;
 
-	                const auto gradVec = gradInterp->Evaluate(movingPt);
+	                const auto gradVec = this->LabelSpatialGradient(L,movingPt);
 	                TransformJacobianType jac(TFixedImage::ImageDimension, nParams);
 	                this->m_Transform->ComputeJacobianWithRespectToParameters(fixedPt, jac);
 	                for (unsigned int j = 0; j < nParams; ++j) {

@@ -262,6 +262,7 @@ int Register(int argc, char ** argv)
                 << " (" << r.regularizationSamples << " samples)  execution: " << r.execution
                 << "  CUDA owned peak " << r.cudaStatistics.peakOwnedBytes << " bytes" << std::endl;
 
+  if(!quiet)for(const auto & r:result.reports)if(!r.composition.weights.empty())std::cout<<"  composition "<<mplus::CompositionJson(r.composition).dump()<<std::endl;
   if(!quiet)for(const auto & r:result.reports)if(!r.metricDiagnostics.empty())
   {
     std::cout<<"  diagnostics: last joint evaluation, at returned parameters="<<r.diagnosticsAtReturnedParameters<<std::endl;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mplus/BSplineInit.h"
+#include "mplus/NativeOptimizer.h"
 #include "mplus/Regularization.h"
 #include "mplus/MetricSettings.h"
 #include "mplus/Pyramid.h"
@@ -33,6 +34,7 @@ namespace mplus
 enum class LinearOptimizer
 {
   RSGD, // itk::RegularStepGradientDescentOptimizer (legacy CLIs)
+  ConjugateGradient, // maintained ITK/VNL nonlinear conjugate gradient
   LBFGS // itk::LBFGSOptimizer (unbounded quasi-Newton)
 };
 
@@ -63,6 +65,8 @@ struct LinearOptimizerSettings
 // Mesh and L-BFGS-B settings of 3DRegBsplines.
 struct BSplineSettings
 {
+  NonrigidOptimizer type=NonrigidOptimizer::LBFGSB;
+  double lineSearchAccuracy=.9,defaultStepLength=1,minimumStep=.01,maximumStep=1,relaxation=.5;
   double gridSpacingMM = 50.0;
   BSplineGridGeometry geometry = BSplineGridGeometry::Legacy;
   unsigned int borderKnots = 5;
@@ -105,6 +109,14 @@ struct Stage
   double defaultPixelValue = 0.0;
 };
 
+inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
+{
+ stage.metric.ValidateExecution();const bool nonlinear=stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF;
+ const bool rsgd=nonlinear?stage.bspline.type==NonrigidOptimizer::RSGD:stage.linear.type==LinearOptimizer::RSGD;
+ if(stage.metric.GetDerivativeComposition()==DerivativeComposition::NormalizedDirection&&(!rsgd||joint))throw std::invalid_argument("normalized_direction requires independent rsgd; it is not a scalar-objective derivative");
+ if(nonlinear&&stage.bspline.type!=NonrigidOptimizer::LBFGSB&&stage.bspline.bound)throw std::invalid_argument("nonrigid bounds require lbfgsb");
+}
+
 struct LevelReport
 {
   std::string stage;
@@ -121,6 +133,7 @@ struct LevelReport
   std::string execution;
   cuda::Statistics cudaStatistics,regularizationCudaStatistics;
   std::map<std::string,std::array<double,3>> metricDiagnostics;
+  CompositionReport composition;
   bool diagnosticsAtReturnedParameters=false;
   std::size_t regularizerCachedBytes=0;
   itk::Vector<double,3> knotSpacingMM{};
@@ -326,6 +339,7 @@ private:
                 TOptimizer * optimizer, const ImageType * moving, const LabelImageType * movingLabels,
                 Result & result) const
   {
+    ValidateOptimizerCompatibility(stage);
     const Level & level = stage.levels[levelIndex];
     const auto fixed = FixedLevel(level);
     const auto movingLevel = MakeLevelImage<ImageType>(moving, level);
@@ -357,7 +371,7 @@ private:
       metric->regularizer.Initialize(dynamic_cast<BSplineTransform *>(transform), m_Fixed,
                                     stage.regularization, m_RegularizationWeights, m_RegularizationLabels);
 
-    ConfigureImageChannels(metric.GetPointer(),m_Channels,level,transform,stage.kind==TransformKind::BSpline?Upstream(result,true).GetPointer():nullptr,stage.metric.consistentWeights);
+    ConfigureImageChannels(metric.GetPointer(),m_Channels,level,transform,stage.kind==TransformKind::BSpline?Upstream(result,true).GetPointer():nullptr,stage.metric.consistentWeights||stage.metric.balancing.enabled);
     auto registration = RegistrationType::New();
     registration->SetMetric(metric);
     registration->SetOptimizer(optimizer);
@@ -413,7 +427,7 @@ private:
     if(stage.regularization.Enabled()) report.execution+="; "+metric->regularizer.ExecutionDescription();
     report.cudaStatistics=metric->GetCudaStatistics();
     report.regularizationCudaStatistics=metric->regularizer.CudaStatistics();
-    report.metricDiagnostics=metric->GetMetricDiagnosticTerms();
+    report.metricDiagnostics=metric->GetMetricDiagnosticTerms();report.composition=metric->GetCompositionReport();
     report.diagnosticsAtReturnedParameters=metric->GetMetricDiagnosticParameters()==last;
     report.regularizerCachedBytes=metric->regularizer.CachedBytes();
     result.reports.push_back(report);
@@ -433,17 +447,19 @@ private:
 
     const LinearOptimizerSettings & s = stage.linear;
     const bool lbfgs = s.type == LinearOptimizer::LBFGS;
-    if (lbfgs && s.scales == ParameterScales::Legacy)
+    const bool lineSearch=s.type!=LinearOptimizer::RSGD;
+    if (lineSearch && s.scales == ParameterScales::Legacy)
       throw std::invalid_argument("Registration: lbfgs needs physical_shift scales");
     const auto scales = s.scales == ParameterScales::PhysicalShift
-                          ? PhysicalShiftScales(transform.GetPointer(), m_Fixed.GetPointer(), lbfgs ? 1 : 2)
+                          ? PhysicalShiftScales(transform.GetPointer(), m_Fixed.GetPointer(), lineSearch ? 1 : 2)
                           : LinearScales(transform, s.translationScale);
     const auto runLevels = [&](auto * optimizer) {
       for (unsigned int l = 0; l < stage.levels.size(); ++l)
         RunLevel(stage, l, transform.GetPointer(), optimizer, m_Moving.GetPointer(), m_MovingLabels.GetPointer(),
                  result);
     };
-    if (lbfgs)
+    if(s.type==LinearOptimizer::ConjugateGradient){auto optimizer=ConfiguredConjugateGradient::New();optimizer->SetScales(scales);optimizer->evaluations=s.iterations;optimizer->gradientTolerance=s.gradientTolerance;runLevels(optimizer.GetPointer());}
+    else if (lbfgs)
     {
       auto optimizer = itk::LBFGSOptimizer::New();
       optimizer->SetScales(scales);
@@ -517,25 +533,8 @@ private:
           m_MovingLabels, current, 0.0);
     }
 
-    auto optimizer = itk::LBFGSBOptimizer::New();
-    optimizer->MinimizeOn();
-    itk::LBFGSBOptimizer::BoundSelectionType select(n);
-    itk::LBFGSBOptimizer::BoundValueType lower(n), upper(n);
-    select.Fill(b.bound);
-    lower.Fill(b.bound == 1 || b.bound == 2 ? b.lowerBound : 0.0);
-    upper.Fill(b.bound == 2 || b.bound == 3 ? b.upperBound : 0.0);
-    optimizer->SetBoundSelection(select);
-    optimizer->SetLowerBound(lower);
-    optimizer->SetUpperBound(upper);
-    optimizer->SetCostFunctionConvergenceFactor(b.costFunctionConvergenceFactor);
-    optimizer->SetProjectedGradientTolerance(b.projectedGradientTolerance);
-    optimizer->SetMaximumNumberOfIterations(b.iterations);
-    optimizer->SetMaximumNumberOfEvaluations(b.evaluations);
-    optimizer->SetMaximumNumberOfCorrections(b.corrections);
-
-    for (unsigned int l = 0; l < stage.levels.size(); ++l)
-      RunLevel(stage, l, transform.GetPointer(), optimizer.GetPointer(), moving.GetPointer(),
-               movingLabels.GetPointer(), result);
+    NativeOptimizer driver(b,n);
+    driver.Visit([&](auto * optimizer){for(unsigned l=0;l<stage.levels.size();++l)RunLevel(stage,l,transform.GetPointer(),optimizer,moving.GetPointer(),movingLabels.GetPointer(),result);});
     result.bsplines.push_back(transform);
   }
 

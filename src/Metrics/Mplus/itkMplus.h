@@ -238,6 +238,9 @@ public:
     // Optional snapshot of the last joint value/gradient evaluation. No extra
     // metric evaluations and no optimizer observer side effects.
     using MetricDiagnostics=std::map<std::string,std::array<double,3>>;
+    auto GetNormalizedCorrelationMetric() const {return m_NC.GetPointer();}
+    const auto & GetMovingDistanceImage(short label) const {return m_MovingDistMaps.at(label);}
+    const std::map<std::string,typename Superclass::DerivativeType> & GetComponentDiagnosticGradients() const {return m_ComponentDiagnosticGradients;}
     void SetMetricDiagnostics(bool enabled) { m_MetricDiagnosticsEnabled=enabled; }
     bool GetMetricDiagnostics() const { return m_MetricDiagnosticsEnabled; }
     const MetricDiagnostics& GetMetricDiagnosticTerms() const { return m_MetricDiagnosticTerms; }
@@ -452,8 +455,10 @@ public:
 			DerivativeType & Derivative) const;
 	void GetMSEDerivative(const ParametersType & parameters,
 			DerivativeType & Derivative) const;
-	void GetNCDerivative(const ParametersType & parameters, DerivativeType & Derivative) const;
+	virtual void GetNCDerivative(const ParametersType & parameters, DerivativeType & Derivative) const;
 	void GetGDDerivative(const ParametersType & parameters, DerivativeType & Derivative) const;
+    virtual void GetNCValueAndDerivative(const ParametersType & p,MeasureType & v,DerivativeType & g) const {m_NC->GetValueAndDerivative(p,v,g);}
+    virtual itk::CovariantVector<double,TFixedImage::ImageDimension> LabelSpatialGradient(LabelPixelType label,const typename Superclass::OutputPointType & point) const {auto g=m_MovingDistGradInterps.at(label)->Evaluate(point);itk::CovariantVector<double,TFixedImage::ImageDimension> out;for(unsigned i=0;i<TFixedImage::ImageDimension;++i)out[i]=g[i];return out;}
 	void GetNMIDerivative(const ParametersType & parameters, DerivativeType & Derivative) const;
 			
 
@@ -551,6 +556,7 @@ protected:
     bool m_CudaAutomatic=false;
     bool m_MetricDiagnosticsEnabled=false;
     mutable MetricDiagnostics m_MetricDiagnosticTerms;
+    mutable std::map<std::string,DerivativeType> m_ComponentDiagnosticGradients;
     mutable ParametersType m_MetricDiagnosticParameters;
     bool m_CudaHybrid=false;
     std::map<std::string,std::string> m_ComponentBackends;
