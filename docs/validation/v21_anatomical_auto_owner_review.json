@@ -1,0 +1,46 @@
+{
+  "synthetic_owner_handoff": "v21-anatomical-auto-01",
+  "frozen_files_verified": 24,
+  "mapping_rms_mm": {
+    "roi_initialized_bspline": 0.5363564166014501,
+    "image_initialized_bspline": 0.6195785801994418,
+    "automatic_roi_returned_initializer": 0.7875597400720872,
+    "automatic_image": null
+  },
+  "zero_sampled_folding": true,
+  "relative_difference_percent": 13.432059509094485,
+  "automatic_roi": {
+    "selected": "requested_screen",
+    "initializer_reused": true,
+    "selected_initializer_mapping_max_difference_mm": 0.0,
+    "initial_dice": [
+      0.9259259259259259,
+      0.9
+    ],
+    "rejected_similarity_dice": [
+      0.6698113207547169,
+      0.5666666666666667
+    ],
+    "fallback": "initialization",
+    "other_candidates": "correlation screen and requested refinement failed incompatible regularized residual B-spline initializer",
+    "screening_score": 0.9100945502213268
+  },
+  "automatic_image": "no acceptable configuration; candidate failed same initializer incompatibility; no map to evaluate",
+  "fix": {
+    "commit": "e800383",
+    "automatic_bspline_initializer": "approximate",
+    "tests": [
+      "build-v21-validation/auto-approximate-test.log (profile assertion passed; fixture assertion had incorrect report key)",
+      "build-v21-validation/auto-approximate-test-corrected.log (scaled upstream similarity and regularized bspline passed)"
+    ],
+    "owner_recovery_pending": true
+  },
+  "dixon_handoff": {
+    "directory": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-dixon-anatomical-final-01",
+    "source_commit": "75ce82bec1074eaa16cb7957082f8e2cad68d6fb",
+    "fingerprints": 21,
+    "plan_sha256": "aa42d047aa60244aa40c3d95b7ce71189ab43653cf7e670d38c54e8cfb3febc4",
+    "status": "prepared_not_executed",
+    "command": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-dixon-anatomical-final-01/run.sh"
+  }
+}

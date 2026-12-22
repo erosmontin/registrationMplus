@@ -1,5 +1,22 @@
 # Mplus v2.1 development instructions
 
+### Owner anatomical results reviewed — corrective profile fix; Dixon prepared
+
+The four-job synthetic batch is complete with frozen hashes verified. The 0.536/
+0.620 mm results are final B-spline maps, not initializer-only errors. Automatic ROI
+returned its 0.78756 mm initializer after correctly rejecting a worse-ROI similarity
+stage; mapping equality was verified from saved maps. Automatic image had no map:
+its candidate and two ROI probes hit the same confirmed incompatible residual
+B-spline/regularization error. Automatic profiles now use the existing approximate
+initializer; a scaled-similarity targeted check passes. No successful jobs were rerun.
+
+The final full-resolution affected Dixon batch is prepared, not run:
+`/data/PROJECTS/mplus-regression/runs/handoffs/v21-dixon-anatomical-final-01/run.sh`.
+See `docs/anatomical_auto_owner_review.md` for ranking, rollback, exact settings,
+limitations and validation status. Freeze features; complete owner quality and
+installed-package release review. Do not merge, tag or publish without approval.
+
+
 ### Anatomical integration handoff — prepared for final owner review
 
 ROI-first selection, best-acceptable returned-state safeguards and bounded simple
