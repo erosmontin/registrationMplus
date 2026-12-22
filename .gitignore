@@ -13,3 +13,4 @@ build*/
 *.o
 *.pyc
 python/mplus_registration.egg-info/
+runs/

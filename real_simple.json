@@ -17,7 +17,7 @@
   "backend": "hybrid",
   "gpu": {
     "device": 0,
-    "memory_limit_mb": 1024
+    "memory_limit_mb": 2048
   },
   "threads": 4,
   "seed": 42,
@@ -38,14 +38,93 @@
       "tissues": {
         "1": {},
         "2": {}
-      }
+      },
+      "continue_after_rejection": true
     }
   },
   "stages": [
     {
+      "name": "roi_guided_rigid",
+      "transform": "rigid",
+      "initializer": "identity",
+      "levels": [
+        {
+          "shrink": 4,
+          "smoothing_mm": 2
+        },
+        {
+          "shrink": 2,
+          "smoothing_mm": 1
+        },
+        {
+          "shrink": 1,
+          "smoothing_mm": 0
+        }
+      ],
+      "metric": {
+        "mi": {
+          "weight": 1,
+          "sampling": 0.2
+        },
+        "label": {
+          "weight": 0.2,
+          "sampling": 0.2
+        },
+        "weight_mode": "consistent",
+        "spatial_derivatives": "consistent",
+        "backends": {
+          "mi": "cpu",
+          "label": "cpu"
+        }
+      },
+      "optimizer": {
+        "iterations": 30,
+        "scales": "physical_shift"
+      }
+    },
+    {
+      "name": "roi_guided_similarity",
+      "transform": "similarity",
+      "initializer": "identity",
+      "levels": [
+        {
+          "shrink": 4,
+          "smoothing_mm": 2
+        },
+        {
+          "shrink": 2,
+          "smoothing_mm": 1
+        },
+        {
+          "shrink": 1,
+          "smoothing_mm": 0
+        }
+      ],
+      "metric": {
+        "mi": {
+          "weight": 1,
+          "sampling": 0.02
+        },
+        "label": {
+          "weight": 0.2,
+          "sampling": 0.02
+        },
+        "weight_mode": "consistent",
+        "spatial_derivatives": "consistent",
+        "backends": {
+          "mi": "cpu",
+          "label": "cpu"
+        }
+      },
+      "optimizer": {
+        "iterations": 30,
+        "scales": "physical_shift"
+      }
+    },
+    {
       "name": "roi_guided_bspline",
       "transform": "bspline",
-      "initializer": "residual",
+      "initializer": "approximate",
       "levels": [
         {
           "shrink": 4,
@@ -68,11 +147,11 @@
       "metric": {
         "mi": {
           "weight": 1,
-          "sampling": 0.2
+          "sampling": 0.02
         },
         "label": {
           "weight": 0.2,
-          "sampling": 0.2
+          "sampling": 0.02
         },
         "weight_mode": "consistent",
         "spatial_derivatives": "consistent",
