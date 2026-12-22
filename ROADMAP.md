@@ -1,5 +1,45 @@
 # Mplus v2.1 development roadmap
 
+## Final milestone RC-O — metric composition and optimizer interoperability
+
+Owner-authorized final scope (2026-12-22). This supersedes earlier feature-freeze
+restrictions only for the work below; no unrelated algorithms/features are authorized.
+Preserve frozen v2.0, existing defaults, accepted implementations and saved results.
+Continue sequentially through independent components, commit locally, and do not
+merge, tag or publish. A preparation/documentation step is not a completion gate.
+
+1. Complete GD/Huber/Charbonnier/MIND diagnosis. Audit every existing metric's
+   normalization, signs, physical geometry/units, interpolation, sampling and boundary
+   conditions. Check individual and composed derivatives at nonzero deformation.
+   Review existing soft-Dice/label/surface functionality before adding anything;
+   avoid duplicate metrics and distinguish QC surfaces from differentiable costs.
+2. Audit all three derivative modes and their mathematical assumptions. Use descriptive
+   C++/JSON/CLI/Nanobind/Pyable names with numeric backward compatibility. Add opt-in
+   fixed per-resolution metric balancing, bounded factors and near-zero protection.
+   Investigate native ITK MultiGradientOptimizerv4; reuse maintained functionality
+   where appropriate. Hold the objective and derivative weights fixed through separate
+   calls, line-search trials and rejected iterations. Include physical priors,
+   multimodal channels and actual CPU/CUDA placement in composition checks.
+3. Review maintained ITK5 optimizers before custom work. Extend linear and nonrigid
+   selection, preserving defaults. Enforce/document a compatibility matrix covering
+   optimizers, combination strategies and fixed/reproducible sampling. Distinguish
+   nonconservative direction heuristics from derivatives of scalar objectives.
+4. Optional diagnostics: individual values, raw/effective gradient norms and weights,
+   pairwise gradient cosines with undefined zero-norm cases explicit. Extend the
+   existing finite-budget/hardware-aware calibration to consider optimizer and
+   balancing choices without unrestricted searches or hidden default changes.
+5. Short known-deformation synthetic checks only during development, including
+   nonzero finite differences, split/joint call order, rejected trials, convergence,
+   mapping error, Jacobians, runtime and memory. Reuse prior successes. Prepare one
+   immutable resumable owner batch for affected configurations; no Oxford cohort,
+   completed Dixon registrations, patient runs or exhaustive parameter tuning.
+
+Completion requires implementation, mathematical/API audit, short targeted evidence,
+documented limitations/compatibility, and a prepared owner handoff. Expensive tests
+remain owner-run; do not launch/poll them. Existing corrective handoffs/results are
+preserved and not silently replaced or assumed completed.
+
+
 Current owner-directed feature-completion sequence (authoritative; supersedes
 older order, routine approval gates and v2.2 deferrals below):
 
