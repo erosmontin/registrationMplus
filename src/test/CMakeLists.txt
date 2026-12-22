@@ -85,3 +85,7 @@ add_executable(image_channels_cuda_regression image_channels_cuda_regression.cxx
 target_link_libraries(image_channels_cuda_regression PRIVATE Mplus::core)
 set_target_properties(image_channels_cuda_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME image_channels_cuda_regression COMMAND image_channels_cuda_regression)
+add_executable(corrective_metric_regression corrective_metric_regression.cxx)
+target_link_libraries(corrective_metric_regression PRIVATE Mplus::core)
+set_target_properties(corrective_metric_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME corrective_metric_regression COMMAND corrective_metric_regression)

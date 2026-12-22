@@ -21,6 +21,8 @@ int main()
   auto good=stage;good.bspline.lowerBound=good.bspline.upperBound=0;reg.AddStage(good);
   reg.AddStage(stage);auto result=reg.Run();Require(result.fallbacks.size()==1,"bad stage did not report rollback");
   phantom::Point p;p.Fill(0);Require(result.transform->TransformPoint(p).EuclideanDistanceTo(p)==0,"rollback lost last accepted transform");
+  for(double x:{-10.,0.,10.})for(double y:{-10.,0.,10.})for(double z:{-10.,0.,10.}){p[0]=x;p[1]=y;p[2]=z;Require(result.transform->TransformPoint(p).EuclideanDistanceTo(p)==0,"rollback altered accepted mapping away from center");}
+  Require(mplus::EvaluateDeformationQuality(result.transform,image,s,labels,"returned",labels).accepted,"returned rollback map fails quality");
   Require(result.quality.size()==3&&result.quality[1].accepted&&!result.quality.back().accepted,"rejected checkpoint missing from audit");
   Require(result.reports.size()==2&&!result.reports.front().checkpointRejected&&result.reports.back().checkpointRejected,"rejected optimizer work not retained");
   auto badInitial=itk::AffineTransform<double,3>::New();badInitial->SetIdentity();badInitial->Translate(itk::Vector<double,3>({{12,12,12}}));

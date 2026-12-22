@@ -321,10 +321,10 @@ public:
   void SetPhysicalMovingImage(const TImage * image,const TransformType * t){physicalSource=image;imageUpstream=t;}
   void Initialize() override
   {
-    Superclass::Initialize();physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),physicalSource?physicalSource.GetPointer():this->GetMovingImage(),s,physicalMask,physicalWeights,physicalMovingMask);physical.back().SetLandmarkUpstream(landmarkUpstream);physical.back().SetImageUpstream(imageUpstream);}
+    Superclass::Initialize();physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),physicalSource?physicalSource.GetPointer():this->GetMovingImage(),s,physicalMask,physicalWeights,physicalMovingMask,this->GetComputeOverlap()?this->GetOverlapPaddingMM():0);physical.back().SetLandmarkUpstream(landmarkUpstream);physical.back().SetImageUpstream(imageUpstream);}
   }
   std::string GetExecutionDescription() const
-  {auto out=Superclass::GetExecutionDescription();for(const auto & s:physicalSettings)if(s.Enabled())out+="; CPU "+s.kind+" (physical sparse derivatives; CUDA unsupported)";for(const auto & c:channels)out+="; channel "+c.name+": "+c.metric->GetExecutionDescription();return out;}
+  {auto out=Superclass::GetExecutionDescription();if(this->m_Rho!=0||this->m_RhoDerivative!=0)out+="; GD minimizes negative ITK similarity; full-grid central differences cost 2P+1 image evaluations per value/gradient";for(const auto & s:physicalSettings)if(s.Enabled())out+="; CPU "+s.kind+" (physical sparse derivatives; CUDA unsupported)";for(const auto & c:channels)out+="; channel "+c.name+": "+c.metric->GetExecutionDescription();return out;}
   cuda::Statistics GetCudaStatistics() const
   {
     auto total=Superclass::GetCudaStatistics();bool found=total.device>=0;

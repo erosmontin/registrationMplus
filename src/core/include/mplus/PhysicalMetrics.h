@@ -80,7 +80,7 @@ public:
   bool Mapped(const TransformType * transform,const Point & point,Point & out) const
   {out=transform->TransformPoint(point);if(imageUpstream){if(!DefinedAt(imageUpstream,out))return false;out=imageUpstream->TransformPoint(out);}return true;}
   void Initialize(const TImage * f,const TImage * m,const PhysicalMetricSettings & s,
-    const itk::Image<float,3> * fixedMask=nullptr,const itk::Image<float,3> * weights=nullptr,const itk::Image<float,3> * maskMoving=nullptr)
+    const itk::Image<float,3> * fixedMask=nullptr,const itk::Image<float,3> * weights=nullptr,const itk::Image<float,3> * maskMoving=nullptr,double insetMM=0)
   {
     s.Validate();settings=s;fixed=f;moving=m;movingMask=maskMoving;sites.clear();mass=0;if(!s.Enabled())return;if(!f||!m)throw std::invalid_argument("physical metric requires images");
     if(s.kind=="landmark"){landmarkWeights.clear();for(unsigned i=0;i<s.fixedPoints.size();++i){const auto & p=s.fixedPoints[i];double w=(physical_metric_detail::MaskInside(fixedMask,p)&&physical_metric_detail::MaskInside(maskMoving,s.movingPoints[i]))?1:0;if(weights){Pixel v;if(!physical_metric_detail::Sample(weights,p,v,false)||v.value<0)throw std::invalid_argument("landmark spatial weights require nonnegative covered points");w*=v.value;}landmarkWeights.push_back(w);mass+=w;}if(mass<=0)throw std::invalid_argument("no weighted landmarks");return;}
@@ -89,7 +89,7 @@ public:
     const auto offsets=Offsets();const long stride=std::max(1L,long(std::round(std::cbrt(1./s.sampling))));
     for(itk::ImageRegionConstIteratorWithIndex<TImage> it(f,f->GetLargestPossibleRegion());!it.IsAtEnd();++it)
     {
-      const auto index=it.GetIndex();bool selected=true;for(int a=0;a<3;++a)selected=selected&&(index[a]-f->GetLargestPossibleRegion().GetIndex()[a])%stride==0;if(!selected)continue;Site site;f->TransformIndexToPhysicalPoint(index,site.center);site.weight=1;Pixel pixel;
+      const auto index=it.GetIndex();bool selected=true;for(int a=0;a<3;++a){const auto region=f->GetLargestPossibleRegion();const long inset=static_cast<long>(std::ceil(std::max(0.,insetMM)/f->GetSpacing()[a]));selected=selected&&index[a]>=region.GetIndex()[a]+inset&&index[a]<=region.GetUpperIndex()[a]-inset&&(index[a]-region.GetIndex()[a])%stride==0;}if(!selected)continue;Site site;f->TransformIndexToPhysicalPoint(index,site.center);site.weight=1;Pixel pixel;
       if(!physical_metric_detail::MaskInside(fixedMask,site.center))continue;
       if(weights){if(!physical_metric_detail::Sample(weights,site.center,pixel,false)||!std::isfinite(pixel.value)||pixel.value<0)throw std::invalid_argument("spatial contribution image must cover fixed samples and be finite nonnegative");site.weight=pixel.value;}if(site.weight==0)continue;
       if(s.kind=="lncc")
