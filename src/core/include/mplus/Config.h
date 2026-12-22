@@ -256,7 +256,7 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
     term.Get("weight",s.weight);s.derivative=s.weight;term.Get("derivative",s.derivative);term.Get("sampling",s.sampling);
     term.Get("delta",s.delta);term.Get("epsilon",s.epsilon);term.Get("radius_mm",s.radiusMM);term.Get("step_mm",s.stepMM);term.Get("descriptor_mm",s.descriptorMM);term.Get("outside_penalty",s.outside);
     for(const auto & key:{"fixed_points_mm","moving_points_mm"})if(term.Has(key)){const auto & points=term.At(key);if(!points.is_array())throw ConfigError(term.Path(key)+": expected point array");auto & set=std::string(key)=="fixed_points_mm"?s.fixedPoints:s.movingPoints;for(const auto & p:points){if(!p.is_array()||p.size()!=3)throw ConfigError(term.Path(key)+": expected Nx3");itk::Point<double,3> point;for(int a=0;a<3;++a)point[a]=p[a].get<double>();set.push_back(point);}}
-    term.Mark("fixed_points_mm");term.Mark("moving_points_mm");term.Finish();s.Validate();m.physical.push_back(s);
+    term.Mark("fixed_points_mm");term.Mark("moving_points_mm");term.Finish();s.Validate();m.physical.erase(std::remove_if(m.physical.begin(),m.physical.end(),[&](const auto & old){return old.kind==s.kind;}),m.physical.end());m.physical.push_back(s);
   }
 
   if (o.Has("label"))
@@ -706,7 +706,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
           t.Get("minimum_jacobian",c.minimumJacobian);t.Get("maximum_fold_fraction",c.maximumFoldFraction);t.Get("maximum_mean_strain",c.maximumMeanStrain);t.Finish();
         }
       }
-      q.Get("jacobian_step_mm",s.jacobianStepMM);q.Get("maximum_fold_fraction",s.maximumFoldFraction);q.Get("minimum_jacobian",s.minimumJacobian);q.Get("maximum_mean_strain",s.maximumMeanStrain);
+      q.Get("jacobian_step_mm",s.jacobianStepMM);q.Get("maximum_fold_fraction",s.maximumFoldFraction);q.Get("minimum_jacobian",s.minimumJacobian);q.Get("maximum_mean_strain",s.maximumMeanStrain);q.Get("minimum_mapped_fraction",s.minimumMappedFraction);
       q.Get("bone_jacobian_floor",s.boneJacobianFloor);q.Get("maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction);
       q.Get("maximum_bone_mean_strain",s.maximumBoneMeanStrain);q.Get("bone_labels",s.boneLabels);q.Finish();s.Validate();
     }
@@ -890,7 +890,7 @@ inline Json QualityJson(const DeformationQualitySettings & s)
     {"minimum_dice",c.minimumDice},{"maximum_hd95_mm",c.maximumHD95MM},{"maximum_assd_mm",c.maximumASSDMM},
     {"minimum_volume_ratio",c.minimumVolumeRatio},{"maximum_volume_ratio",c.maximumVolumeRatio},{"maximum_shape_change",c.maximumShapeChange},
     {"minimum_jacobian",c.minimumJacobian},{"maximum_fold_fraction",c.maximumFoldFraction},{"maximum_mean_strain",c.maximumMeanStrain}};
-  return {{"minimum_jacobian",s.minimumJacobian},{"maximum_mean_strain",s.maximumMeanStrain},{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
+  return {{"minimum_mapped_fraction",s.minimumMappedFraction},{"minimum_jacobian",s.minimumJacobian},{"maximum_mean_strain",s.maximumMeanStrain},{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
     {"maximum_fold_fraction",s.maximumFoldFraction},{"bone_jacobian_floor",s.boneJacobianFloor},
     {"maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction},{"maximum_bone_mean_strain",s.maximumBoneMeanStrain},{"bone_labels",s.boneLabels}};
 }
@@ -906,7 +906,7 @@ inline Json QualityJson(const DeformationQualityReport & r)
       {"dice",q.dice},{"hd95_mm",q.hd95MM},{"assd_mm",q.assdMM},{"volume_ratio_warped_to_native_moving",q.volumeRatio},{"normalized_shape_change",q.shapeChange}};
     auto it=r.tissueDeformation.find(label);if(it!=r.tissueDeformation.end())tissues[std::to_string(label)]["deformation"]=region(it->second);
   }
-  return {{"tissues",tissues},{"checkpoint",r.checkpoint},{"direction",r.direction},{"accepted",r.accepted},{"reason",r.reason},{"domain",region(r.domain)},{"bones",bones},
+  return {{"mapping_samples",r.mappingSamples},{"mapping_inside",r.mappingInside},{"mapped_fraction",r.mappingSamples?Json(double(r.mappingInside)/r.mappingSamples):Json(nullptr)},{"mapping_scope","foreground labels when supplied, otherwise reference domain"},{"tissues",tissues},{"checkpoint",r.checkpoint},{"direction",r.direction},{"accepted",r.accepted},{"reason",r.reason},{"domain",region(r.domain)},{"bones",bones},
     {"scope","sampled physical voxel centers; no global topology guarantee"}};
 }
 

@@ -35,7 +35,8 @@ public:
     std::vector<ConsistencyReport> consistency;
     std::string backwardKind="not_requested";
   };
-  void SetPairSettings(const PairSettings & s) { settings=s;for(auto & c:settings.channels)c.Load();Base::SetChannels(settings.channels); }
+  void SetChannels(const std::vector<ImageChannel> & channels){Base::SetChannels(channels);settings.channels=Base::GetChannels();}
+  void SetPairSettings(const PairSettings & s) { settings=s;SetChannels(settings.channels); }
   void SetFixedImage(const TImage * x) { fixed=x; Base::SetFixedImage(x); }
   void SetMovingImage(const TImage * x) { moving=x; Base::SetMovingImage(x); }
   void SetFixedLabels(const LabelImageType * x) { fixedLabels=x; Base::SetFixedLabels(x); }
@@ -53,9 +54,11 @@ public:
     if(settings.debug.enabled)
     {
       if(!fixed||!moving)throw std::invalid_argument("debug requires fixed and moving images");
-      auto sink=std::make_shared<DebugSnapshots<TImage>>(settings.debug);sink->AddDomain("forward",fixed,moving,fixedLabels,movingLabels);
-      if(settings.symmetric||settings.bidirectional)sink->AddDomain("backward",moving,fixed,movingLabels,fixedLabels);
-      auto copy=*this;copy.settings.debug.enabled=false;copy.SetDebugObserver(sink->Observer("forward"));
+      settings.debug.Validate();auto copy=*this;copy.settings.debug.enabled=false;std::shared_ptr<DebugSnapshots<TImage>> sink;
+      try{sink=std::make_shared<DebugSnapshots<TImage>>(settings.debug);sink->AddDomain("forward",fixed,moving,fixedLabels,movingLabels);if(settings.symmetric||settings.bidirectional)sink->AddDomain("backward",moving,fixed,movingLabels,fixedLabels);}
+      catch(const std::invalid_argument &){throw;}
+      catch(const std::exception & e){std::cerr<<"Mplus debug output disabled before optimization: "<<e.what()<<'\n';sink.reset();return copy.Run();}
+      copy.SetDebugObserver(sink->Observer("forward"));
       if(settings.symmetric||settings.bidirectional)copy.backwardDebug=sink->Observer("backward");
       auto identity=itk::IdentityTransform<double,3>::New();sink->Emit("forward",initial?initial.GetPointer():identity.GetPointer(),"initialization",0,0,NAN,"initialization");
       auto result=copy.Run();sink->Emit("forward",result.transform,"returned",0,0,NAN,"termination");
@@ -170,7 +173,7 @@ public:
     if(settings.quality.enabled)
     {
       const auto assess=[&](const TransformType * t,const TImage * domain,const LabelImageType * labels,const std::string & direction){
-        auto report=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction,direction=="forward"?movingLabels.GetPointer():fixedLabels.GetPointer());
+        auto report=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction,direction=="forward"?movingLabels.GetPointer():fixedLabels.GetPointer(),direction=="forward"?moving.GetPointer():fixed.GetPointer());
         out.quality.push_back(report);if(settings.quality.reject)RequireDeformationQuality(report);
       };
       assess(out.transform,fixed,!settings.quality.tissues.empty()?fixedLabels.GetPointer():(forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer()),"forward");
@@ -194,7 +197,7 @@ private:
     const auto assess=[&](Result & candidate,const std::string & checkpoint){
       bool ok=true;
       auto evaluate=[&](const TransformType * t,const TImage * domain,const LabelImageType * labels,const LabelImageType * other,const std::string & direction){
-        auto q=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction,other);q.checkpoint=checkpoint;ok=ok&&q.accepted;history.push_back(q);
+        auto q=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction,other,direction=="forward"?moving.GetPointer():fixed.GetPointer());q.checkpoint=checkpoint;ok=ok&&q.accepted;history.push_back(q);
       };
       evaluate(candidate.transform,fixed,!settings.quality.tissues.empty()?fixedLabels.GetPointer():(forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer()),movingLabels,"forward");
       if(settings.symmetric||settings.bidirectional){if(!candidate.backward)return false;evaluate(candidate.backward,moving,!settings.quality.tissues.empty()?movingLabels.GetPointer():(backwardLabels?backwardLabels.GetPointer():movingLabels.GetPointer()),fixedLabels,"backward");}

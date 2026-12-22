@@ -11,7 +11,7 @@ struct DeformationQualitySettings
 {
   bool enabled=false,reject=true,rollback=false;
   std::map<short,TissueQualityCriteria> tissues;
-  double minimumJacobian=-1e30,maximumMeanStrain=1e30;
+  double minimumJacobian=-1e30,maximumMeanStrain=1e30,minimumMappedFraction=0;
   double spacingMM=4,jacobianStepMM=.01,maximumFoldFraction=0;
   double boneJacobianFloor=.3,maximumBoneCompressedFraction=1,maximumBoneMeanStrain=1e30;
   std::vector<short> boneLabels{1,2};
@@ -21,6 +21,7 @@ struct DeformationQualitySettings
     if(rollback && (!enabled || !reject))throw std::invalid_argument("quality rollback requires enabled/reject true");
     if(!std::isfinite(minimumJacobian)||!std::isfinite(maximumMeanStrain)||maximumMeanStrain<0)throw std::invalid_argument("invalid global Jacobian/strain criterion");
     const auto fraction=[](double x){return std::isfinite(x)&&x>=0&&x<=1;};
+    if(!fraction(minimumMappedFraction))throw std::invalid_argument("invalid minimum_mapped_fraction");
     if(!std::isfinite(spacingMM)||spacingMM<=0||!std::isfinite(jacobianStepMM)||jacobianStepMM<=0 ||
        !fraction(maximumFoldFraction)||!fraction(maximumBoneCompressedFraction)||
        !std::isfinite(boneJacobianFloor)||boneJacobianFloor<=0||
@@ -40,6 +41,7 @@ struct QualityRegion
 struct DeformationQualityReport
 {
   std::string direction,reason,checkpoint;
+  std::size_t mappingSamples=0,mappingInside=0;
   bool accepted=true;
   QualityRegion domain;
   std::map<short,QualityRegion> bones,tissueDeformation;
@@ -47,8 +49,9 @@ struct DeformationQualityReport
 };
 inline DeformationQualityReport EvaluateDeformationQuality(const TransformType * transform,
   const itk::ImageBase<3> * reference,const DeformationQualitySettings & settings,
-  const itk::Image<short,3> * labels=nullptr,const std::string & direction="forward",const QualityLabels * movingLabels=nullptr)
+  const itk::Image<short,3> * labels=nullptr,const std::string & direction="forward",const QualityLabels * movingLabels=nullptr,const itk::ImageBase<3> * movingDomain=nullptr)
 {
+  if(settings.minimumMappedFraction>0&&!movingDomain)throw std::invalid_argument("mapped coverage criterion requires moving image domain");
   settings.Validate();DeformationQualityReport report;report.direction=direction;
   if(!transform||!reference)throw std::invalid_argument("deformation_quality requires transform and domain");
   if((settings.maximumBoneCompressedFraction<1 || settings.maximumBoneMeanStrain<1e30) && !labels)
@@ -73,6 +76,9 @@ inline DeformationQualityReport EvaluateDeformationQuality(const TransformType *
       strain=std::sqrt(strain);
     }
     add(report.domain,determinant,strain);
+    if(settings.minimumMappedFraction>0 && (!labels||(labelAt->IsInsideBuffer(point)&&labelAt->Evaluate(point)!=0)))
+    {++report.mappingSamples;if(DefinedAt(transform,point)){const auto mapped=transform->TransformPoint(point);itk::ContinuousIndex<double,3> q;movingDomain->TransformPhysicalPointToContinuousIndex(mapped,q);const auto r=movingDomain->GetLargestPossibleRegion();bool inside=true;for(int a=0;a<3;++a)inside=inside&&std::isfinite(q[a])&&q[a]>=r.GetIndex()[a]-1e-8&&q[a]<=r.GetUpperIndex()[a]+1e-8;report.mappingInside+=inside;}}
+
     if(labels)
     {
       if(!labelAt->IsInsideBuffer(point))throw std::invalid_argument("deformation_quality label image does not cover samples");
@@ -82,6 +88,7 @@ inline DeformationQualityReport EvaluateDeformationQuality(const TransformType *
     }
   }
   const auto fail=[&](const std::string & why){report.accepted=false;if(!report.reason.empty())report.reason+="; ";report.reason+=why;};
+  if(settings.minimumMappedFraction>0 && (!report.mappingSamples||double(report.mappingInside)/report.mappingSamples<settings.minimumMappedFraction))fail("mapped image/foreground coverage threshold");
   if(!report.domain.samples || report.domain.nonfinite)fail("empty/undefined/nonfinite domain samples");
   if(report.domain.minimumJacobian<settings.minimumJacobian || report.domain.MeanStrain()>settings.maximumMeanStrain)fail("domain Jacobian/strain threshold");
   if(report.domain.FoldFraction()>settings.maximumFoldFraction)fail("domain folding fraction "+std::to_string(report.domain.FoldFraction()));

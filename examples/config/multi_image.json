@@ -1,0 +1,19 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "backend": "hybrid",
+  "preset": "similarity+bspline",
+  "channels": [
+    {
+      "name": "T2",
+      "fixed": "fixed_t2.nii.gz",
+      "moving": "moving_t2.nii.gz",
+      "weight": 0.5,
+      "metric": {
+        "mi": {
+          "weight": 1
+        }
+      }
+    }
+  ]
+}

@@ -171,7 +171,8 @@ public:
   }
   void SetRegularizationWeights(const BSplineRegularizer::WeightImage * image) { m_RegularizationWeights = image; }
   void SetRegularizationLabels(const BSplineRegularizer::LabelImage * image) { m_RegularizationLabels = image; }
-  void SetChannels(const std::vector<ImageChannel> & channels){m_Channels=channels;}
+  void SetChannels(const std::vector<ImageChannel> & channels){m_Channels=channels;for(auto & c:m_Channels)c.Load();}
+  const std::vector<ImageChannel> & GetChannels() const {return m_Channels;}
   void SetDebugObserver(DebugObserver observer) { m_DebugObserver=std::move(observer); }
   DebugObserver GetDebugObserver() const {return m_DebugObserver;}
   void AddStage(const Stage & stage) { m_Stages.push_back(stage); }
@@ -350,12 +351,13 @@ private:
     }
 
     if(!stage.metric.physical.empty()&&stage.kind==TransformKind::BSpline)metric->SetLandmarkUpstream(Upstream(result,true));
+    if(stage.kind==TransformKind::BSpline&&std::any_of(stage.metric.physical.begin(),stage.metric.physical.end(),[](const auto & s){return s.Enabled()&&s.kind!="landmark";})){auto total=Upstream(result,true);if(total->GetNumberOfTransforms())metric->SetPhysicalMovingImage(MakeLevelImage<TImage>(m_Moving,level),total);}
     metric->regularizer.SetCudaExecution(CudaRegularizationRequested(stage.metric),stage.metric.cudaAutomatic||stage.metric.cudaHybrid,stage.metric.cudaOptions);
     if (stage.regularization.Enabled())
       metric->regularizer.Initialize(dynamic_cast<BSplineTransform *>(transform), m_Fixed,
                                     stage.regularization, m_RegularizationWeights, m_RegularizationLabels);
 
-    ConfigureImageChannels(metric.GetPointer(),m_Channels,level,transform,stage.kind==TransformKind::BSpline?Upstream(result,true).GetPointer():nullptr);
+    ConfigureImageChannels(metric.GetPointer(),m_Channels,level,transform,stage.kind==TransformKind::BSpline?Upstream(result,true).GetPointer():nullptr,stage.metric.consistentWeights);
     auto registration = RegistrationType::New();
     registration->SetMetric(metric);
     registration->SetOptimizer(optimizer);

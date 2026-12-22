@@ -1,3 +1,4 @@
+from _optional import current_pyable
 """Short shared-interface gate; no patient registration or parameter tuning."""
 import copy
 import sys
@@ -20,6 +21,7 @@ class DeformationQuality(unittest.TestCase):
             with self.assertRaises(Exception):
                 mplus.resolve_config({'registration': {'deformation_quality': options}})
 
+    @unittest.skipUnless(current_pyable(), "matching optional Pyable integration unavailable")
     def test_tissue_rollback(self):
         from pyable import Imaginable
         f, _ = fixture()
@@ -37,9 +39,10 @@ class DeformationQuality(unittest.TestCase):
         resolved = mplus.resolve_config(c)
         self.assertTrue(resolved['registration']['deformation_quality']['rollback'])
         self.assertEqual(resolved['registration']['deformation_quality']['tissues']['1']['minimum_dice'], .9)
-        _, _, result = Imaginable(image=f.to_sitk()).registerTo(
-            Imaginable(image=f.to_sitk()), backend='mplus', config=c, labels=roi.to_sitk(),
-            other_labels=roi.to_sitk(), return_result=True)
+        with self.assertWarnsRegex(RuntimeWarning, 'Mplus fallback'):
+            _, _, result = Imaginable(image=f.to_sitk()).registerTo(
+                Imaginable(image=f.to_sitk()), backend='mplus', config=c, labels=roi.to_sitk(),
+                other_labels=roi.to_sitk(), return_result=True)
         self.assertEqual(len(result.pair_report['fallbacks']), 1)
         self.assertEqual([q['accepted'] for q in result.pair_report['deformation_quality']], [True, True, False])
         self.assertTrue(result.reports[-1]['checkpoint_rejected'])
@@ -63,6 +66,7 @@ class DeformationQuality(unittest.TestCase):
             with self.assertRaises(Exception):
                 mplus.resolve_config({'registration': {'deformation_quality': bad_quality}})
 
+    @unittest.skipUnless(current_pyable(), "matching optional Pyable integration unavailable")
     def test_pyable_gate_preserves_trajectory(self):
         from pyable import Imaginable
         f, m = fixture()

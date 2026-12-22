@@ -102,7 +102,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     cost->fixedPoints=fixedSamples;cost->movingPoints=movingSamples;
     cost->forwardMetric=metric(sf,fixed,moving,fixedLabels,movingLabels,f,fw,fl,level);
     cost->backwardMetric=metric(sb,moving,fixed,movingLabels,fixedLabels,b,bw,bl,level);
-    ConfigureImageChannels(cost->forwardMetric.GetPointer(),forwardChannels,sf.levels[level],f.GetPointer());ConfigureImageChannels(cost->backwardMetric.GetPointer(),backwardChannels,sb.levels[level],b.GetPointer());
+    ConfigureImageChannels(cost->forwardMetric.GetPointer(),forwardChannels,sf.levels[level],f.GetPointer(),nullptr,sf.metric.consistentWeights);ConfigureImageChannels(cost->backwardMetric.GetPointer(),backwardChannels,sb.levels[level],b.GetPointer(),nullptr,sb.metric.consistentWeights);
     const unsigned int nf=f->GetNumberOfParameters(),nb=b->GetNumberOfParameters(),n=nf+nb;
     typename SymmetricCost<TImage>::ParametersType parameters(n);for(unsigned int i=0;i<nf;++i)parameters[i]=f->GetParameters()[i];for(unsigned int i=0;i<nb;++i)parameters[nf+i]=b->GetParameters()[i];
     auto optimizer=itk::LBFGSBOptimizer::New();optimizer->SetCostFunction(cost);optimizer->MinimizeOn();
@@ -130,7 +130,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
       r.size=m->GetFixedImage()->GetLargestPossibleRegion().GetSize();
       r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.value=value;r.seconds=seconds;
       r.stopCondition=optimizer->GetStopConditionDescription();r.meshSize=t->GetTransformDomainMeshSize();
-      r.execution=m->GetExecutionDescription()+"; CPU inverse consistency and regularization";
+      r.execution=m->GetExecutionDescription()+"; CPU inverse consistency and regularization";if(s.metric.diagnostics)r.execution+="; per-direction diagnostics before joint half-weight and consistency";
       r.cudaStatistics=m->GetCudaStatistics();r.metricDiagnostics=m->GetMetricDiagnosticTerms();
       r.diagnosticsAtReturnedParameters=m->GetMetricDiagnosticParameters()==t->GetParameters();
       r.regularizerCachedBytes=m->regularizer.CachedBytes();

@@ -81,6 +81,9 @@ def _worker(path):
               'roi_measures_available': bool(tissues), 'reports': r.reports, 'pair_report': r.pair_report,
               'elapsed_seconds': time.monotonic()-start, 'peak_rss_mb': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
               'fingerprint': _fingerprint(), 'evaluation': 'common physical ~4mm anti-aliased fixed grid, squared NCC proxy'}
+    if not tissues and denominator<=0:
+        report['acceptable']=False
+        report['rejection']='no defined image-quality proxy and no ROI measures'
     if tissues:
         report.update(overlap_score=float(np.mean([t['dice'] for t in tissues])),
                       assd_mm=float(np.mean([t['assd_mm'] for t in tissues])),
@@ -194,6 +197,11 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
             path = root/(key+'.nii.gz')
             sitk.WriteImage(image, str(path))
             inputs[key] = {'path':str(path), 'sha256':_hash(path)}
+        for candidate in native_plan['candidates']:
+            for phase in ('screen','refine'):
+                generated=candidate[phase]
+                generated['outputs']={}
+                generated.setdefault('inputs',{}).update({key:inputs[key]['path'] for key in ('fixed','moving','fixed_labels','moving_labels') if key in inputs})
         if fixed_labels is not None:
             labels = sitk.GetArrayFromImage(sitk.ReadImage(inputs['fixed_labels']['path']))
             moving_roi = sitk.GetArrayFromImage(sitk.ReadImage(inputs['moving_labels']['path']))
@@ -218,12 +226,14 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         job_dir = root/name
         job_dir.mkdir(exist_ok=True)
         result_path,job_path = job_dir/'result.json',job_dir/'job.json'
-        if time.monotonic() >= deadline and not result_path.exists(): return None
+        if time.monotonic() >= deadline and not result_path.exists() and not result_path.with_suffix('.h5').exists(): return None
         job = {'config':configuration,'inputs':plan['inputs'],'result':str(result_path),'fingerprint':request['fingerprint']}
         if job_path.exists() and json.loads(job_path.read_text()) != job: raise ValueError('immutable job config changed')
         _json(job_path,job)
         state['consumed_seconds']=old_consumed+time.monotonic()-begin
-        if result_path.exists():
+        if name=='cuda_probe_screen' and not completed.get('requested_screen',{}).get('acceptable'):
+            execution={'returncode':None,'rejection':'CPU reference failed quality; CUDA probe not launched','sampled_peak_rss_mb':0,'log':None,'skipped':True}
+        elif result_path.exists():
             recovered=json.loads(result_path.read_text())
             if recovered.get('fingerprint')!=request['fingerprint']: raise ValueError('saved job result fingerprint changed')
             execution={'returncode':0,'rejection':None,'sampled_peak_rss_mb':recovered.get('peak_rss_mb',0),'log':str(job_path.with_suffix('.log')),'recovered_completed_worker':True}
@@ -231,6 +241,8 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
             if interrupted.get('job')==str(job_path) and 'finished_wall_utc' in recovered:
                 used=interrupted.get('consumed_before_job',0)+recovered['finished_wall_utc']-interrupted.get('started_wall_utc',recovered['finished_wall_utc'])
                 if used>budget:execution['rejection']='time_budget_exhausted_before_recovery'
+        elif result_path.with_suffix('.h5').exists():
+            execution={'returncode':None,'rejection':'saved_transform_without_complete_report; retained without repeating registration','sampled_peak_rss_mb':0,'log':str(job_path.with_suffix('.log'))}
         else:
             execution = _execute(job_path,deadline,plan['native']['memory_limit_mb'],state,state_path)
         result = json.loads(result_path.read_text()) if result_path.exists() else {'acceptable':False}

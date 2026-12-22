@@ -21,6 +21,7 @@ int main()
   s.maximumFoldFraction=1;r=mplus::EvaluateDeformationQuality(t,image,s);Require(r.accepted,"explicit fold allowance ignored");
   s.maximumBoneCompressedFraction=0;rejected=false;try{mplus::EvaluateDeformationQuality(t,image,s);}catch(const std::invalid_argument &){rejected=true;}Require(rejected,"missing bone labels ignored");
   labels->FillBuffer(0);r=mplus::EvaluateDeformationQuality(t,image,s,labels);Require(!r.accepted,"missing configured bones silently pass");
+  s.maximumBoneCompressedFraction=1;s.maximumBoneMeanStrain=1e30;s.maximumFoldFraction=0;s.minimumMappedFraction=.5;t->SetIdentity();t->Translate(itk::Vector<double,3>({{100,0,0}}));r=mplus::EvaluateDeformationQuality(t,image,s,nullptr,"forward",nullptr,image);Require(!r.accepted&&r.mappingInside==0&&r.domain.folds==0,"rigid escape from FOV accepted");
   std::cout<<"Physical rigid-motion, strain/compression, folds, missing labels and explicit rejection checks passed\n";
  }catch(const std::exception & e){std::cerr<<e.what()<<'\n';return 1;}
 }

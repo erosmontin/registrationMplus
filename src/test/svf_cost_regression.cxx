@@ -12,6 +12,7 @@ int main()
   mplus::Stage s;s.kind=mplus::TransformKind::SVF;s.name="svf";s.metric.mi.weight=s.metric.mi.derivative=0;s.metric.mse.weight=s.metric.mse.derivative=1;s.metric.mse.sampling=1;s.metric.threads=1;s.metric.overlapPaddingMM=2;
   s.bspline.gridSpacingMM=12;s.bspline.borderKnots=1;s.bspline.geometry=mplus::BSplineGridGeometry::ExactSpacing;s.levels={{2,0},{1,0}};
   s.regularization.bending=.02;s.regularization.rigidity=.03;s.regularization.labelWeights[1]={2,3};s.regularization.labelWeights[2]={.4,.2};s.svf.squaringSteps=3;
+  for(const std::string kind:{"huber","charbonnier","lncc","mind","landmark"}){mplus::PhysicalMetricSettings t;t.kind=kind;t.weight=t.derivative=.1;t.sampling=.125;itk::Point<double,3> p;p.Fill(0);t.fixedPoints={p};p[0]=1;t.movingPoints={p};s.metric.physical.push_back(t);}
   // A nonidentity rotation exercises the upstream physical chain rule.
   auto upstream=itk::AffineTransform<double,3>::New();upstream->SetIdentity();itk::Matrix<double,3,3> rotation;rotation.SetIdentity();rotation[0][0]=rotation[1][1]=std::cos(.03);rotation[0][1]=-std::sin(.03);rotation[1][0]=std::sin(.03);upstream->SetMatrix(rotation);itk::Vector<double,3> translation;translation.Fill(.07);upstream->SetTranslation(translation);
   auto reverse=itk::AffineTransform<double,3>::New();upstream->GetInverse(reverse);

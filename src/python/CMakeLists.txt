@@ -18,6 +18,7 @@ install(FILES ${PROJECT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.md DESTINATION mplus/
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/licenses/ DESTINATION mplus/licenses COMPONENT python)
 
 if(BUILD_TESTING)
+  set(MPLUS_PYABLE_SOURCE "" CACHE PATH "Optional matching Pyable source for integration tests")
   add_test(NAME python_api COMMAND ${Python_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests -v)
-  set_tests_properties(python_api PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_BINARY_DIR}/python;MPLUS_CLI=$<TARGET_FILE:mplus>")
+  set_tests_properties(python_api PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_BINARY_DIR}/python:${MPLUS_PYABLE_SOURCE};MPLUS_CLI=$<TARGET_FILE:mplus>")
 endif()

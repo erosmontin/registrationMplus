@@ -1,3 +1,4 @@
+from _optional import current_pyable
 """Bounded native snapshot integration; one existing small phantom, no patients."""
 import copy
 import json
@@ -8,6 +9,7 @@ import numpy as np
 import mplus
 
 class DebugSnapshots(unittest.TestCase):
+    @unittest.skipUnless(current_pyable(), "matching optional Pyable integration unavailable")
     def test_shared_drivers(self):
         from pyable import Imaginable
         from mplus.animate import animate

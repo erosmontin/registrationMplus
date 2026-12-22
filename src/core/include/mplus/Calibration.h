@@ -2,6 +2,12 @@
 #include "mplus/Config.h"
 #include <thread>
 #include <sstream>
+#include <filesystem>
+#include <cerrno>
+#ifndef _WIN32
+#include <unistd.h>
+#include <sys/wait.h>
+#endif
 namespace mplus
 {
 struct CalibrationOptions
@@ -37,7 +43,7 @@ inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const
   base.threads=std::min(base.threads,hardware.value("cpu_threads",1u));base.registration.debug.enabled=false;
   // Collect failed quality checks instead of hiding them behind a rollback.
   base.registration.quality.enabled=true;base.registration.quality.reject=false;base.registration.quality.rollback=false;
-  base.registration.quality.maximumFoldFraction=0;base.registration.quality.minimumJacobian=std::max(.1,base.registration.quality.minimumJacobian);base.registration.quality.maximumMeanStrain=std::min(1.,base.registration.quality.maximumMeanStrain);
+  base.registration.quality.maximumFoldFraction=0;base.registration.quality.minimumMappedFraction=std::max(.5,base.registration.quality.minimumMappedFraction);base.registration.quality.minimumJacobian=std::max(.1,base.registration.quality.minimumJacobian);base.registration.quality.maximumMeanStrain=std::min(1.,base.registration.quality.maximumMeanStrain);
   std::vector<std::pair<std::string,Config>> candidates{{"requested",base}};
   auto smooth=base;for(auto & s:smooth.stages)if(s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF){s.regularization.bending=std::max(.05,4*s.regularization.bending);s.regularization.rigidity=std::max(.01,4*s.regularization.rigidity);}candidates.push_back({"smooth",smooth});
   bool eligible=requested=="auto"&&hardware.value("cuda_available",false)&&!base.registration.symmetric&&std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline;});
@@ -64,4 +70,27 @@ inline double CalibrationScore(const Json & report)
   score-=.005*report.value("assd_mm",0.)+.1*report.value("shape_change",0.)+.1*std::abs(report.value("log_volume_ratio",0.))+.05*report.value("strain",0.);
   score-=.02*report.value("time_fraction",0.)+.02*report.value("memory_fraction",0.);return score;
 }
+// Full file-based C++ entry point; reuse the Python coordinator rather than
+// introducing a second registration/calibration algorithm. Explicit owner call.
+inline Json CalibrateFiles(const std::string & fixed,const std::string & moving,Config configuration,
+  const std::string & output,const CalibrationOptions & options,const std::string & python="python3",
+  const std::string & fixedLabels="",const std::string & movingLabels="",bool resume=false)
+{
+#ifdef _WIN32
+  throw std::runtime_error("calibration orchestration currently requires POSIX; native planning remains available");
+#else
+  options.Validate();if(fixed.empty()||moving.empty()||output.empty()||fixedLabels.empty()!=movingLabels.empty())throw std::invalid_argument("calibration requires input/output paths and corresponding optional ROIs");
+  configuration.calibration={{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",options.memoryLimitMB},{"maximum_candidates",options.maximumCandidates},{"maximum_refinements",options.maximumRefinements}};configuration.inputs.fixed=fixed;configuration.inputs.moving=moving;if(!fixedLabels.empty()){configuration.inputs.fixedLabels=fixedLabels;configuration.inputs.movingLabels=movingLabels;}ResolveConfig(configuration);
+  const auto root=std::filesystem::absolute(output);std::filesystem::create_directories(root);const auto request=root/"request_config.json";const auto json=ConfigJson(configuration);
+  if(std::filesystem::exists(request)){std::ifstream stream(request);Json previous;stream>>previous;if(previous!=json)throw std::invalid_argument("immutable calibration request changed");}
+  else{std::ofstream stream(request);stream<<json.dump(2)<<'\n';if(!stream)throw std::runtime_error("cannot write calibration request");}
+  std::vector<std::string> arguments{python,"-m","mplus.calibration",fixed,moving,"--output",root.string(),"--config",request.string()};
+  if(!fixedLabels.empty()){arguments.insert(arguments.end(),{"--fixed-labels",fixedLabels,"--moving-labels",movingLabels});}if(resume)arguments.push_back("--resume");
+  std::vector<char *> raw;for(auto & a:arguments)raw.push_back(a.data());raw.push_back(nullptr);
+  const auto child=fork();if(child<0)throw std::runtime_error("cannot start calibration coordinator");if(child==0){execvp(raw[0],raw.data());_exit(127);}int status;while(waitpid(child,&status,0)<0)if(errno!=EINTR)throw std::runtime_error("cannot wait for calibration coordinator");
+  if(!WIFEXITED(status)||(WEXITSTATUS(status)!=0&&WEXITSTATUS(status)!=2))throw std::runtime_error("calibration coordinator failed; inspect retained logs and Python installation");
+  std::ifstream stream(root/"quality_report.json");Json result;stream>>result;if(!stream)throw std::runtime_error("calibration did not produce quality_report.json");return result;
+#endif
+}
+
 }

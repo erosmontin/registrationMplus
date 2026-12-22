@@ -1,5 +1,6 @@
 #pragma once
 #include <sstream>
+#include "itkIdentityTransform.h"
 #include "mplus/Consistency.h"
 #include "mplus/TransformOps.h"
 #include "itkSparseTransformJacobian.h"
@@ -116,7 +117,7 @@ struct FlowTrace
 };
 inline SpatialMatrix ExactSpatialJacobian(const TransformType * transform,const PhysicalPoint & x)
 {
-  if(!transform){SpatialMatrix j;j.SetIdentity();return j;}
+  if(!transform||dynamic_cast<const itk::IdentityTransform<double,3> *>(transform)){SpatialMatrix j;j.SetIdentity();return j;}
   if(!DefinedAt(transform,x))throw std::invalid_argument("SVF upstream transform does not cover required physical domain");
   if(const auto * l=dynamic_cast<const LinearTransform *>(transform))return l->GetMatrix();
   if(const auto * b=dynamic_cast<const BSplineTransform *>(transform))return SplineDifferential{b}.Jacobian(x);

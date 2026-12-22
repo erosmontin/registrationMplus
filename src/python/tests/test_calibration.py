@@ -53,9 +53,20 @@ class Calibration(unittest.TestCase):
             gpu=next(j for j in result['jobs'] if j['name']=='cuda_probe_screen')
             self.assertFalse(gpu['acceptable'])
             self.assertEqual(gpu['cpu_cuda_mapping_max_mm'],1)
+        def failed_reference(job_path,deadline,memory,state,state_path):
+            if 'cuda_probe' in str(job_path): raise AssertionError('invalid CPU trajectory was accelerated')
+            job=json.loads(Path(job_path).read_text());workflow._json(job['result'],{'acceptable':False,'elapsed_seconds':.1})
+            return {'returncode':0,'rejection':None,'sampled_peak_rss_mb':100,'log':'mock'}
+        with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=failed_reference) as worker:
+            result=mplus.calibrate(f,f,c,output=directory)
+            self.assertEqual(worker.call_count,1)
+            gpu=next(j for j in result['jobs'] if j['name']=='cuda_probe_screen')
+            self.assertTrue(gpu['execution']['skipped'])
+
 
     def test_recover_completed_worker_without_repeating(self):
         f=mplus.Image(np.ones((4,4,4),dtype='float32'))
+        roi=mplus.Image(np.ones((4,4,4),dtype='int16'))
         resources={'cpu_threads':1,'ram_available_bytes':1024*1048576,'cuda_available':False}
         def interrupted(job_path,deadline,memory,state,state_path):
             job=json.loads(Path(job_path).read_text())
@@ -67,11 +78,31 @@ class Calibration(unittest.TestCase):
         c={'calibration':{'budget_seconds':5,'maximum_candidates':1,'maximum_refinements':0}}
         with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=interrupted) as worker:
             with self.assertRaisesRegex(RuntimeError,'interruption'):
-                mplus.calibrate(f,f,c,output=directory)
-            result=mplus.calibrate(f,f,c,output=directory,resume=True)
+                mplus.calibrate(f,f,c,output=directory,fixed_labels=roi,moving_labels=roi)
+            result=mplus.calibrate(f,f,c,output=directory,resume=True,fixed_labels=roi,moving_labels=roi)
+            selected=json.loads(Path(result['selected_config']).read_text())
+            self.assertTrue(Path(selected['inputs']['fixed_labels']).is_file())
+            self.assertEqual(selected['outputs'],{})
             self.assertEqual(worker.call_count,1)
             self.assertEqual(result['selected_job'],'requested_screen')
             self.assertTrue(result['jobs'][0]['execution']['recovered_completed_worker'])
+
+    def test_orphan_transform_is_not_registered_again(self):
+        f=mplus.Image(np.ones((4,4,4),dtype='float32'))
+        resources={'cpu_threads':1,'ram_available_bytes':1024*1048576,'cuda_available':False}
+        def interrupted(job_path,deadline,memory,state,state_path):
+            job=json.loads(Path(job_path).read_text())
+            Path(job['result']).with_suffix('.h5').write_bytes(b'retained transform')
+            state['running']={'pid':99999999,'job':str(job_path)}
+            workflow._json(state_path,state)
+            raise RuntimeError('simulated interruption')
+        c={'calibration':{'budget_seconds':5,'maximum_candidates':1,'maximum_refinements':0}}
+        with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=interrupted) as worker:
+            with self.assertRaisesRegex(RuntimeError,'interruption'):mplus.calibrate(f,f,c,output=directory)
+            result=mplus.calibrate(f,f,c,output=directory,resume=True)
+            self.assertEqual(worker.call_count,1)
+            self.assertEqual(result['status'],'no_acceptable_configuration')
+            self.assertIn('saved_transform_without_complete_report',result['jobs'][0]['execution']['rejection'])
 
     def test_worker_deadline(self):
         original=subprocess.Popen

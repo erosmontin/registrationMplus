@@ -318,16 +318,24 @@ public:
   void AddChannel(const std::string & name,double weight,Self * child){channels.push_back({name,weight,child});}
   void SetPhysicalSettings(const std::vector<PhysicalMetricSettings> & settings){physicalSettings.clear();for(const auto & s:settings)if(s.Enabled())physicalSettings.push_back(s);}
   void SetLandmarkUpstream(const TransformType * t){landmarkUpstream=t;}
+  void SetPhysicalMovingImage(const TImage * image,const TransformType * t){physicalSource=image;imageUpstream=t;}
   void Initialize() override
   {
-    Superclass::Initialize();physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),this->GetMovingImage(),s,physicalMask,physicalWeights,physicalMovingMask);physical.back().SetLandmarkUpstream(landmarkUpstream);}
+    Superclass::Initialize();physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),physicalSource?physicalSource.GetPointer():this->GetMovingImage(),s,physicalMask,physicalWeights,physicalMovingMask);physical.back().SetLandmarkUpstream(landmarkUpstream);physical.back().SetImageUpstream(imageUpstream);}
   }
   std::string GetExecutionDescription() const
   {auto out=Superclass::GetExecutionDescription();for(const auto & s:physicalSettings)if(s.Enabled())out+="; CPU "+s.kind+" (physical sparse derivatives; CUDA unsupported)";for(const auto & c:channels)out+="; channel "+c.name+": "+c.metric->GetExecutionDescription();return out;}
+  cuda::Statistics GetCudaStatistics() const
+  {
+    auto total=Superclass::GetCudaStatistics();bool found=total.device>=0;
+    for(const auto & c:channels){const auto s=c.metric->GetCudaStatistics();if(s.device<0)continue;if(!found){total=s;found=true;continue;}
+      total.peakOwnedBytes+=s.peakOwnedBytes;total.uploadedBytes+=s.uploadedBytes;total.downloadedBytes+=s.downloadedBytes;total.allocations+=s.allocations;total.evaluations+=s.evaluations;total.uploadMS+=s.uploadMS;total.computeMS+=s.computeMS;total.downloadMS+=s.downloadMS;if(total.device!=s.device){total.device=-2;total.deviceName="multiple CUDA devices";total.totalDeviceBytes=0;total.freeDeviceBytesAtInitialization=0;total.computeMajor=0;total.computeMinor=0;}}
+    return total;
+  }
   double ChannelValue(const ParametersType & p,DerivativeType * gradient=nullptr) const
   {double value=0;for(const auto & c:channels){double term;if(gradient){DerivativeType g;c.metric->GetValueAndDerivative(p,term,g);double norm=0;for(unsigned i=0;i<g.Size();++i){(*gradient)[i]+=c.weight*g[i];norm+=g[i]*g[i];}if(this->GetMetricDiagnostics())this->AddMetricDiagnostic("channel/"+c.name,c.weight*term,std::sqrt(norm),c.weight*std::sqrt(norm));}else term=c.metric->GetValue(p);value+=c.weight*term;}return value;}
   double PhysicalValue(const ParametersType & p,DerivativeType * g=nullptr) const
-  {if(physical.empty())return 0;this->m_Transform->SetParameters(p);double value=0;for(unsigned i=0;i<physical.size();++i){const auto before=(g&&this->GetMetricDiagnostics())?*g:DerivativeType{};double term=physical[i].Evaluate(this->m_Transform,g);value+=term;if(g&&this->GetMetricDiagnostics()){double norm=0;for(unsigned j=0;j<g->Size();++j)norm+=std::pow((*g)[j]-before[j],2);this->AddMetricDiagnostic(physicalSettings[i].kind,term,std::sqrt(norm),std::sqrt(norm));}}return value;}
+  {if(physical.empty())return 0;this->m_Transform->SetParameters(p);double value=0;for(unsigned i=0;i<physical.size();++i){const auto before=(g&&this->GetMetricDiagnostics())?*g:DerivativeType{};double term=physical[i].Evaluate(this->m_Transform,g);value+=term;if(g&&this->GetMetricDiagnostics()){double norm=0;for(unsigned j=0;j<g->Size();++j)norm+=std::pow((*g)[j]-before[j],2);double rawNorm;if(physicalSettings[i].derivative!=0)rawNorm=std::sqrt(norm)/physicalSettings[i].derivative;else{DerivativeType raw(g->Size());raw.Fill(0);physical[i].Evaluate(this->m_Transform,&raw,true);double n=0;for(auto v:raw)n+=v*v;rawNorm=std::sqrt(n);}this->AddMetricDiagnostic(physicalSettings[i].kind,term,rawNorm,std::sqrt(norm));}}return value;}
   MeasureType GetValue(const ParametersType & p) const override
   { return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p)+ChannelValue(p); }
   void GetDerivative(const ParametersType & p, DerivativeType & g) const override
@@ -343,7 +351,7 @@ public:
 private:
   struct Channel {std::string name;double weight;typename Self::Pointer metric;};std::vector<Channel> channels;
   itk::Image<float,3>::ConstPointer physicalMask,physicalWeights,physicalMovingMask;
-  std::vector<PhysicalMetricSettings> physicalSettings;std::vector<PhysicalMetric<TImage>> physical;TransformType::ConstPointer landmarkUpstream;
+  std::vector<PhysicalMetricSettings> physicalSettings;std::vector<PhysicalMetric<TImage>> physical;typename TImage::ConstPointer physicalSource;TransformType::ConstPointer landmarkUpstream,imageUpstream;
 protected:
   RegularizedMetric() = default;
 };

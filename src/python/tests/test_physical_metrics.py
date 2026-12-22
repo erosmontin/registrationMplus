@@ -1,9 +1,11 @@
+from _optional import current_pyable
 """Short configuration and combined native-objective checks, one small phantom."""
 import unittest
 import numpy as np
 import mplus
 
 class PhysicalMetrics(unittest.TestCase):
+    @unittest.skipUnless(current_pyable(), "matching optional Pyable integration unavailable")
     def test_native_and_pyable(self):
         from pyable import Imaginable
         z,y,x=np.mgrid[-1:1:16j,-1:1:16j,-1:1:16j]

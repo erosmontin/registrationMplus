@@ -16,7 +16,9 @@ def animate(directory, output, fps=4, direction='forward'):
         if record['direction'] != direction:
             continue
         stem = record['stem']
-        volume = sitk.GetArrayFromImage(sitk.ReadImage(str(directory / (stem + '_warped.nii.gz'))))
+        native = sitk.ReadImage(str(directory / (stem + '_warped.nii.gz')))
+        volume = sitk.GetArrayFromImage(native)
+        spacing = native.GetSpacing()[::-1]
         grid = sitk.GetArrayFromImage(sitk.ReadImage(str(directory / (stem + '_grid.nii.gz'))))
         labels_path = directory / (stem + '_labels.nii.gz')
         labels = sitk.GetArrayFromImage(sitk.ReadImage(str(labels_path))) if labels_path.exists() else None
@@ -33,7 +35,12 @@ def animate(directory, output, fps=4, direction='forward'):
                 for label, color in ((1, [240, 80, 60]), (2, [80, 150, 250])):
                     selected = labels[sl] == label
                     rgb[selected] = (.6 * rgb[selected] + .4 * np.array(color)).astype('uint8')
-            panel = Image.fromarray(np.flipud(rgb)).resize((256, 256))
+            axes = [d for d in range(3) if d != axis]
+            height, width = gray.shape[0] * spacing[axes[0]], gray.shape[1] * spacing[axes[1]]
+            scale = 256 / max(height, width)
+            tile = Image.fromarray(np.flipud(rgb)).resize((max(1, round(width * scale)), max(1, round(height * scale))))
+            panel = Image.new('RGB', (256, 256))
+            panel.paste(tile, ((256-tile.width)//2, (256-tile.height)//2))
             panels.append(panel)
         canvas = Image.new('RGB', (768, 282))
         for i, panel in enumerate(panels):

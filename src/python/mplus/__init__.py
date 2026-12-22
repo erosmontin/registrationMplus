@@ -21,7 +21,7 @@ from ._mplus import CONFIG_SCHEMA, CONFIG_VERSION, ConfigError, Transform, __ver
 from . import _mplus
 
 __all__ = ["VectorField", "integrate_velocity", "Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
-           "jacobian_determinants", "round_trip_errors", "invert_transform", "displacement_field", "displacement_transform", "read_transform", "to_sitk_transform", "preset_names", "__version__"]
+           "jacobian_determinants", "round_trip_errors", "invert_transform", "displacement_field", "displacement_transform", "read_transform", "to_sitk_transform", "preset_names", "__version__", "calibrate", "hardware_info"]
 
 _IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 _LABEL_DTYPE = np.int16
@@ -131,6 +131,8 @@ def _image(value) -> Image:
         return Image(value)
     if hasattr(value, "GetSpacing") and hasattr(value, "GetDirection"):
         return Image.from_sitk(value)
+    if hasattr(value, "getImage"):
+        return Image.from_sitk(value.getImage())
     raise TypeError(f"expected mplus.Image, numpy.ndarray or SimpleITK.Image, got {type(value).__name__}")
 
 
