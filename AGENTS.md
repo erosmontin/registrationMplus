@@ -1,23 +1,84 @@
 # Mplus v2.1 development instructions
 
-## Current owner priorities — v2.1 release candidate
+## Current owner strategy — feature completion before final audit
 
-Implement sequentially: (1) ROI-aware tissue-specific overlap/surface/shape/volume/
-strain/Jacobian quality control and explicit rollback to last acceptable checkpoint;
-(2) confirmed symmetric/SVF correctness/resource fixes with topology guards intact;
-(3) historical debug images with accepted-iteration/anatomical-motion/level adaptive
-snapshots and animation; (4) bounded hardware-aware low-resolution screening and
-progressive calibration, rejecting unacceptable anatomy and exporting reusable
-JSON/provenance; (5) integration/release candidate. Full GPU coverage is NOT a
-v2.1 release requirement. Preserve validated CUDA work; unresolved paths remain
-explicitly experimental and excluded from automatic preference. No unrestricted
-search, completed-run repetitions or patient/Oxford runs by agent. Short tests only;
-longer validation is immutable/resumable owner-run, never polled. Keep simple shared
-C++/JSON/CLI/Nanobind/Pyable paths. Preserve v2.0; no merge/tag/publish without approval.
-Owner NGF/spatial results reviewed: CUDA priors accepted for numerical implementation;
-NGF trajectory still FAIL1.3876mm, experimental/auto CPU. Anatomy and RAM limitations
-remain. Continue authorized RC priorities; do not repeat completed experiments.
+This section is authoritative for v2.1 and supersedes conflicting historical
+milestone order, routine approval stops, v2.0 feature-freeze carryovers and earlier
+v2.2 deferrals below. Preserve the validated v2.0 branch and accepted work. Complete
+features before comprehensive optimization/validation. Do not reopen a completed
+development milestone unless a confirmed defect affects subsequent implementation.
+Keep unresolved limitations explicit; successful process exit is not anatomical,
+derivative, trajectory-parity or topology acceptance.
 
+The owner completed real-image Dixon benchmarks at multiple resolutions. The latest
+2.5 mm batch, `runs/dixon-lowres-05`, completed all 18 registration configurations
+successfully. Saved results demonstrate CUDA acceleration for this hardware and
+workload; folding, NGF trajectory parity, memory and other limitations remain open.
+These are single-run exploratory results, not general performance or quality claims.
+Preserve all cached runs; never repeat completed patient registrations.
+
+Complete the following **sequentially**, preserving implementations already complete:
+
+1. Symmetric/SVF robustness and memory efficiency, with GPU acceleration where
+   practical. Preserve integration derivatives, inverse consistency and mandatory
+   discrete topology guards. Complete GPU coverage is not a release requirement.
+2. ROI-aware acceptance and automatic last-acceptable rollback, including configurable
+   tissue-specific anatomical and surface criteria: overlap, HD95/ASSD in mm, shape,
+   volume, strain and Jacobians. Preserve existing passing code and audit every
+   rejection/fallback; do not silently return an unacceptable initialization.
+3. Historical debug visualization, adaptive accepted-iteration/anatomical-motion/
+   multiresolution snapshots and animation generation. Support warped images/labels,
+   displacement, Jacobians and deformed grids; preserve the optimization trajectory
+   and negligible disabled overhead, with configurable resolution/path/frame budget.
+4. Additional metrics, implemented and committed independently: LNCC; MIND or
+   MIND-SSC; robust SSD with Huber and Charbonnier losses; physical landmark distance.
+   These are now authorized v2.1 work, superseding the previous v2.2 reservation.
+5. Multi-image registration with one shared transformation, independent image
+   geometries, per-channel metrics, masks, metric weights and spatially varying
+   contributions. Keep physical-space correspondence, normalization and derivatives
+   explicit; avoid resampling assumptions that require identical channel grids.
+6. Hardware-aware automatic calibration from fixed/moving images, optional
+   corresponding ROIs, available compute/memory and a user-defined time budget.
+   Use bounded low-resolution screening/progressive refinement; reject unacceptable
+   deformation rather than maximize Dice alone. Return reusable JSON configurations,
+   quality reports and full provenance; report unavailable ROI measures explicitly.
+
+Maintain mathematical consistency, physical coordinates, composed transforms,
+minimization signs, parameter ordering, value/derivative weighting and existing
+scientific defaults. Preserve simple C++, JSON, CLI, Nanobind and Pyable interfaces,
+CPU-only builds and honest cpu/cuda/hybrid/auto placement. Unsupported GPU components
+must be reported as CPU fallback or explicit failure, never claimed accelerated.
+Prefer maintained ITK5 implementations when suitable; avoid unnecessary dependencies
+and duplicated computational paths. Hardware portability and conservative memory
+management remain required; experimental CUDA NGF stays excluded from automatic
+preference until matching evidence supports acceptance.
+
+Testing during implementation: add short targeted correctness tests per feature,
+check analytical derivatives with finite differences, and reuse one small synthetic
+phantom. Agent tests/registrations expected to exceed 30 seconds normally become immutable,
+resumable owner-run scripts with structured results/logs/provenance. No repeated
+patient registrations, extensive tuning, exhaustive matrices or prolonged GPU tests.
+Commit each completed component independently. Continue to the next milestone
+without waiting for approval unless a genuine blocking issue is encountered;
+unresolved experimental paths do not indefinitely block independent feature work.
+Do not wait or poll while the owner runs expensive validation.
+
+After implementation, perform a dedicated final audit of:
+
+- Mathematical objectives and derivative correctness; metric normalization and
+  combined gradient scaling.
+- Transform composition/coordinate conventions; interpolation, boundary conditions
+  and sampling; multiresolution and B-spline refinement.
+- CPU/GPU numerical consistency, actual execution placement and memory management.
+- Symmetric registration, SVF integration and Jacobians/topology guards.
+- ROI rollback correctness and calibration methodology.
+- API consistency, usability and documentation across all interfaces.
+
+Prepare a final **resumable owner-run benchmark covering all supported metrics and
+transformation families**, with immutable configurations, structured quality/runtime/
+memory/Jacobian/termination reports and reused historical evidence where applicable.
+Preparing this benchmark does not authorize the agent to execute patient runs.
+Stop for owner approval before merging, tagging or publishing.
 
 Read `readme.md`, `ROADMAP.md` and the canonical testing-workspace instructions
 at `/data/PROJECTS/mplus-regression/AGENTS.md`. These owner requirements apply
@@ -33,11 +94,10 @@ or evidence is missing. Persist new logs under `build-v21-validation`, not `/tmp
 MI/NMI parity/interfaces are owner-accepted; its M1200 speed/RAM gate failed.
 Retain explicit CUDA MI/NMI, but auto must prefer CPU without matching performance
 evidence. Review saved phases only; no new MI/NMI optimization campaign.
-Proceed sequentially through
-NGF, hybrid execution, spatial regularization, SVF/inverse consistency, adaptive
-debug visualization, and final integration. Commit each milestone, update the
-roadmap and disclose failed/deferred validation. No optimizer tuning campaigns.
-Reserve LNCC, MIND and new multimodal registration features for v2.2.
+Follow the current feature sequence above; retain completed CUDA/NGF/hybrid/spatial
+work instead of restarting it. Commit each component, update the roadmap and disclose
+failed/deferred validation. No optimizer tuning campaigns.
+Earlier LNCC/MIND/multi-image deferral is superseded by the current v2.1 strategy.
 
 ## GPU portability and resources
 

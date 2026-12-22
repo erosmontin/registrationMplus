@@ -1,24 +1,68 @@
 # Mplus v2.1 development roadmap
 
-Current owner-directed RC sequence (supersedes earlier GPU-completion gates):
+Current owner-directed feature-completion sequence (authoritative; supersedes
+older order, routine approval gates and v2.2 deferrals below):
 
-| Priority | Deliverable | Current status |
+| Order | Component | Current status |
 | --- | --- | --- |
-| RC-Q | Tissue ROI quality + explicit last-acceptable rollback | Targeted native/CLI/NB/Pyable PASS; patient thresholds deferred |
-| RC-S | Symmetric/SVF correctness and resource corrections; guards preserved | Next |
-| RC-D | Accepted-iteration / anatomical-motion / level debug snapshots + animation | Pending |
-| RC-C | Time-budgeted low-res screening / refinement, hard anatomy rejection, reusable JSON / provenance | Pending |
-| RC-I | CPU-only/native/CLI/NB/Pyable integration and owner RC validation | Pending |
+| 1 / RC-S | Symmetric/SVF robustness, memory efficiency, practical GPU acceleration | Compact SVF caches and targeted derivatives/interfaces PASS; real-image quality/resource limits remain; GPU work only where practical |
+| 2 / RC-Q | ROI-aware anatomical/surface acceptance and automatic rollback | Implemented: tissue Dice/HD95/ASSD/shape/volume/strain/Jacobians; stage rollback and atomic pair rollback; native/CLI/NB/Pyable PASS, patient thresholds deferred |
+| 3 / RC-D | Historical debug visualization, adaptive snapshots, animation | Pending; accepted iterations/anatomical motion/levels, no trajectory change |
+| 4 / RC-M | LNCC; MIND or MIND-SSC; Huber/Charbonnier SSD; physical landmarks | Newly authorized, pending; independent component commits |
+| 5 / RC-X | Multi-image shared transform, independent geometries, per-channel metrics/masks/weights/spatial contributions | Newly authorized, pending |
+| 6 / RC-C | Hardware/time-budget calibration, optional ROIs, reusable JSON and quality reports | Pending; bounded low-resolution screening/refinement and anatomical rejection |
+| Final / RC-I | Dedicated mathematical/API/resource audit and resumable owner benchmark covering all supported metrics/transform families | After feature implementation; no release approval granted |
 
-Complete GPU acceleration is not required for v2.1. Preserve accepted numerical
-components and mark unresolved CUDA paths experimental. Completed NGF/spatial evidence reviewed: CUDA priors accepted numerically; NGF
-trajectory FAIL1.3876mm remains experimental. Do not repeat registrations. Work through these priorities
-sequentially with short targeted tests and independent commits.
+Prioritize feature completion before comprehensive optimization and validation.
+Do not reopen completed milestones unless a confirmed defect affects subsequent
+implementation. Preserve validated v2.0, defaults and completed CUDA components.
+The existing RC-Q implementation remains complete in code; do not rebuild it merely
+to satisfy the revised order. Commit each completed component independently and
+continue sequentially without routine owner approval, stopping only for a genuine
+blocking issue. Retain limitations honestly; full GPU coverage is not required.
 
+Owner evidence: real-image Dixon runs at multiple resolutions are complete. All 18
+registration configurations in the latest 2.5 mm `runs/dixon-lowres-05` batch executed
+successfully. Saved timings demonstrate CUDA acceleration on the tested workload.
+Folding, NGF trajectory parity, memory costs and other limitations remain open;
+process completion is not anatomical/topology acceptance. These are exploratory
+single runs, not universal speedup claims. Do not repeat completed patient runs or
+reopen completed CUDA development gates for another tuning/validation campaign.
+See [previous NGF/spatial review](docs/ngf_spatial_review.md) and
+[compact SVF resource review](docs/symmetric_svf_resources.md) for preserved evidence.
+
+Shared requirements: mathematically consistent physical-space objectives/derivatives,
+composition and sampling; consistent value/gradient weights; CPU/GPU/hybrid support
+and honest component placement; simple C++/JSON/CLI/Nanobind/Pyable interfaces.
+Prefer maintained ITK5 where suitable; avoid new dependencies/duplicated paths.
+Preserve topology guards and optional anatomical rejection. Calibration uses fixed/
+moving images, optional corresponding ROIs, hardware/resources and a user time
+budget, and returns reusable settings, quality reports and complete provenance.
+
+Development testing is short and targeted, with analytical-vs-finite-difference
+checks on the same small phantom. Expensive tests/registrations go to the owner as
+immutable resumable scripts. No extensive tuning or repeated completed patient runs.
+No automatic GPU preference for unresolved experimental paths without evidence.
+
+After feature completion audit objectives/derivatives, metric normalization and
+combined gradient scaling; transform/coordinate conventions; interpolation/boundary/
+sampling behavior; multiresolution/B-spline refinement; CPU/GPU consistency and
+memory; symmetric/SVF integration/Jacobians; ROI rollback/calibration methodology;
+and API consistency/usability/documentation. Then prepare a final resumable owner-run
+benchmark spanning **all supported metrics and transformation families**, with
+structured quality, runtime, memory, Jacobian/inverse-consistency and termination
+results and immutable provenance. Do not launch expensive registrations yourself.
+No merge, tag or publication without owner approval.
+
+## Historical development record
+
+The current sequence above controls; retain the following evidence without
+restarting completed milestones or reinstating superseded approval gates.
 
 Owner scope: CUDA performance and memory improvement, authorized 2026-12-20.
 Preserve the v2.0 scientific feature set, numerical definitions, defaults and
-C++/JSON/CLI/Nanobind/Pyable interfaces. No research feature expansion.
+C++/JSON/CLI/Nanobind/Pyable interfaces. The current strategy explicitly adds the
+listed metrics and multi-image features; other research expansion remains out of scope.
 
 The accepted 00–10 history and separate v2 release evidence remain in the testing
 workspace's `prompts/ROADMAP.md` and [v2 readiness](docs/release_readiness.md).
@@ -42,8 +86,8 @@ and publication remain owner-controlled.
 | 21.7 | Complete registration parity/performance, interfaces, CPU-only build and owner-run frozen cases | Pending |
 | Release | Owner approval before merge/tag/publication | Not requested / not granted |
 
-Work sequentially; stop at each requested gate. Commit independently validated
-components. New math requires CPU/GPU values/derivatives and finite differences
+Work sequentially; commit each completed component independently and continue
+unless a genuine blocking issue exists. New math requires CPU/GPU values/derivatives and finite differences
 on the shared small phantom, actual GPU execution, whole-registration timing,
 transfer overhead and peak RAM/VRAM; at most three short repetitions. Existing
 regression suite at component milestone gates. Kernel timing alone is insufficient.
@@ -106,7 +150,7 @@ snapshots from 1.3 with accepted-iteration/level/motion/objective/time/start/end
 triggers, configurable size/path/frame cap, animation utility and trajectory
 invariance. No untested hardware claims; larger HPC benchmarks owner-run.
 Preserve successful evidence after shutdown; local checks remain bounded to one
-phantom and at most three timing repeats. LNCC/MIND/new multimodal features v2.2.
+phantom and at most three timing repeats. Earlier LNCC/MIND/multi-image deferrals are superseded by the current v2.1 sequence.
 
 
 Gate21.2 evidence: [MI/NMI report](docs/cuda_mattes.md),
