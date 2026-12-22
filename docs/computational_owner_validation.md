@@ -1,5 +1,11 @@
 # Affected computational validation handoff
 
+Owner execution has now completed. The [saved-results review](computational_owner_review.md)
+records a scoped partial pass, exact monitoring/history mapping parity and a slower,
+higher-memory hybrid path. No registrations were repeated. Preparation details
+below are historical provenance; do not rerun the completed jobs.
+
+
 Prepared and hash-verified, not executed: `v21-compute-history-01` (six synthetic jobs,
 26 immutable files). Source commit `30e2156`; the pinned plan fingerprint is in
 [the structured handoff record](validation/v21_compute_history_handoff.json).

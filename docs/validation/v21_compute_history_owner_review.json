@@ -1,0 +1,274 @@
+{
+  "status": "owner_completed_scoped_partial_pass",
+  "source_commit": "30e21564f804ebe792cad9f76d3590863ebf06aa",
+  "immutable_files_verified": 26,
+  "all_six_exit_zero": true,
+  "paired_mapping": {
+    "compute_reference / compute_monitor": {
+      "mapping_max_mm": 0.0,
+      "mapping_rms_mm": 0.0
+    },
+    "compute_reference / compute_history": {
+      "mapping_max_mm": 0.0,
+      "mapping_rms_mm": 0.0
+    },
+    "compute_reference / compute_motion_stop": {
+      "mapping_max_mm": 0.0,
+      "mapping_rms_mm": 0.0
+    },
+    "compute_reference / compute_anatomical": {
+      "mapping_max_mm": 0.7533424057512597,
+      "mapping_rms_mm": 0.3628550380276764
+    },
+    "compute_anatomical / compute_anatomical_hybrid": {
+      "mapping_max_mm": 9.149773754584824e-12,
+      "mapping_rms_mm": 4.867658833024509e-12
+    }
+  },
+  "rows": [
+    {
+      "name": "compute_reference",
+      "returncode": 0,
+      "wall_seconds": 0.9716670149937272,
+      "registration_qc_final_warp_seconds": 0.4823325629840838,
+      "mapping_rms_mm": 0.5552250026412306,
+      "jacobian_min": 0.7909662331093265,
+      "jacobian_max": 1.2007286556094217,
+      "fold_fraction": 0.0,
+      "peak_rss_mib": 156.52734375,
+      "dice": {
+        "1": 0.9259259259259259,
+        "2": 0.9
+      },
+      "domain_mean_strain": 0.08286452742292315,
+      "configured_qc_accepted": true,
+      "evaluations": [
+        12,
+        15
+      ],
+      "stops": [
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset",
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset"
+      ],
+      "early_stop_requested": [
+        null,
+        null
+      ],
+      "execution": [
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization",
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization"
+      ],
+      "sampled_process_vram_bytes": 0,
+      "offline_render_seconds": null,
+      "gif_frames": null,
+      "offline_error": null
+    },
+    {
+      "name": "compute_monitor",
+      "returncode": 0,
+      "wall_seconds": 0.909277321989066,
+      "registration_qc_final_warp_seconds": 0.4894442259828793,
+      "mapping_rms_mm": 0.5552250026412306,
+      "jacobian_min": 0.7909662331093265,
+      "jacobian_max": 1.2007286556094217,
+      "fold_fraction": 0.0,
+      "peak_rss_mib": 156.3984375,
+      "dice": {
+        "1": 0.9259259259259259,
+        "2": 0.9
+      },
+      "domain_mean_strain": 0.08286452742292315,
+      "configured_qc_accepted": true,
+      "evaluations": [
+        12,
+        15
+      ],
+      "stops": [
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset",
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset"
+      ],
+      "early_stop_requested": [
+        false,
+        false
+      ],
+      "execution": [
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization",
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization"
+      ],
+      "sampled_process_vram_bytes": 0,
+      "offline_render_seconds": null,
+      "gif_frames": null,
+      "offline_error": null
+    },
+    {
+      "name": "compute_motion_stop",
+      "returncode": 0,
+      "wall_seconds": 0.8739603860012721,
+      "registration_qc_final_warp_seconds": 0.48494497398496605,
+      "mapping_rms_mm": 0.5552250026412306,
+      "jacobian_min": 0.7909662331093265,
+      "jacobian_max": 1.2007286556094217,
+      "fold_fraction": 0.0,
+      "peak_rss_mib": 156.27734375,
+      "dice": {
+        "1": 0.9259259259259259,
+        "2": 0.9
+      },
+      "domain_mean_strain": 0.08286452742292315,
+      "configured_qc_accepted": true,
+      "evaluations": [
+        12,
+        15
+      ],
+      "stops": [
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset",
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset"
+      ],
+      "early_stop_requested": [
+        false,
+        false
+      ],
+      "execution": [
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization",
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization"
+      ],
+      "sampled_process_vram_bytes": 0,
+      "offline_render_seconds": null,
+      "gif_frames": null,
+      "offline_error": null
+    },
+    {
+      "name": "compute_anatomical",
+      "returncode": 0,
+      "wall_seconds": 1.0072073230112437,
+      "registration_qc_final_warp_seconds": 0.5721213790093316,
+      "mapping_rms_mm": 0.49340571216139134,
+      "jacobian_min": 0.8950408290727814,
+      "jacobian_max": 1.1611069712973527,
+      "fold_fraction": 0.0,
+      "peak_rss_mib": 156.42578125,
+      "dice": {
+        "1": 0.9259259259259259,
+        "2": 0.9
+      },
+      "domain_mean_strain": 0.06293707056169877,
+      "configured_qc_accepted": true,
+      "evaluations": [
+        14,
+        15
+      ],
+      "stops": [
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset",
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset"
+      ],
+      "early_stop_requested": [
+        null,
+        null
+      ],
+      "execution": [
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization",
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization"
+      ],
+      "sampled_process_vram_bytes": 0,
+      "offline_render_seconds": null,
+      "gif_frames": null,
+      "offline_error": null
+    },
+    {
+      "name": "compute_history",
+      "returncode": 0,
+      "wall_seconds": 1.3008156909927493,
+      "registration_qc_final_warp_seconds": 0.5124452000163728,
+      "mapping_rms_mm": 0.5552250026412306,
+      "jacobian_min": 0.7909662331093265,
+      "jacobian_max": 1.2007286556094217,
+      "fold_fraction": 0.0,
+      "peak_rss_mib": 168.796875,
+      "dice": {
+        "1": 0.9259259259259259,
+        "2": 0.9
+      },
+      "domain_mean_strain": 0.08286452742292315,
+      "configured_qc_accepted": true,
+      "evaluations": [
+        12,
+        15
+      ],
+      "stops": [
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset",
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset"
+      ],
+      "early_stop_requested": [
+        false,
+        false
+      ],
+      "execution": [
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization",
+        "CPU MSE; CPU MI; CPU label metric; CPU distance preprocessing; CPU spatial regularization"
+      ],
+      "sampled_process_vram_bytes": 0,
+      "offline_render_seconds": 0.17819816099654417,
+      "gif_frames": 18,
+      "offline_error": null
+    },
+    {
+      "name": "compute_anatomical_hybrid",
+      "returncode": 0,
+      "wall_seconds": 1.1776987699995516,
+      "registration_qc_final_warp_seconds": 0.7619710760045564,
+      "mapping_rms_mm": 0.49340571216349716,
+      "jacobian_min": 0.8950408290728338,
+      "jacobian_max": 1.1611069712973427,
+      "fold_fraction": 0.0,
+      "peak_rss_mib": 218.7890625,
+      "dice": {
+        "1": 0.9259259259259259,
+        "2": 0.9
+      },
+      "domain_mean_strain": 0.06293707056168646,
+      "configured_qc_accepted": true,
+      "evaluations": [
+        14,
+        15
+      ],
+      "stops": [
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset",
+        "Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset"
+      ],
+      "early_stop_requested": [
+        null,
+        null
+      ],
+      "execution": [
+        "CUDA B-spline evaluation / linear interpolation / sparse transpose / MSE on Quadro M1200; CUDA B-spline / interpolation / MI histogram / sparse derivative on Quadro M1200; CPU label metric; CPU distance preprocessing; CPU spatial regularization (auto/hybrid CPU; CUDA performance not accepted)",
+        "CUDA B-spline evaluation / linear interpolation / sparse transpose / MSE on Quadro M1200; CUDA B-spline / interpolation / MI histogram / sparse derivative on Quadro M1200; CPU label metric; CPU distance preprocessing; CPU spatial regularization (auto/hybrid CPU; CUDA performance not accepted)"
+      ],
+      "sampled_process_vram_bytes": 30408704,
+      "offline_render_seconds": null,
+      "gif_frames": null,
+      "offline_error": null
+    }
+  ],
+  "disposition": {
+    "monitor_history": "trajectory parity pass",
+    "anatomical_sampling": "single small-phantom recovery/QC pass; opt-in, not automatic preference",
+    "hybrid_sampling": "mapping parity pass; performance and memory fail on this workload",
+    "early_stopping": "not triggered; recovery after actual early termination remains unvalidated by this batch",
+    "optimizer": "all levels reached configured iteration caps; not convergence",
+    "stable_release": "new ROI-first automatic workflow and final validation remain required"
+  },
+  "results_reused_without_registration": true,
+  "evidence_sha256": {
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/plan.json": "03f8b40055911319b606af38f400c14089603edb68f67011e49356bcb334f4e1",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/status.json": "44b25a539eb475ea064c7d2d6f0abba44c99a2844efeba920d532286974f3512",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/summary.json": "8edaf58de9ca9d9bc6d4b96542c2103632be2a051112ab429ac876d656748fb0",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/comparison.json": "13def07ea936d79fc4f7f59de945b143e9da96407100cc57624e4ccd8404d4ea",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/report.md": "b4c40c6a49016a69c8b4b1ce5f5cd6b3df7dfdcd75b898ae8c8ded9d4437d1b6",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_reference/result.json": "22ea09814f1a0dbd957d8e7ac23015b9217f4329d65e76541966613264a4cfc5",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_monitor/result.json": "73bca9d9c0fe6c15e8d69f8f659a3a6fa85388aede5bc3c55692c4982fea047d",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_motion_stop/result.json": "44e21be5a54670a1c90ac750d50c3c39e3e9fa8e8e1e446bde64eedded0eeeaf",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_anatomical/result.json": "254aff525993bd021ae4152336ba2488fa6515982cca90d35fd2aff912cb4ac6",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_history/result.json": "91002ea155489c89687227d7829f1975fb40e79c3ab5d34f99439524ddd98580",
+    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_anatomical_hybrid/result.json": "a24b9c9beadc8e2d95cc83c0eb8d9285bfaaca8e9b35cfd3df0fbb3dece4a9f9"
+  }
+}

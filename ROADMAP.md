@@ -1,5 +1,20 @@
 # Mplus v2.1 development roadmap
 
+### Computational owner batch reviewed — six completed, scoped partial pass
+
+`v21-compute-history-01` completed all six jobs; immutable hashes match. Monitoring
+and history preserve the reference map exactly. Frozen anatomical sampling improves
+known-flow mapping RMS 0.5552 -> 0.4934 mm with zero sampled folds; hybrid matches
+CPU within 9.15e-12 mm but is slower and uses more RAM. No automatic preference.
+Early stopping never triggered, and all levels hit iteration caps; do not claim
+convergence or early-stop recovery acceptance. Offline history/BMP/GIF passes.
+No registrations were rerun during review. See `docs/computational_owner_review.md`
+and `docs/validation/v21_compute_history_owner_review.json`. Preserve incoming
+stable-release priorities: ROI-first automatic initialization, bounded calibration
+and anatomical fallback remain required, alongside final owner validation. Earlier
+completion notes describe their scoped work, not completion of the revised release.
+
+
 ### Frozen computational owner handoff — prepared, not executed
 
 `v21-compute-history-01` contains six affected-only synthetic profiles and 26
@@ -112,60 +127,260 @@ further changes. Evidence: `docs/validation/v21_shared_support.json`.
 
 ## Final sequence for v2.1 and the longitudinal pilot
 
-This section sets the working order. Earlier status entries below preserve evidence and historical decisions. The immediate priority is milestone 0 below. Preserve completed RC-O work and resume any outstanding numerical validation after the visualization separation. Preserve v2.0, current defaults, CLI/JSON, Nanobind and Pyable behavior. Keep the simple two-image path.
+### Release objective
 
-**Current continuation** — Milestone 0 and scoped measured efficiency, optional frozen
-sampling, accepted-step monitoring/stopping and explicit bounded calibration probes
-are implemented. Reuse their targeted evidence. The affected-only handoff is prepared; proceed to
-final owner release review; do not restart accepted RC-O work or local timing.
-Changed-policy recovery/GPU integration and current-source full packaging/suites
-remain owner validation. Optional transformation experiments are deferred. The
-requirements below retain the implementation and acceptance specifications.
+Deliver a reliable, fast and easy-to-use medical image registration package that a
+new researcher can install and use with two images, without expert parameter tuning.
+The autoconfigurator, ROI-first anatomical initialization and anatomical
+registration/fallback are central release capabilities. Preserve frozen v2.0, existing explicit configurations and
+scientific defaults. Expose one shared implementation through CLI/JSON, Nanobind
+and Pyable. The new automatic workflow may select documented, validated presets
+and safeguards explicitly.
 
-### 0. Immediate milestone — offline registration history and visualization
+Completed continuation evidence: offline history, sparse/shared support, optional
+frozen sampling, accepted-step monitoring and bounded expert calibration probes
+are preserved. Their owner synthetic batch has now completed; see
+`docs/computational_owner_review.md`. This does not complete the newly required
+ROI-first automatic workflow or final release validation. Reuse passing evidence
+and prioritize the required ROI/calibration work below.
 
-Implement this before further performance optimization. If an RC-O change is already in progress, finish that small change safely, then proceed here. Separate the existing `DebugSnapshots.h` functionality into a lightweight recorder in the registration core and a standalone installed native executable, proposed name `mplus-debug`. Keep the recorder common to CLI, Nanobind and Pyable; use the existing native transform and resampling API for playback. Preserve debug-disabled behavior and existing registration outputs.
 
-- During registration, capture a versioned chronological manifest and immutable transformation checkpoints only. Each checkpoint must reconstruct the complete fixed-to-moving physical map, including upstream stages, local parameters, fixed parameters, centers, grid geometry and composition order. For SVF use replayable native state including integration settings when available; otherwise document the representation and bounded cost. Never substitute the final map for intermediate states.
-- Record stage and level IDs, transformation family, direction, accepted-iteration ID where exposed, elapsed time, event, objective and available per-metric scalar diagnostics. Record initial state, stage/level transitions, rollback, termination and the final accepted map. Distinguish rejected previews, trials and accepted states. Use unique chronological IDs across repeated transformation types. Keep adaptive cadence and physical-motion triggers lightweight, with no extra objective/gradient evaluations. Where an optimizer exposes only level events, label them honestly. Bound checkpoint count and bytes, reserving space for stage boundaries and final state or reporting an insufficient budget explicitly.
-- Store input image/label references, fingerprints and physical geometry once. Support in-memory Python inputs through an explicit replayable input snapshot or later input supply with validation. Do not copy large input volumes for every frame. Make the history self-describing, portable and usable after registration exits. Write checkpoint and manifest records safely, report interrupted/incomplete histories, and never represent missing state as replayable.
-- Remove debug-only image/label resampling, dense displacement/Jacobian export, grid construction, image compression and BMP rendering from optimizer callbacks. Do not remove QC computations needed to accept a registration or its normal final output. No live-rendering code in the core. Rendering must never change registration behavior or trigger another optimization.
-- The separate native executable reads history and original inputs after the run, replays the full map at each checkpoint and produces a numbered BMP sequence, consistent physical planes, intensity windows and grids, with optional annotations and NIfTI warped images, labels, Jacobians and displacement fields. Use linear image and nearest-neighbor label interpolation as configured. Preserve the historical visualization style after inspecting 1.3. Render requested slices directly where appropriate; compute full volumes only when requested. Keep the existing GIF utility compatible with old snapshot directories and new offline exports. Offer a simple documented command and build/install target; do not require Pyable for the native executable. Example proposed interface: `mplus-debug HISTORY_DIR --out FRAMES_DIR`.
-- Verify with one tiny deterministic multistage phantom (rigid, affine, rigid, similarity/scale, B-spline; use actual supported stages and enable scale-only tests where available). Demonstrate composition order, mapping equality for recorded checkpoints and final map, on/off trajectory invariance, deterministic offline playback, frame ordering and rollback. Cover SVF and symmetric histories with short targeted serialization/replay checks where supported. Generate a short BMP sequence and optional GIF locally. Report recorder time/bytes, offline render time and remaining limitations separately. No patient registrations or full suite reruns. Commit the working recorder and executable before continuing the speed roadmap.
+This section defines current release scope and scheduling. Earlier milestone
+descriptions and evidence below are historical records. Do not restart completed
+RC-O, offline history or sparse-support work. Reuse recorded tests and frozen
+owner batches. Keep unresolved limitations visible and experimental paths out of
+automatic selection.
 
-### 1. Numerical reliability and stage composition
+### Required for the stable v2.1 release
 
-- Reconcile GD runtime/folding, Huber, Charbonnier and MIND line-search failures with saved boundary fixes. Separate targeted derivative passes from recovery and topology evidence. Keep unresolved configurations experimental and out of automatic selection.
-- Finish the RC-O compatibility matrix. Distinguish weighted sum, normalized gradient, adaptive reference and fixed per-level balancing. Freeze scales for value and gradient calls. Keep independent derivative overrides explicitly approximate. Prefer native ITK where compatible.
-- Use the common stage pipeline for repeated rigid, similarity, affine and residual B-spline or SVF steps. Treat symmetry as a strategy on supported stages. Verify transform order with noncommuting transforms, fixed-to-moving physical coordinates, inverse behavior and rollback. Resample original data for output. Consolidate multilevel affine only after matching its initialization, pyramid, optimizer settings and outputs. Keep a thin compatibility entry point if needed.
+| Priority | Capability | Acceptance for v2.1 |
+| --- | --- | --- |
+| P0 | Autoconfigurator | Simple image-only and optional ROI-guided workflow; bounded time/memory; useful compatible configuration and replayable JSON; explain outcome and failures |
+| P0 | ROI-first initialization, anatomical registration and fallback | Prefer validated paired-ROI initialization in automatic mode; use current label/distance objectives, explicit anatomical and deformation checks, and return the best acceptable checkpoint or clear failure |
+| P0 | Numerical and execution reliability | Correct physical composition, compatible metrics/derivatives/optimizers, repeatable sampling, trustworthy status; validated CPU and selected CUDA/hybrid paths |
+| P1 | Speed and memory | Reuse shared computations where measured benefit warrants it; sparse local-support and implicit derivatives where needed; conservative automatic backend placement |
+| P1 | Usable visualization | Installed offline mplus-debug, complete composed history, historical BMP export and animation, no debug rendering in optimization |
+| P1 | Community adoption | Simple CLI and Python examples, reproducible configuration, installable builds, clear supported-feature and limitation documentation |
+| P0 | Final owner validation | Focused real-image comparisons and one final build/package/interface review; no cohort-wide testing |
 
-### 2. Four speed improvements, measured separately
+All required capabilities must work together in an ordinary user workflow.
+Unsupported experimental configurations may remain explicit options with warnings.
+Their separate limitations do not block independent release work if the supported
+default and automatic paths exclude them. Do not declare unacceptable folding,
+failed line searches or an unsupported backend to be successful registration.
 
-1. **Shared evaluation.** Reuse transformed points, basis weights, interpolation and gradients only for equivalent geometry, image, samples, transform state, interpolation, derivative and boundary rules. Preserve warp-then-gradient NGF. Invalidate on trial changes, rollback and level transitions. Reuse device buffers and measure transfer overhead.
-2. **Sparse derivatives.** Prefer local B-spline support and implicit histogram accumulation where validated. Estimate allocations before work, including thread copies and concurrent GPU contexts. Keep the selected MI estimator unchanged when comparing implementations.
-3. **Adaptive sampling.** Extend existing stratified and gradient sampling with optional ROI boundaries and residuals from the previous accepted stage. Retain whole-domain coverage. Separate pyramid spacing, knot spacing and sample count. Freeze seeded points during each optimization phase. Document objective changes or apply appropriate sampling corrections. Compare on a common independent evaluation grid. Check dense metrics separately for actual savings.
-4. **Adaptive stopping.** Track per-term progress, gradient norms and conflicts, physical motion and repeated reversals on accepted steps. Start in report-only mode. Test opt-in early stopping against the same quality criteria. Change weights or samples only at explicit checkpoints with fresh optimizer history and comparable validation scores. Preserve anatomical safeguards. Defer Lyapunov experiments.
+### Next work — prioritize the autoconfigurator and ROI fallback
 
-For equivalent optimizations require value, derivative and mapping parity within established tolerances. For changed objectives require independent recovery and anatomy checks. Compare time to matched quality including setup and retries. Keep gains specific to the measured hardware. CUDA NGF remains experimental until trajectory parity passes.
+Finish the current small committed performance component if needed, preserve its
+evidence, then prioritize the following two user-facing capabilities. Audit existing
+implementation and saved results before coding. Reuse the shared registration
+library, calibration engine, label-distance metrics, physical transforms, ROI
+acceptance/rollback and offline history. Avoid creating another independent
+registration engine or tuning framework.
 
-### 3. Integrate convergence monitoring with offline visualization
+#### 1. Reliable ROI-to-ROI registration and anatomical fallback
 
-Extend the recorder from milestone 0 with accepted-iteration convergence diagnostics and event triggers produced by the shared registration pipeline. Keep rendering in the separate executable. Confirm chronological, complete transformation replay across resolution levels, optimizer switches, repeated stage types and rollback. Reuse the same history for calibration reporting and optional adaptation, maintaining the frame/byte budget and trajectory invariance. Review numbered BMPs and the animation in the final integrated owner benchmark.
+- Support ordinary image-only registration without masks. When corresponding fixed
+  and moving label maps are supplied, validate label identity, nonempty support,
+  physical geometry and image/mask association. Do not infer anatomical identities
+  from integer labels. Handle missing labels explicitly. For the known Dixon pair,
+  label 1 is acetabulum and label 2 femur.
+- **ROI-first initialization is required in automatic mode.** If valid corresponding
+  fixed/moving ROIs are available, prefer an anatomical initializer over image-only
+  initialization. Respect an explicitly supplied initial transform or initialization
+  strategy; retain existing explicit configuration defaults. With no usable paired
+  ROIs, or if the anatomical candidate fails its checks, use the documented
+  image-based geometry/intensity initializer and report why. Do not silently trust
+  inconsistent masks or confusing anatomical orientations.
+- Start cheaply in physical coordinates: use corresponding per-label centroids and
+  suitably weighted moments to propose translation and, only when sufficiently
+  constrained, proper rigid orientation. Avoid treating ambiguous or degenerate
+  principal axes as reliable rotations, reflections or unsupported scaling; use
+  conservative candidates and compare their anatomical quality. Use the existing
+  signed-distance/label objective for a bounded coarse ROI-only rigid refinement
+  (similarity/affine only where justified). Keep label correspondence explicit;
+  avoid unintentional dominance by large labels. Reuse native geometry and transform
+  APIs rather than implementing a second registration engine.
+- Validate the proposed initializer against an appropriate simpler/image-based
+  reference using overlap, surface distances and plausible physical motion. Compose
+  the accepted initializer before image or image-plus-label refinement in the
+  correct fixed-to-moving physical mapping convention; do not repeatedly resample
+  the original moving image. Retain the evaluated anatomical state as a possible
+  fallback checkpoint if it passes the acceptance policy. Allow existing tissue-aware
+  priors during subsequent refinement. An initialization score is not proof of
+  registration accuracy.
+- Establish an explicitly evaluated acceptable checkpoint before risky refinement
+  where feasible. Compare accepted and proposed stages with consistent quality
+  criteria, including per-ROI Dice and surface distances in mm (ASSD/HD95), shape,
+  volume, tissue strain and sampled Jacobians as appropriate. Preserve existing
+  thresholds and explicit configuration behavior. Document the policy enabled by
+  automatic presets; do not silently relax safeguards.
+- Reject unacceptable refinements, return the exact last/best accepted composed
+  transformation in the correct physical direction, and resample original data.
+  For symmetric stages keep both directions consistent with the selected checkpoint.
+  If no state qualifies, report a clear failure or an explicitly labeled
+  unacceptable result; do not silently treat an unchecked initialization as success.
+- Record attempted stages, backend, stop reasons, available quality measures,
+  acceptance decisions and rollback events in the result and history. Keep
+  guidance-label overlap distinct from independent validation. Intersubject bone
+  shape differences and absent or unreliable ROIs must not imply exact rigidity.
+  Sampled positive Jacobians do not establish global topology.
+- Verify the existing native rollback evidence first. Add only missing small
+  tests for ROI-first initialization with known physical motion and differing image
+  grids, ambiguous or invalid ROI fallback, explicit initial-transform precedence,
+  ROI-only recovery, mixed guidance and rejection returning the accepted composed
+  map. Reuse existing checks and combine cases in a tiny phantom rather than
+  creating a large matrix. Include the ordinary image-only workflow.
 
-### 4. Bounded transformation experiments
+#### 2. Autoconfigurator as the main user entry point
 
-- **Automatic stage choice.** At coarse resolution compare stopping with short translation, rotation about a defined center, rigid and similarity probes. Allow scale only when appropriate. Use the same validation points, physical scales, quality guards and total budget. Prefer the simplest meaningful gain. Escalate to affine or nonrigid only with supporting evidence. Log rejected candidates and return a replayable plan.
-- **ROI-driven polyrigid initialization.** First test two synthetic structures with different known rigid motions. Fit independent residual poses using matched masks after global alignment. Compare with global-only initialization. Evaluate smooth velocity blending with the existing SVF pathway, checking interior rigidity, joint clearance, interface folding and inverse error. Reject unsafe blends. Handle missing labels explicitly. For Dixon C-5/C-6, 1 is acetabulum and 2 femur. Allow intersubject shape differences. Report guidance-label overlap separately from independent accuracy.
-- Keep both experiments opt-in and outside the required v2.1 release gates. Promote only after evidence of benefit. Avoid delaying the longitudinal pilot.
+- Consolidate the existing hardware-aware bounded calibration into a simple
+  documented workflow. Required inputs are fixed/moving images, with an optional
+  preset or time budget and optional corresponding ROIs. Prefer a small set of
+  understandable speed/quality presets (fast, balanced, accurate) and retain
+  existing expert JSON overrides. Reuse existing parameter names and interfaces
+  wherever possible. Avoid exposing many new flags.
+- Use finite seeded low-resolution probes and progressive refinement within a
+  stated total calibration budget, including candidate setup, evaluation and
+  failed attempts. Include ROI-first initialization and any fallback probe in
+  the same budget; reuse an accepted initializer across calibration candidates
+  with matching inputs and settings. Preserve bounded candidate counts and conservative memory
+  accounting. Clearly distinguish the calibration budget from the subsequent
+  full registration runtime; do not promise an unmeasured execution time or
+  global optimum.
+- Select meaningful combinations of validated metrics and weights, fixed
+  balancing, optimizer and step/scale settings, pyramid, sampling density,
+  B-spline knot spacing, regularization and CPU/CUDA/hybrid placement. Search only
+  feasible profiles and parameters that matter for the chosen stages. Use hardware
+  capability and observed workload costs. This does not require a Cartesian grid
+  or an unrestricted per-parameter search. Automatic pipeline synthesis is deferred.
+- Rank acceptable candidates on comparable independent evaluation sites and
+  available anatomical/deformation QC, then cost. ROI-derived scores may guide
+  selection when supplied but are not independent accuracy evidence. With no
+  ROIs, use appropriate image and deformation diagnostics and report unavailable
+  anatomical measures. Reject failed or anatomically unacceptable candidates
+  before ranking. Use the robust accepted simpler/ROI-guided state if a refinement
+  fails. Keep CUDA NGF and unvalidated optimizer/metric combinations out of auto.
+- Return a reusable resolved JSON configuration, original input geometry and
+  provenance, selected initialization strategy and actual initial transform (or
+  reproducible transform reference), reasons for any initialization fallback,
+  selected and rejected candidates, actual backend, quality, stop
+  reasons, time/memory evidence and fallback outcome. Record failure explicitly
+  if no candidate passes the documented criteria. Keep normal registration
+  and direct expert configuration available without calibration.
+- Demonstrate the same documented calibration and registration path through the
+  installed CLI and native Python/Pyable interfaces, with and without ROIs.
+  Verify deterministic selection for fixed seeds and fixed probe budgets where
+  feasible; wall-time-limited selection may vary with hardware and load. Add
+  short targeted budget, invalid-input, rejection and config replay checks.
+  Prepare larger quality/performance comparisons for owner execution only.
 
-### 5. Calibration, owner validation and release
+### 3. Computational efficiency — measured gains and bounded scope
 
-Reuse the bounded calibrator. Compare only validated optimizer, metric, sampling, stage and backend combinations under explicit time and memory limits. Include probing cost. Save resolved JSON, actual execution, quality, rejected attempts and the best accepted checkpoint. Report failure if none qualifies.
+The existing profile and sparse label/local-support improvements are accepted
+targeted evidence. Reuse them; do not repeat their three short timing executions.
 
-- Agent uses only affected short native tests and tiny synthetic fixtures. Reuse compatible evidence. No patient runs, polling or routine full builds by the agent.
-- Prepare one resumable owner handoff with immutable inputs and configuration hashes, per-job status, logs, JSON/CSV and a concise report. Run affected comparisons separately and together. Include one Dixon C-5/C-6 multilevel example with a water-only control, water/fat channels, rollback and BMP review. Limit final Oxford checks to FT1025 and FT1054. Skip unchanged completed jobs. Identify unavailable historical comparisons explicitly.
-- Review full builds, CPU/GPU tests, wheel, Pyable, transform replay, documentation, attribution and known limitations once at release. Distinguish completion, convergence, accuracy and topology. No automatic merge, tag or publication.
-- Next scientific milestone is longitudinal interpolation with a known intermediate phantom and a held-out real time point where available. Separate anatomical motion from appearance change.
+- Audit remaining shared interpolation, transformed points, spatial derivatives,
+  B-spline support and Jacobian work across compatible metrics/channels. Implement
+  reuse when evaluation semantics are equivalent. Keep state, image, geometry,
+  sampling, interpolation, derivative convention and boundary treatment in cache
+  identity. Preserve warp-then-gradient NGF semantics and independently sampled
+  metrics. Invalidate correctly across optimizer trials, levels and rollback.
+- Shared interpolation is a release requirement when profiling demonstrates
+  substantial opportunity for end-to-end speedup. A roughly 20% reduction from
+  the matched current mixed-metric baseline at equivalent mapping and quality
+  is a practical screening target, not a guaranteed speedup or a hard universal
+  threshold. If profiling shows little remaining gain, document the cost and
+  retain the already validated optimizations. Do not delay release for speculative
+  kernel rewrites.
+- Preserve sparse B-spline support, implicit histogram derivatives where validated,
+  conservative memory budgets and existing CPU/CUDA/hybrid selection. Avoid
+  dense parameter-by-histogram allocations when a compatible implicit or sparse
+  implementation is available. Use memory-aware fallback and report actual
+  execution. Full GPU coverage is not required.
+- Reuse the current multiresolution pipeline and seeded gradient/stratified
+  sampling. Keep samples and weights fixed during line searches. Basic stopping
+  criteria and truthful termination reporting are required. Residual-driven
+  resampling and dynamic optimizer/metric adaptation are post-release extensions.
+- Measure complete registration time including setup, transfers, cleanup and
+  final warp, memory scope, accepted/evaluated steps, recovery and sampled
+  topology at matched configuration and quality. Compare equivalent objectives
+  with numerical parity checks; compare changed objectives on independent sites.
+  Prepare any further substantial timing comparisons as an owner-run handoff.
+
+### 4. Stabilize, simplify and validate existing implementation
+
+- RC-O implementation is complete at the targeted-check level. Preserve named
+  derivative strategies, bounded fixed balancing, native optimizer compatibility
+  checks and current defaults. Use existing evidence. Address only confirmed
+  release-critical defects or incompatibilities revealed by relevant new tests or
+  owner results. Keep approximate MI/NMI/GD/NGF derivatives and experimental paths
+  accurately documented. Do not substitute numerical parity for recovery.
+- Preserve the common physical multistage pipeline and verified complete-map
+  composition, normal final output, symmetric/SVF safeguards and transform reuse.
+  Consolidate redundant multilevel affine code only if equivalence is established
+  with a small targeted test; otherwise leave it as a compatibility path.
+- Milestone 0 offline history and the native mplus-debug executable are already
+  implemented. Preserve complete-map chronological replay, byte/count budgets,
+  original input provenance, rollback events, optional annotations/NIfTI output,
+  historical BMPs and deterministic rendering. Finish the remaining installation
+  and native Python/Pyable integration validation. Do not reimplement the renderer
+  or move image generation back into optimization.
+- Deliver concise examples of a two-image registration, automatic calibration
+  and JSON replay, ROI-only and image-plus-ROI registration with fallback, label
+  propagation and offline BMP animation. Use supported API/CLI syntax verified
+  from installed software. Document supported settings, approximate derivatives,
+  backend limits, failures, budget semantics and reproducible installation.
+
+### 5. Final owner validation and release
+
+- Reuse frozen owner handoffs v21-corrective-rc-02 and v21-metric-optimizer-01.
+  They are prepared, and the owner runs/reviews their pending results independently.
+  Never repeat compatible completed jobs.
+- Prepare one final resumable owner batch covering affected components and the
+  integrated workflow. Reuse cached references. Use a Dixon C-5/C-6 multilevel
+  example with water-only control, water/fat channels, optional ROI guidance,
+  rollback/quality decisions, bounded autoconfiguration, resolved config replay
+  and BMP review. Include image-only and ROI-guided paths without claiming the
+  guidance masks are independent ground truth. Final Oxford checks are limited
+  to FT1025 and FT1054. No full cohort or repeated successful patient runs.
+- Review full CPU/GPU builds, relevant CTest and Pyable tests, installed wheel,
+  CLI/JSON/transform/history interoperability, user documentation and attribution
+  once at the final release gate. Document available quality, performance,
+  convergence, resource measurements and limitations separately. Use appropriately
+  validated automatic profiles; withhold release approval when required workflows
+  fail. Do not merge, tag or publish without owner approval.
+- During development, use only affected short native tests and tiny synthetic
+  fixtures, targeting approximately 30 seconds per local check. No polling,
+  exhaustive searches, repeated full-suite builds or patient registration by the
+  agent. Prepare expensive tests as immutable resumable owner handoffs and
+  continue independent work.
+
+### Post-release development — optional and nonblocking
+
+These are valuable extensions, but none are required for stable v2.1:
+
+- Adaptive residual/ROI sampling throughout optimization; dynamic convergence
+  control, metric weights, step-size and optimizer switching at safe checkpoints.
+  Reuse the registration history and preserve accepted anatomy and objective
+  consistency. Experimental Lyapunov-based stability analysis is a later study.
+- Budgeted automatic transformation-sequence selection, including rotation-only,
+  translation-only, scaling and repeated stage probes.
+- ROI-driven polyrigid and articulated initialization, mesh/point-set registration
+  using maintained ITK facilities where appropriate, smooth velocity blending and
+  joint-interface safety checks. Validate local rigidity, clearance, inverse error
+  and topology on a two-structure known-motion phantom before patient use.
+- Optional TotalSegmentator integration through Pyable or an external workflow,
+  with explicit paired-label mapping, provenance, segmentation quality control and
+  modality-appropriate segmentation. Keep model dependencies out of the Mplus core.
+- Further metric/GPU/optimizer expansion, more SVF acceleration, mixed precision
+  and ITK6 migration in independent, evidence-driven iterations.
+- The next scientific milestone is v2.2 longitudinal anatomical interpolation:
+  known intermediate synthetic state and held-out real time point where available,
+  uncertainty and temporal consistency, separating motion from appearance change.
+  Pathology-aware modeling, foundation-model features, ADC-informed biophysics and
+  reaction-diffusion/FEM can evolve afterward. Do not defer this scientific work
+  until every experimental infrastructure idea is implemented.
 
 ---
 
