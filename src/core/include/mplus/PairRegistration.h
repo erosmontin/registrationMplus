@@ -55,15 +55,16 @@ public:
     {
       if(!fixed||!moving)throw std::invalid_argument("debug requires fixed and moving images");
       settings.debug.Validate();auto copy=*this;copy.settings.debug.enabled=false;std::shared_ptr<DebugSnapshots<TImage>> sink;
-      try{sink=std::make_shared<DebugSnapshots<TImage>>(settings.debug);sink->AddDomain("forward",fixed,moving,fixedLabels,movingLabels);if(settings.symmetric||settings.bidirectional)sink->AddDomain("backward",moving,fixed,movingLabels,fixedLabels);}
+      try{auto historySettings=settings.debug;if(historySettings.configuration.empty()){historySettings.configuration={{"source","C++ typed settings; stage metadata"},{"symmetric",settings.symmetric},{"bidirectional",settings.bidirectional}};for(const auto & stage:Base::GetStages())historySettings.configuration["stages"].push_back(HistoryStageMetadata(stage));}sink=std::make_shared<DebugSnapshots<TImage>>(historySettings);sink->AddDomain("forward",fixed,moving,fixedLabels,movingLabels);if(settings.symmetric||settings.bidirectional)sink->AddDomain("backward",moving,fixed,movingLabels,fixedLabels);}
       catch(const std::invalid_argument &){throw;}
       catch(const std::exception & e){std::cerr<<"Mplus debug output disabled before optimization: "<<e.what()<<'\n';sink.reset();return copy.Run();}
+      for(unsigned i=0;i<settings.channels.size();++i){const auto & c=settings.channels[i];const auto prefix="channel_"+std::to_string(i)+"_";sink->AddInput(prefix+"fixed",c.fixed.GetPointer());sink->AddInput(prefix+"moving",c.moving.GetPointer());sink->AddInput(prefix+"fixed_mask",c.fixedMask.GetPointer());sink->AddInput(prefix+"moving_mask",c.movingMask.GetPointer());}
       copy.SetDebugObserver(sink->Observer("forward"));
       if(settings.symmetric||settings.bidirectional)copy.backwardDebug=sink->Observer("backward");
       auto identity=itk::IdentityTransform<double,3>::New();sink->Emit("forward",initial?initial.GetPointer():identity.GetPointer(),"initialization",0,0,NAN,"initialization");
-      auto result=copy.Run();sink->Emit("forward",result.transform,"returned",0,0,NAN,"termination");
-      if(result.backward)sink->Emit("backward",result.backward,"returned",0,0,NAN,"termination");
-      return result;
+      Result result;try{result=copy.Run();}catch(const std::exception & e){sink->Fail(e.what());throw;}const auto finishDirection=[&](const std::string & direction,const TransformType * t,const auto & reports){HistoryJson metadata={{"objective_source","last nonrejected level report; no extra evaluation"}};double value=NAN;for(auto r=reports.rbegin();r!=reports.rend();++r)if(!r->checkpointRejected){value=r->value;metadata["backend"]=r->execution;metadata["stop"]=r->stopCondition;metadata["diagnostics_match_returned_state"]=r->diagnosticsAtReturnedParameters;if(r->diagnosticsAtReturnedParameters)metadata["metric_diagnostics"]=r->metricDiagnostics;break;}sink->Emit(direction,t,"returned",0,0,value,"termination",metadata);};finishDirection("forward",result.transform,result.reports);
+      if(result.backward)finishDirection("backward",result.backward,result.backwardReports);
+      sink->Finish();return result;
     }
     if(!std::isfinite(settings.inverseConsistencyWeight) || settings.inverseConsistencyWeight<0 ||
        !std::isfinite(settings.consistencySpacingMM) || settings.consistencySpacingMM<=0 ||
@@ -230,6 +231,8 @@ private:
         if(!haveAccepted)throw std::runtime_error("quality rollback: no acceptable checkpoint; "+failure);
         for(auto & r:candidate.reports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.reports.push_back(r);}
         for(auto & r:candidate.backwardReports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.backwardReports.push_back(r);}
+        if(Base::GetDebugObserver()){if(candidate.transform)Base::GetDebugObserver()(candidate.transform,checkpoint,0,0,NAN,"rejected_stage",{{"rejected",true},{"reason",failure}});Base::GetDebugObserver()(accepted.transform,checkpoint,0,0,NAN,"rollback",{{"reason",failure}});}
+        if(backwardDebug&&accepted.backward){if(candidate.backward)backwardDebug(candidate.backward,checkpoint,0,0,NAN,"rejected_stage",{{"rejected",true},{"reason",failure}});backwardDebug(accepted.backward,checkpoint,0,0,NAN,"rollback",{{"reason",failure}});}
         accepted.fallbacks.push_back("rollback from "+checkpoint+" to last acceptable checkpoint: "+failure);break;
       }
       if(i && !atomic){candidate.reports.insert(candidate.reports.begin(),accepted.reports.begin(),accepted.reports.end());candidate.fits.insert(candidate.fits.begin(),accepted.fits.begin(),accepted.fits.end());}

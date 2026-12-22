@@ -46,3 +46,8 @@ buffers. Output failures are reported to stderr and disable further frames; they
 not alter or abort the optimization. Invalid configuration or reused directories
 fail before optimization. A debug snapshot is not an accepted anatomical checkpoint
 or topology proof; intermediate frames can show invalid deformation trajectories.
+
+The current native path now records replayable history instead of producing debug
+images during registration. See [offline history and mplus-debug](offline_debug.md).
+The older live snapshot layout above documents previously generated artifacts;
+the GIF utility continues to accept them. New images are rendered offline.

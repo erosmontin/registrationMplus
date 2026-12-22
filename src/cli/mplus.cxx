@@ -218,6 +218,8 @@ int Register(int argc, char ** argv)
   const auto fixed = mplus::ReadImage<ImageType>(config.inputs.fixed);
   const auto moving = mplus::ReadImage<ImageType>(config.inputs.moving);
   RegistrationType registration;
+  for(const auto & input:std::map<std::string,std::string>{{"fixed",config.inputs.fixed},{"moving",config.inputs.moving},{"fixed_labels",config.inputs.fixedLabels},{"moving_labels",config.inputs.movingLabels}})if(!input.second.empty()&&std::filesystem::is_regular_file(input.second))config.registration.debug.inputPaths.emplace(input.first,input.second);
+  if(config.registration.debug.enabled)config.registration.debug.configuration=mplus::ConfigJson(config);
   registration.SetPairSettings(config.registration);
   registration.SetFixedImage(fixed);
   registration.SetMovingImage(moving);

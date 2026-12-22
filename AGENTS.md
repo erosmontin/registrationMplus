@@ -1,5 +1,27 @@
 # Mplus v2.1 development instructions
 
+### Milestone 0 implementation — 2026-12-22
+
+Native lightweight history and the separately installed `mplus-debug` renderer are
+implemented. Debug callbacks no longer warp/export/render volumes or reintegrate SVF.
+Complete native maps and velocity/grid/squaring state replay offline; original input
+fingerprints/references or one-time optional snapshots cover in-memory inputs.
+Chronology distinguishes repeated stages, levels, accepted native iterations,
+quality rejection/rollback and the returned map. Count/byte exhaustion is explicit.
+
+Tiny targeted native checks pass for repeated rigid/affine/rigid/similarity/B-spline,
+multiresolution, on/off metric/evaluation/mapping invariance, composed and directional
+replay, SVF coefficients, native symmetry, actual QC rollback and budget exhaustion.
+The fixture added ~47.5 ms recording wall time and 213,074 bytes; 30 offline BMP frames
+rendered in ~0.277 s and animated successfully. These are not patient-scale claims.
+See `docs/offline_debug.md` and `docs/validation/v21_offline_history.json`.
+Native/Python interface rebuild validation remains to be recorded during integration.
+
+Both existing owner handoffs are available and their frozen hashes validate:
+`v21-corrective-rc-02` (7 jobs), `v21-metric-optimizer-01` (14 jobs). Neither was rebuilt,
+executed or polled. RC-O is complete; do not repeat its successful tests/audit.
+Continue with measured computational bottlenecks; retain all prior evidence.
+
 ## Current instructions — final v2.1 development sequence
 
 Follow the opening "Final sequence for v2.1 and the longitudinal pilot" in

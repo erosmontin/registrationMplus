@@ -109,6 +109,8 @@ struct Stage
   double defaultPixelValue = 0.0;
 };
 
+inline HistoryJson HistoryStageMetadata(const Stage & stage){HistoryJson j={{"family",ToString(stage.kind)},{"optimizer",stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?(stage.bspline.type==NonrigidOptimizer::LBFGSB?"lbfgsb":stage.bspline.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd"):(stage.linear.type==LinearOptimizer::RSGD?"rsgd":stage.linear.type==LinearOptimizer::LBFGS?"lbfgs":"conjugate_gradient")},{"derivative_mode",Name(stage.metric.GetDerivativeComposition())},{"sampling_seed",stage.metric.seed},{"threads",stage.metric.threads},{"regularization",{{"bending",stage.regularization.bending},{"rigidity",stage.regularization.rigidity}}}};for(const auto & term:std::vector<std::pair<std::string,MetricTerm>>{{"mi",stage.metric.mi},{"nmi",stage.metric.nmi},{"ngf",stage.metric.ngf},{"mse",stage.metric.mse},{"nc",stage.metric.nc},{"gd",stage.metric.gd}})if(term.second.weight||term.second.derivative)j["configured_weights"][term.first]={{"value",term.second.weight},{"derivative",term.second.derivative}};for(const auto & term:stage.metric.physical)j["configured_weights"][term.kind]={{"value",term.weight},{"derivative",term.derivative}};return j;}
+
 inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
 {
  stage.metric.ValidateExecution();const bool nonlinear=stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF;
@@ -222,10 +224,12 @@ public:
         throw std::invalid_argument("regularization requires derivative_mode=0 (additive objective)");
       if (stage.regularization.Enabled() && stage.kind != TransformKind::BSpline)
         throw std::invalid_argument("regularization is only supported for B-spline stages");
+      if(m_DebugObserver)m_DebugObserver(Upstream(result,true),stage.name,0,0,NAN,"stage_start",HistoryStageMetadata(stage));
       if (stage.kind == TransformKind::BSpline)
         RunBSplineStage(stage, result);
       else
         RunLinearStage(stage, result);
+      if(m_DebugObserver)m_DebugObserver(Upstream(result,true),stage.name,0,0,NAN,"stage_end",HistoryStageMetadata(stage));
     }
 
     result.transform = Upstream(result, true);
@@ -393,7 +397,7 @@ private:
       if(!m_DebugObserver)return;
       auto part=transform->Clone();part->SetParameters(parameters);TransformType::Pointer total=part;
       if(stage.kind==TransformKind::BSpline){auto upstream=Upstream(result,true);if(upstream->GetNumberOfTransforms())total=Compose(upstream,part);}
-      m_DebugObserver(total,stage.name,levelIndex,iteration,value,event);
+      auto metadata=HistoryStageMetadata(stage);metadata["backend"]=event=="level"?"not initialized":metric->GetExecutionDescription();metadata["iteration_observation"]=event=="iteration"?"accepted native iteration":"boundary; not an accepted iteration";HistoryMetricMetadata(metric.GetPointer(),parameters,metadata);m_DebugObserver(total,stage.name,levelIndex,iteration,value,event,metadata);
     };
     AcceptedDebugObserver::Pointer observer;unsigned long debugTag=0;
     if(m_DebugObserver){snapshot(transform->GetParameters(),std::numeric_limits<double>::quiet_NaN(),0,"level");observer=AcceptedDebugObserver::New();observer->callback=[&](const auto & p,double v,unsigned i){snapshot(p,v,i,"iteration");};debugTag=optimizer->AddObserver(itk::IterationEvent(),observer);}

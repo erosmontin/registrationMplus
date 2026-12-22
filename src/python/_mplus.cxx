@@ -295,6 +295,8 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
   }
 
   RegistrationType registration;
+  for(const auto & input:std::map<std::string,std::string>{{"fixed",config.inputs.fixed},{"moving",config.inputs.moving},{"fixed_labels",config.inputs.fixedLabels},{"moving_labels",config.inputs.movingLabels}})if(!input.second.empty()&&std::filesystem::is_regular_file(input.second))config.registration.debug.inputPaths.emplace(input.first,input.second);
+  if(config.registration.debug.enabled)config.registration.debug.configuration=mplus::ConfigJson(config);
   registration.SetPairSettings(config.registration);
   const auto f = ToItk<ImageType>(fixed, fg);
   const auto m = ToItk<ImageType>(moving, mg);

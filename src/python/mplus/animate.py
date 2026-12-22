@@ -7,7 +7,6 @@ import numpy as np
 
 def animate(directory, output, fps=4, direction='forward'):
     # Optional rendering dependencies; registration itself never imports them.
-    import SimpleITK as sitk
     from PIL import Image, ImageDraw
     directory = Path(directory)
     index = json.loads((directory / 'index.json').read_text())
@@ -15,6 +14,10 @@ def animate(directory, output, fps=4, direction='forward'):
     for record in index['frames']:
         if record['direction'] != direction:
             continue
+        if 'bmp' in record:
+            frames.append(Image.open(directory / record.get('annotated_bmp',record['bmp'])).convert('RGB'))
+            continue
+        import SimpleITK as sitk
         stem = record['stem']
         native = sitk.ReadImage(str(directory / (stem + '_warped.nii.gz')))
         volume = sitk.GetArrayFromImage(native)

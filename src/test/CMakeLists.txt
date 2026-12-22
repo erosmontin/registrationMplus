@@ -111,3 +111,8 @@ set_target_properties(balancing_cuda_regression PROPERTIES RUNTIME_OUTPUT_DIRECT
 add_test(NAME balancing_cuda_regression COMMAND balancing_cuda_regression)
 
 add_test(NAME balanced_svf_cost_regression COMMAND svf_cost_regression --balancing)
+
+add_executable(offline_history_regression offline_history_regression.cxx)
+target_link_libraries(offline_history_regression PRIVATE Mplus::core)
+set_target_properties(offline_history_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME offline_history_regression COMMAND offline_history_regression ${CMAKE_CURRENT_BINARY_DIR}/offline_history)

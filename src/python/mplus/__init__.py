@@ -215,6 +215,11 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
     if (fixed_labels is None) != (moving_labels is None):
         raise ValueError("fixed_labels and moving_labels must be given together")
     c = _merge(config, preset, threads, seed)
+    if c.get('registration', {}).get('debug', {}).get('enabled'):
+        provenance=c['registration']['debug'].setdefault('inputs',{})
+        for key,value in (('fixed',fixed),('moving',moving),('fixed_labels',fixed_labels),('moving_labels',moving_labels)):
+            if isinstance(value,(str,os.PathLike)):
+                provenance.setdefault(key,os.path.abspath(os.fspath(value)))
     c.pop("outputs", None)
     inputs = {k: v for k, v in c.pop("inputs", {}).items() if k in ("initial_transform", "initial_landmarks") and v}
     if inputs:

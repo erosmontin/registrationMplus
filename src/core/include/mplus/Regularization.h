@@ -324,6 +324,7 @@ public:
   void SetSpatialDerivativeConsistency(bool enabled){consistentSpatialDerivatives=enabled;}
   void SetMetricBalancing(const MetricBalancing & options){options.Validate();ResetCompositionWeights();balance=options;compositionReady=false;}
   void SetCompositionAnchor(const ParametersType & p){if(balance.enabled){if(compositionReady&&!composition.weights.empty())throw std::invalid_argument("composition weights already frozen");anchor=p;compositionReady=false;}for(auto & c:channels)c.metric->SetCompositionAnchor(p);}
+  const CompositionReport & GetCachedCompositionReport() const {return composition;}
   const CompositionReport & GetCompositionReport() const {EnsureComposition();if(balance.enabled||this->GetMetricDiagnostics())UpdateCompositionDiagnostics();return composition;}
   void Initialize() override
   {
