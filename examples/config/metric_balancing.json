@@ -1,0 +1,23 @@
+{
+  "backend": "cpu",
+  "threads": 1,
+  "seed": 42,
+  "stages": [{
+    "name": "fixed_balanced_bspline",
+    "transform": "bspline",
+    "grid": {"geometry": "exact_spacing", "spacing_mm": 12, "border_knots": 1},
+    "metric": {
+      "mi": {"weight": 0},
+      "mse": {"weight": 0.2, "sampling": 1},
+      "huber": {"weight": 0.4, "sampling": 0.125},
+      "mind": {"weight": 0.4, "sampling": 0.125},
+      "overlap_padding_mm": 2,
+      "derivative_mode": "weighted_sum",
+      "weight_mode": "consistent",
+      "balancing": {"enabled": true, "minimum_factor": 0.2, "maximum_factor": 5, "norm_floor": 1e-10},
+      "diagnostics": true
+    },
+    "regularization": {"bending": 0.05, "rigidity": 0.01},
+    "optimizer": {"type": "lbfgs", "iterations": 10, "evaluations": 30}
+  }]
+}

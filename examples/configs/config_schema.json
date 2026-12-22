@@ -85,9 +85,11 @@
       "description": "Preset modality (--modality). 'multimodal' sets MI+NGF defaults; 'singlemodal' sets MSE+NC defaults; 'custom' uses manual weights. Default: custom"
     },
     "derivative_mode": {
-      "type": "integer",
-      "enum": [0, 1, 2],
-      "description": "Derivative merge mode (--derivativemode): 0=consistent weighted sum (default), 1=normalised (RSGD only, blocked for BSplines), 2=main-metric adaptive"
+      "oneOf": [
+        {"type": "string", "enum": ["weighted_sum", "normalized_direction", "legacy_reference_balance"]},
+        {"type": "integer", "enum": [0, 1, 2]}
+      ],
+      "description": "Named composition; legacy integers accepted. normalized_direction is a nonconservative RSGD-only heuristic; legacy_reference_balance freezes per-level reference ratios."
     },
     "main_metric": {
       "type": "integer",
