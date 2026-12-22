@@ -1,0 +1,531 @@
+{
+  "status": "native_targeted_pass_interfaces_and_owner_gate_pending",
+  "date": "2026-12-22",
+  "fixture": "existing 16^3 core phantom; nonzero .137+.02*sin(.31*i) cubic coefficients; GD three-translation parameters",
+  "metric_audit": [
+    {
+      "metric": "mi",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": -1.17739,
+      "directional_gradient": 0.0174402,
+      "directional_fd": 0.0204691,
+      "absolute_error": 0.0030289,
+      "cumulative_metric_seconds": 0.0206226
+    },
+    {
+      "metric": "mi",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": -1.17739,
+      "directional_gradient": 0.0174402,
+      "directional_fd": 0.0204691,
+      "absolute_error": 0.0030289,
+      "cumulative_metric_seconds": 0.0225276
+    },
+    {
+      "metric": "mi",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": -1.17739,
+      "directional_gradient": 0.0174402,
+      "directional_fd": 0.0204691,
+      "absolute_error": 0.0030289,
+      "cumulative_metric_seconds": 0.0244944
+    },
+    {
+      "metric": "nmi",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": -1.39364,
+      "directional_gradient": 0.00544116,
+      "directional_fd": 0.00620492,
+      "absolute_error": 0.000763757,
+      "cumulative_metric_seconds": 0.0227422
+    },
+    {
+      "metric": "nmi",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": -1.39364,
+      "directional_gradient": 0.00544116,
+      "directional_fd": 0.00620492,
+      "absolute_error": 0.000763759,
+      "cumulative_metric_seconds": 0.0245658
+    },
+    {
+      "metric": "nmi",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": -1.39364,
+      "directional_gradient": 0.00544116,
+      "directional_fd": 0.00620492,
+      "absolute_error": 0.000763759,
+      "cumulative_metric_seconds": 0.0264845
+    },
+    {
+      "metric": "ngf",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": -0.971721,
+      "directional_gradient": -0.00629089,
+      "directional_fd": -0.00629111,
+      "absolute_error": 2.2176e-07,
+      "cumulative_metric_seconds": 0.0248747
+    },
+    {
+      "metric": "ngf",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": -0.971721,
+      "directional_gradient": -0.00629089,
+      "directional_fd": -0.0062958,
+      "absolute_error": 4.9141e-06,
+      "cumulative_metric_seconds": 0.0282217
+    },
+    {
+      "metric": "ngf",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": -0.971721,
+      "directional_gradient": -0.00629089,
+      "directional_fd": -0.00631708,
+      "absolute_error": 2.61982e-05,
+      "cumulative_metric_seconds": 0.0312158
+    },
+    {
+      "metric": "mse",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": 5.60105,
+      "directional_gradient": 1.69197,
+      "directional_fd": 1.69197,
+      "absolute_error": 3.39851e-07,
+      "cumulative_metric_seconds": 0.0273663
+    },
+    {
+      "metric": "mse",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": 5.60105,
+      "directional_gradient": 1.69197,
+      "directional_fd": 1.69197,
+      "absolute_error": 3.43744e-09,
+      "cumulative_metric_seconds": 0.0287737
+    },
+    {
+      "metric": "mse",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": 5.60105,
+      "directional_gradient": 1.69197,
+      "directional_fd": 1.69197,
+      "absolute_error": 1.91827e-09,
+      "cumulative_metric_seconds": 0.0301151
+    },
+    {
+      "metric": "nc",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": -0.99932,
+      "directional_gradient": -2.81024e-06,
+      "directional_fd": 7.8193e-05,
+      "absolute_error": 8.10033e-05,
+      "cumulative_metric_seconds": 0.0675087
+    },
+    {
+      "metric": "nc",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": -0.99932,
+      "directional_gradient": -2.81024e-06,
+      "directional_fd": 7.8193e-05,
+      "absolute_error": 8.10033e-05,
+      "cumulative_metric_seconds": 0.0760171
+    },
+    {
+      "metric": "nc",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": -0.99932,
+      "directional_gradient": -2.81024e-06,
+      "directional_fd": 7.81932e-05,
+      "absolute_error": 8.10034e-05,
+      "cumulative_metric_seconds": 0.0841377
+    },
+    {
+      "metric": "gd",
+      "parameters": 3,
+      "step": 0.001,
+      "value": -8179.04,
+      "directional_gradient": 229.844,
+      "directional_fd": 229.841,
+      "absolute_error": 0.00326753,
+      "cumulative_metric_seconds": 0.0716635
+    },
+    {
+      "metric": "gd",
+      "parameters": 3,
+      "step": 0.0001,
+      "value": -8179.04,
+      "directional_gradient": 229.844,
+      "directional_fd": 229.844,
+      "absolute_error": 0.000614649,
+      "cumulative_metric_seconds": 0.0795405
+    },
+    {
+      "metric": "gd",
+      "parameters": 3,
+      "step": 1e-05,
+      "value": -8179.04,
+      "directional_gradient": 229.844,
+      "directional_fd": 229.802,
+      "absolute_error": 0.0420952,
+      "cumulative_metric_seconds": 0.0876758
+    },
+    {
+      "metric": "label",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": 3.63601e-05,
+      "directional_gradient": -5.77774e-06,
+      "directional_fd": -3.57139e-06,
+      "absolute_error": 2.20635e-06,
+      "cumulative_metric_seconds": 0.0261951
+    },
+    {
+      "metric": "label",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": 3.63601e-05,
+      "directional_gradient": -5.77774e-06,
+      "directional_fd": -3.57139e-06,
+      "absolute_error": 2.20635e-06,
+      "cumulative_metric_seconds": 0.0295365
+    },
+    {
+      "metric": "label",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": 3.63601e-05,
+      "directional_gradient": -5.77774e-06,
+      "directional_fd": -3.57139e-06,
+      "absolute_error": 2.20635e-06,
+      "cumulative_metric_seconds": 0.0326526
+    },
+    {
+      "metric": "huber",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": 0.95455,
+      "directional_gradient": 0.0955053,
+      "directional_fd": 0.0955053,
+      "absolute_error": 4.48188e-08,
+      "cumulative_metric_seconds": 0.0032659
+    },
+    {
+      "metric": "huber",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": 0.95455,
+      "directional_gradient": 0.0955053,
+      "directional_fd": 0.0955053,
+      "absolute_error": 4.5539e-10,
+      "cumulative_metric_seconds": 0.00432666
+    },
+    {
+      "metric": "huber",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": 0.95455,
+      "directional_gradient": 0.0955053,
+      "directional_fd": 0.0955053,
+      "absolute_error": 6.90321e-11,
+      "cumulative_metric_seconds": 0.0053989
+    },
+    {
+      "metric": "charbonnier",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": 0.85613,
+      "directional_gradient": 0.0896232,
+      "directional_fd": 0.0896222,
+      "absolute_error": 1.0347e-06,
+      "cumulative_metric_seconds": 0.00318453
+    },
+    {
+      "metric": "charbonnier",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": 0.85613,
+      "directional_gradient": 0.0896232,
+      "directional_fd": 0.0896232,
+      "absolute_error": 1.03557e-08,
+      "cumulative_metric_seconds": 0.00424288
+    },
+    {
+      "metric": "charbonnier",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": 0.85613,
+      "directional_gradient": 0.0896232,
+      "directional_fd": 0.0896232,
+      "absolute_error": 9.28378e-11,
+      "cumulative_metric_seconds": 0.00529605
+    },
+    {
+      "metric": "lncc",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": 0.384172,
+      "directional_gradient": -0.00688881,
+      "directional_fd": -0.00688881,
+      "absolute_error": 3.1058e-10,
+      "cumulative_metric_seconds": 0.0493141
+    },
+    {
+      "metric": "lncc",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": 0.384172,
+      "directional_gradient": -0.00688881,
+      "directional_fd": -0.00688881,
+      "absolute_error": 3.10403e-12,
+      "cumulative_metric_seconds": 0.0730397
+    },
+    {
+      "metric": "lncc",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": 0.384172,
+      "directional_gradient": -0.00688881,
+      "directional_fd": -0.00688881,
+      "absolute_error": 1.47614e-11,
+      "cumulative_metric_seconds": 0.0958945
+    },
+    {
+      "metric": "mind",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": 0.000357826,
+      "directional_gradient": 5.77583e-05,
+      "directional_fd": 5.77583e-05,
+      "absolute_error": 1.98206e-12,
+      "cumulative_metric_seconds": 0.0951506
+    },
+    {
+      "metric": "mind",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": 0.000357826,
+      "directional_gradient": 5.77583e-05,
+      "directional_fd": 5.77583e-05,
+      "absolute_error": 1.92988e-14,
+      "cumulative_metric_seconds": 0.0964478
+    },
+    {
+      "metric": "mind",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": 0.000357826,
+      "directional_gradient": 5.77583e-05,
+      "directional_fd": 5.77583e-05,
+      "absolute_error": 4.93854e-14,
+      "cumulative_metric_seconds": 0.0977317
+    },
+    {
+      "metric": "landmark",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": 0.028572,
+      "directional_gradient": -0.0093504,
+      "directional_fd": -0.0093504,
+      "absolute_error": 8.6528e-15,
+      "cumulative_metric_seconds": 0.000944619
+    },
+    {
+      "metric": "landmark",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": 0.028572,
+      "directional_gradient": -0.0093504,
+      "directional_fd": -0.0093504,
+      "absolute_error": 1.75554e-15,
+      "cumulative_metric_seconds": 0.000974427
+    },
+    {
+      "metric": "landmark",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": 0.028572,
+      "directional_gradient": -0.0093504,
+      "directional_fd": -0.0093504,
+      "absolute_error": 2.09922e-13,
+      "cumulative_metric_seconds": 0.0010039
+    },
+    {
+      "metric": "nc_consistent",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": -0.99932,
+      "directional_gradient": 7.8193e-05,
+      "directional_fd": 7.8193e-05,
+      "absolute_error": 1.47853e-11,
+      "cumulative_metric_seconds": 0.0293483
+    },
+    {
+      "metric": "nc_consistent",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": -0.99932,
+      "directional_gradient": 7.8193e-05,
+      "directional_fd": 7.8193e-05,
+      "absolute_error": 1.1066e-11,
+      "cumulative_metric_seconds": 0.0375809
+    },
+    {
+      "metric": "nc_consistent",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": -0.99932,
+      "directional_gradient": 7.8193e-05,
+      "directional_fd": 7.81932e-05,
+      "absolute_error": 1.80375e-10,
+      "cumulative_metric_seconds": 0.0463697
+    },
+    {
+      "metric": "label_consistent",
+      "parameters": 1536,
+      "step": 0.001,
+      "value": 3.63601e-05,
+      "directional_gradient": -3.57139e-06,
+      "directional_fd": -3.57139e-06,
+      "absolute_error": 1.69489e-13,
+      "cumulative_metric_seconds": 0.0248438
+    },
+    {
+      "metric": "label_consistent",
+      "parameters": 1536,
+      "step": 0.0001,
+      "value": 3.63601e-05,
+      "directional_gradient": -3.57139e-06,
+      "directional_fd": -3.57139e-06,
+      "absolute_error": 1.80994e-15,
+      "cumulative_metric_seconds": 0.0276443
+    },
+    {
+      "metric": "label_consistent",
+      "parameters": 1536,
+      "step": 1e-05,
+      "value": 3.63601e-05,
+      "directional_gradient": -3.57139e-06,
+      "directional_fd": -3.57139e-06,
+      "absolute_error": 1.74759e-15,
+      "cumulative_metric_seconds": 0.0309827
+    }
+  ],
+  "composition": {
+    "fixed_balanced_finest_fd_error": 9.89422e-12,
+    "legacy_fixed_reference_finest_fd_error": 3.80762e-12,
+    "split_joint_trial_invariance": true,
+    "diagnostics_on_off_invariance": true,
+    "bounds_and_zero_norm_protection": true,
+    "failed_validation_retry_remains_rejected": true,
+    "diagnostic_metadata_reinitialization": true,
+    "unit_wall_seconds": 1.13,
+    "unit_peak_rss_kib": 32008
+  },
+  "hybrid_actual_device": {
+    "device": "Quadro M1200",
+    "value_absolute_error": 3.55271e-15,
+    "derivative_max_absolute_error": 1.19904e-14,
+    "cpu_directional_fd_error": 1.87359e-09,
+    "hybrid_directional_fd_error": 1.73148e-09,
+    "tracked_cuda_owned_bytes": 1962520,
+    "memory_scope": "owned buffer counters; not total process VRAM peak",
+    "performance_claim": false
+  },
+  "limitations": [
+    "local directional tests away from support transitions",
+    "MI/NMI/GD and NGF inherited approximations are not exact gradients",
+    "owner registration recovery and memory/runtime comparisons pending",
+    "no patient registrations or completed benchmarks repeated",
+    "full build/packaging gate pending for this revision"
+  ],
+  "evidence": {
+    "build-v21-validation/metric-objective-audit-final.csv": {
+      "sha256": "6f38f66cb739783f41ae55b45cde948a06c29a927d4e5255ba7c995c9bd0ee90"
+    },
+    "build-v21-validation/balancing-final-composition.log": {
+      "sha256": "c2542958f7600b5db2acdd98306cd89403d9316a2e2c3e2ca017199e31e11e09"
+    },
+    "build-v21-validation/balancing-hybrid-cuda-final.log": {
+      "sha256": "b3272f15010a2bf022f70963baa8da09ec39181c424759ee0d1d2a7d0c22a2d5"
+    },
+    "build-v21-validation/optimizer-native-final.log": {
+      "sha256": "55cdbaaa1799168a2d7e7f529d99fab9967ca0a5ad67a2af4ef89411e6178eee"
+    },
+    "build-v21-validation/composition-config-final.log": {
+      "sha256": "8b0fd2bdf4e57677c54818e637da62cf911691b133b8eae2fc59e9d17b7b9038"
+    },
+    "build-v21-validation/calibration-final-interop.log": {
+      "sha256": "1fe0db44e2202f724fc2cb932866c7f5b888ad5b614acfebef75a569456b8278"
+    },
+    "build-v21-validation/balancing-final-retry.log": {
+      "sha256": "c4b2b5aa53ba5fe99b42c7fda3eef963f853c4b7979bf0783a1f31c2e02a008f"
+    },
+    "build-v21-validation/balanced-integrated-svf-final.log": {
+      "sha256": "d72cacc3fbc034288c2c04df57be1e35b61e797faaf7353e5db89fdb549ba243"
+    },
+    "build-v21-validation/optimizer-channel-final.log": {
+      "sha256": "55cdbaaa1799168a2d7e7f529d99fab9967ca0a5ad67a2af4ef89411e6178eee"
+    },
+    "build-v21-validation/interop-python-final.log": {
+      "sha256": "6c37679c33b23bb671877f42973a4baf6f05808c151282a12e5f0bfc2a161979"
+    },
+    "build-v21-validation/interop-handoff-short.log": {
+      "sha256": "26664693dbaeb2301ad233c2c0a6785d5301b6ccc7f813b0323c7715b3b050c5"
+    }
+  },
+  "interfaces": {
+    "tests": 3,
+    "seconds": 0.04,
+    "scope": [
+      "native optimizer failure classification",
+      "finite optimizer/balancing planner profiles",
+      "JSON/Nanobind/Pyable balanced LBFGS and optional null cosine diagnostics"
+    ],
+    "status": "pass"
+  },
+  "balanced_integrated_symmetric_svf": {
+    "absolute_directional_errors": [
+      3.15757e-10,
+      3.38921e-12,
+      3.28513e-12
+    ],
+    "steps": [
+      0.001,
+      0.0001,
+      1e-05
+    ],
+    "includes": [
+      "all five physical metrics",
+      "MSE",
+      "spatially weighted bending and rigidity",
+      "inverse consistency",
+      "upstream rotation",
+      "actual integration pullback"
+    ],
+    "thread_invariance": true,
+    "wall_seconds": 0.79,
+    "peak_rss_kib": 27752,
+    "scope": "short derivative unit, not registration performance"
+  },
+  "owner_handoff_test": {
+    "completed_jobs_not_repeated": true,
+    "immutable_provenance_rejection": true,
+    "structured_csv_json_markdown_reports": true,
+    "tests": 1,
+    "seconds": 0.015
+  }
+}

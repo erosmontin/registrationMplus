@@ -222,7 +222,7 @@ For a brain with 3 structures:
 ```bash
 --threads <int>            Number of threads (default 1)
 --verbose {true|false}     Verbose output (default false)
---derivativemode {0|1|2}   0=consistent, 1=normalized, 2=adaptive (default 0)
+--derivativemode <name>    weighted_sum (default), normalized_direction, legacy_reference_balance; 0/1/2 accepted
 --normalizemse {true|false} Normalize MSE to [0,1] (default false)
 --normalizegd {true|false}  Normalize GD to ~[0,1] (default false)
 ```
@@ -414,3 +414,5 @@ For issues or questions:
 - Check examples above
 - Read `CLI_INTEGRATION_GUIDE.md` (developer reference)
 - Review `MetricsConfig.h` and `LabelWeightsParser.h` (source code)
+
+See [v2.1 composition/optimizer compatibility](docs/metric_optimizer_interoperability.md) for bounded JSON balancing and explicit mathematical limitations.

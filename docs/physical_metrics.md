@@ -77,3 +77,7 @@ Corrective gate: physical image sample construction honors the existing
 rounded up per level axis; sample mass stays fixed. The previous implementation
 ignored this setting for new terms, causing boundary line-search failures even
 with an explicit inset. Defaults remain0. See [corrective evidence](v21_corrective_iteration.md).
+
+See the final [metric/optimizer audit](metric_optimizer_interoperability.md) for
+named derivative composition, optional fixed per-resolution balancing, gradient
+conflict diagnostics, boundary limitations and native optimizer compatibility.

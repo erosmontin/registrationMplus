@@ -62,3 +62,9 @@ before the driver's one-half factor; inverse-consistency energy is separate in t
 pair report. Do not sum one direction's diagnostics and compare it with the joint
 symmetric objective. `regularizer_cached_bytes` measures the standard B-spline
 basis cache, not all process memory or the separate SVF regularizer.
+
+Optional fixed balancing and per-channel gradient diagnostics share the same scalar
+objective on CPU and CUDA; see [RC-O](metric_optimizer_interoperability.md). The
+actual M1200 short test covers a CPU physical term/priors plus a CUDA MSE channel,
+including nonzero directional differences. This does not qualify every approximate
+metric or experimental CUDA NGF trajectory for automatic selection.

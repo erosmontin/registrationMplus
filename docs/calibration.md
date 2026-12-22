@@ -101,3 +101,9 @@ it is never silently registered again. Selected JSON contains actual staged inpu
 paths and cleared output paths, so it can be reused by the CLI without placeholder
 array names or accidental overwrite of earlier outputs. Keep staged inputs together
 with that JSON.
+
+Final interoperability options (off by default): `consider_optimizers` and
+`consider_balancing` prioritize finite alternative profiles inside the existing
+maximum-three-candidate and time/memory caps. They never start a Cartesian search.
+Native optimizer failures/precision failures reject a candidate; evaluation caps
+are reported separately. See the [compatibility and audit](metric_optimizer_interoperability.md).

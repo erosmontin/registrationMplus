@@ -512,7 +512,7 @@ Two related parameter classes control how individual metrics behave:
 Usage notes:
 - Set a metric weight to `0.0` to disable it.
 - Use derivative weights to include a metric only in the value or also in the gradient.
-- Typical tuning: primary metric ≈ `1.0`, complementary metrics ≈ `0.3–0.7`. Use `--derivativemode 2` for automatic scaling.
+- Typical tuning: primary metric ≈ `1.0`, complementary metrics ≈ `0.3–0.7`. Prefer optional fixed bounded JSON balancing; legacy reference scaling remains experimental.
 
 ### NGF Settings
 
@@ -527,14 +527,14 @@ Usage notes:
 
 | Long | Default | Description |
 |------|---------|-------------|
-| `--derivativemode` | `0` | Derivative merge strategy: `0`=consistent (LBFGS-B safe), `1`=normalised (RSGD only), `2`=main-metric adaptive (LBFGS-B safe). |
+| `--derivativemode` | `weighted_sum` | `weighted_sum`, `normalized_direction` (RSGD-only nonconservative direction), `legacy_reference_balance` (fixed per-level ratios). Numeric 0/1/2 aliases remain accepted. |
 | `--mainmetric` | `0` | Main metric index for mode 2: `0`=MI, `1`=NGF, `2`=MSE, `3`=NC, `4`=Label, `5`=GD, `6`=NMI |
 
-**Mode 0 (consistent):** Each metric gradient is multiplied by its user-supplied weight and summed directly. The value function uses the same weights, ensuring `V` and `∇V` are consistent—required for quasi-Newton optimisers like LBFGS-B.
+**`weighted_sum` (legacy 0):** Each metric gradient is multiplied by its user-supplied weight and summed directly. With matching value/derivative weights this composes the term derivatives consistently; inherited approximate derivatives remain approximate. See the final audit for line-search limitations.
 
-**Mode 1 (normalised):** Each metric gradient is normalised to unit length before merging, so user weights control *direction ratios* only. The merged gradient is then rescaled to the weighted average of the original norms. This prevents any single metric from dominating by magnitude but breaks value/derivative consistency—use only with RSGD. **Blocked for `3DRegBsplines`.**
+**`normalized_direction` (legacy 1):** Each metric gradient is normalised to unit length before merging, so user weights control *direction ratios* only. The merged gradient is then rescaled to the weighted average of the original norms. This prevents any single metric from dominating by magnitude but breaks value/derivative consistency—use only with RSGD. **Blocked for `3DRegBsplines`.**
 
-**Mode 2 (main-metric adaptive):** A designated "main" metric (set by `--mainmetric`) serves as the reference scale. Every other metric's gradient is automatically multiplied by `mainNorm / itsNorm` so all gradients operate at comparable magnitudes. The same scale factors are cached and applied to `GetValue()`, preserving value/derivative consistency for LBFGS-B. This frees the user from manually tuning weights to compensate for magnitude differences between metrics.
+**`legacy_reference_balance` (legacy 2):** A designated "main" metric (set by `--mainmetric`) serves as the reference scale. At level initialization each other gradient is multiplied by `mainNorm / itsNorm`; these ratios remain fixed throughout that level. The same scale factors are cached and applied to `GetValue()`, preserving scalar composition when weights match. Ratios are unbounded and term approximations remain; prefer the optional bounded balancing profile.
 
 ### Iteration Snapshots
 
@@ -942,3 +942,5 @@ remain unidirectional. See [milestone 10 interfaces and limits](docs/milestone10
 On `v2.1-dev`, optional [CUDA MI/NMI](docs/cuda_mattes.md) reuses the
 [resident B-spline pipeline](docs/cuda_bspline.md). CPU defaults and frozen v2.0
 remain preserved; this development branch is unpublished.
+
+Final v2.1 [metric/optimizer audit and compatibility matrix](docs/metric_optimizer_interoperability.md) documents named modes, fixed bounded balancing, optional NC/label spatial derivatives, diagnostics and owner validation. Matching weights are required for consistent composition; inherited approximate term derivatives remain approximate.

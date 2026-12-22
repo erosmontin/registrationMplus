@@ -37,3 +37,11 @@ shared adapter and honor configured physical overlap insets for new metrics. GD
 value signs intentionally change; raw historical classes are preserved. No optimizer
 defaults or quality thresholds are retuned. GD still uses expensive parameter finite
 differences. Corrected affected registrations await owner review.
+
+Owner-authorized final interoperability work adds descriptive derivative names
+(legacy numeric inputs retained), bounded fixed per-resolution balancing, optional
+per-term gradient conflicts/weights, maintained ITK optimizer choices and finite
+calibration profiles. NC/label exact interpolation derivatives are explicit opt-ins;
+legacy defaults remain. Inherited MI/NMI/GD/NGF derivative approximations remain
+limitations. See [RC-O audit](metric_optimizer_interoperability.md). New affected
+optimizer/balancing recovery and packaging evidence remain owner gates.

@@ -81,6 +81,31 @@ documented limitations/compatibility, and a prepared owner handoff. Expensive te
 remain owner-run; do not launch/poll them. Existing corrective handoffs/results are
 preserved and not silently replaced or assumed completed.
 
+### RC-O implementation evidence — 2026-12-22
+
+Descriptive modes and legacy numeric input compatibility are implemented. Optional
+bounded fixed per-resolution balancing, effective-weight/cosine diagnostics, native
+ITK optimizer dispatch and finite optimizer/balance calibration profiles are in place.
+Defaults and frozen v2.0 are preserved. The compatibility matrix and metric audit
+are in `docs/metric_optimizer_interoperability.md`; numerical evidence is in
+`docs/validation/v21_metric_optimizer.json`.
+
+Short nonzero checks pass for balanced composition/split calls/trials/priors and
+legacy fixed-reference scaling. Actual M1200 mixed CPU/CUDA parity is 3.55e-15 in
+value and 1.20e-14 in derivatives, with 1.87 MiB tracked owned device buffers (not
+process peak VRAM). Inherited MI/NMI/GD and NGF derivative approximations remain
+explicit limitations, distinct from composition/parity. Optional consistent NC/label
+interpolation derivatives preserve legacy defaults. Soft Dice is not an existing
+objective; reuse hard-Dice/surface QC and signed-distance costs without duplication.
+
+Do not describe identity dispatch checks as recovery or completed owner validation.
+The new affected-only resumable synthetic protocol is `--interop` in
+`examples/validation/v21_framework_handoff.py`. No patient/Oxford/Dixon run or full
+suite was repeated. Existing `v21-corrective-rc-02` is still pending and preserved.
+Final optimizer/balancing convergence, resource comparisons, packaging and release
+approval remain owner gates. Keep experimental paths out of automatic preference.
+Do not merge, tag or publish.
+
 
 Current owner-directed feature-completion sequence (authoritative; supersedes
 older order, routine approval gates and v2.2 deferrals below):
