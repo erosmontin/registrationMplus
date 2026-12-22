@@ -197,8 +197,9 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   metric->SetNCNumberOfSamples(SampleCount(s.nc.sampling, numberOfPixels));
 
   metric->SetNormalizeGD(s.normalizeGD);
-  metric->SetRho(s.gd.weight);
-  metric->SetRhoDerivative(s.gd.derivative);
+  // ITK GD is a positive similarity to maximize; every shared objective minimizes.
+  metric->SetRho(-s.gd.weight);
+  metric->SetRhoDerivative(-s.gd.derivative);
   metric->SetGDNumberOfSamples(SampleCount(s.gd.sampling, numberOfPixels));
 
   metric->SetSigma(s.nmi.weight);
