@@ -13,6 +13,24 @@ import mplus
 from mplus import calibration as workflow
 
 class Calibration(unittest.TestCase):
+    def test_native_optimizer_stop_classification(self):
+        for code in (-1, 0, 6, 7, 8, 9, 10):
+            self.assertTrue(workflow._optimizer_failures([{'stop':f'ITK conjugate_gradient: VNL termination code {code}'}]))
+        for code in (1, 2, 3, 4, 5):
+            self.assertFalse(workflow._optimizer_failures([{'stop':f'ITK conjugate_gradient: VNL termination code {code}'}]))
+        self.assertTrue(workflow._optimizer_failures([{'stop':'LBFGS: Failure'}]))
+        self.assertTrue(workflow._optimizer_failures([{'stop':'LBFGSBOptimizer: Unspecified Failure'}]))
+        self.assertTrue(workflow._optimizer_failures([{'stop':'LBFGSOptimizer: User requested'}]))
+        self.assertFalse(workflow._optimizer_failures([{'stop':'LBFGS: configured derivative exactly zero at initialization'}]))
+
+    def test_optimizer_balancing_plan(self):
+        c={'backend':'cpu','stages':[{'transform':'bspline','metric':{'mi':{'weight':0},'mse':{'weight':1}},'optimizer':{'type':'lbfgsb'}}]}
+        resources={'cpu_threads':1,'ram_available_bytes':1024*1048576,'cuda_available':False}
+        plan=json.loads(mplus._mplus.calibration_plan(json.dumps(c),5,256,3,0,json.dumps(resources),True,True))
+        self.assertEqual([x['name'] for x in plan['candidates']],['requested','alternate_optimizer','fixed_balance'])
+        self.assertEqual(plan['candidates'][1]['screen']['stages'][0]['optimizer']['type'],'lbfgs')
+        self.assertTrue(plan['candidates'][2]['screen']['stages'][0]['metric']['balancing']['enabled'])
+
     def test_protocol_resume_and_provenance(self):
         f=mplus.Image(np.ones((4,4,4),dtype='float32'))
         resources={'cpu_threads':2,'ram_available_bytes':1024*1048576,'cuda_available':False}

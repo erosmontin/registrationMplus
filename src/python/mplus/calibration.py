@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import signal
 import subprocess
@@ -34,6 +35,22 @@ def _fingerprint():
     from . import _mplus
     return {'native_sha256': _hash(_mplus.__file__), 'workflow_sha256': _hash(__file__),
             'wrapper_sha256': _hash(Path(__file__).with_name('__init__.py'))}
+
+
+def _optimizer_failures(reports):
+    """Classify native failure stops; an evaluation cap is not convergence."""
+    failures = []
+    for report in reports:
+        stop = str(report.get('stop', '')).lower()
+        code = re.search(r'vnl termination code\s+(-?\d+)', stop)
+        # VNL 1..4 converge; 5 is the explicit evaluation budget. Other codes
+        # include invalid input, exhausted precision and failed user requests.
+        if (code and int(code.group(1)) not in (1, 2, 3, 4, 5)) or any(
+                key in stop for key in ('abnormal termination', 'line search failed',
+                                        'dodgy input', 'failure', 'failed user',
+                                        'user requested', 'tolerance too small')):
+            failures.append(stop)
+    return failures
 
 
 def _worker(path):
@@ -72,8 +89,7 @@ def _worker(path):
     image_score = float(np.sum(a*b)**2 / denominator) if denominator > 0 else 0.
     checks = r.pair_report.get('deformation_quality', [])
     acceptable = bool(checks) and all(q['accepted'] for q in checks) and not r.pair_report.get('fallbacks')
-    stops=[str(x.get('stop','')).lower() for x in r.reports+r.pair_report.get('backward_reports',[])]
-    failures=[text for text in stops if any(key in text for key in ('abnormal termination','line search failed','dodgy input',': failure','tolerance too small')) or 'vnl termination code -1' in text or 'vnl termination code 0' in text]
+    failures=_optimizer_failures(r.reports+r.pair_report.get('backward_reports',[]))
     acceptable=acceptable and not failures
     tissues = [t for q in checks for t in q.get('tissues', {}).values() if t['defined']]
     domain_strain = max([q['domain']['mean_green_strain_frobenius'] for q in checks] or [0])
