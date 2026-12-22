@@ -67,7 +67,8 @@ public:
       throw std::invalid_argument("inverse consistency requires symmetric registration and valid weight/spacing");
     settings.quality.Validate();
     const auto & forwardStages=Base::GetStages();
-    const auto & backwardStages=settings.backwardStages.empty() ? forwardStages:settings.backwardStages;
+    auto backwardStages=settings.backwardStages.empty() ? forwardStages:settings.backwardStages;
+    if(settings.backwardStages.empty())for(auto & stage:backwardStages)for(auto & term:stage.metric.physical)if(term.kind=="landmark")std::swap(term.fixedPoints,term.movingPoints);
     if(settings.quality.rollback)return RunWithRollback();
     if((settings.bidirectional || settings.symmetric) && settings.backwardStages.empty())
       for(const auto & s:forwardStages)

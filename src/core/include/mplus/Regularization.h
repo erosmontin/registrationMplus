@@ -2,6 +2,7 @@
 
 #include "mplus/Transforms.h"
 #include "mplus/Outputs.h"
+#include "mplus/PhysicalMetrics.h"
 #include "itkImageRegionConstIterator.h"
 #include "itkLinearInterpolateImageFunction.h"
 #include "itkNearestNeighborInterpolateImageFunction.h"
@@ -313,18 +314,30 @@ public:
   using typename Superclass::DerivativeType;
   using typename Superclass::MeasureType;
   BSplineRegularizer regularizer;
+  void SetPhysicalSettings(const std::vector<PhysicalMetricSettings> & settings){physicalSettings.clear();for(const auto & s:settings)if(s.Enabled())physicalSettings.push_back(s);}
+  void SetLandmarkUpstream(const TransformType * t){landmarkUpstream=t;}
+  void Initialize() override
+  {
+    Superclass::Initialize();physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),this->GetMovingImage(),s);physical.back().SetLandmarkUpstream(landmarkUpstream);}
+  }
+  std::string GetExecutionDescription() const
+  {auto out=Superclass::GetExecutionDescription();for(const auto & s:physicalSettings)if(s.Enabled())out+="; CPU "+s.kind+" (physical sparse derivatives; CUDA unsupported)";return out;}
+  double PhysicalValue(const ParametersType & p,DerivativeType * g=nullptr) const
+  {if(physical.empty())return 0;this->m_Transform->SetParameters(p);double value=0;for(unsigned i=0;i<physical.size();++i){const auto before=(g&&this->GetMetricDiagnostics())?*g:DerivativeType{};double term=physical[i].Evaluate(this->m_Transform,g);value+=term;if(g&&this->GetMetricDiagnostics()){double norm=0;for(unsigned j=0;j<g->Size();++j)norm+=std::pow((*g)[j]-before[j],2);this->AddMetricDiagnostic(physicalSettings[i].kind,term,std::sqrt(norm),std::sqrt(norm));}}return value;}
   MeasureType GetValue(const ParametersType & p) const override
-  { return Superclass::GetValue(p) + regularizer.Evaluate(p); }
+  { return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p); }
   void GetDerivative(const ParametersType & p, DerivativeType & g) const override
-  { Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g); }
+  { Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g); }
   void GetValueAndDerivative(const ParametersType & p, MeasureType & v, DerivativeType & g) const override
   {
-    Superclass::GetValueAndDerivative(p,v,g);
+    Superclass::GetValueAndDerivative(p,v,g);v+=PhysicalValue(p,&g);
     if(!this->GetMetricDiagnostics()){v+=regularizer.Evaluate(p,&g);return;}
     const auto imageGradient=g;const double value=regularizer.Evaluate(p,&g);v+=value;
     double norm=0;for(unsigned int i=0;i<g.Size();++i){const double delta=g[i]-imageGradient[i];norm+=delta*delta;}
     this->AddMetricDiagnostic("regularization",value,std::sqrt(norm),std::sqrt(norm));
   }
+private:
+  std::vector<PhysicalMetricSettings> physicalSettings;std::vector<PhysicalMetric<TImage>> physical;TransformType::ConstPointer landmarkUpstream;
 protected:
   RegularizedMetric() = default;
 };

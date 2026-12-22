@@ -347,6 +347,7 @@ private:
                            movingLabelsLevel.GetPointer());
     }
 
+    if(!stage.metric.physical.empty()&&stage.kind==TransformKind::BSpline)metric->SetLandmarkUpstream(Upstream(result,true));
     metric->regularizer.SetCudaExecution(CudaRegularizationRequested(stage.metric),stage.metric.cudaAutomatic||stage.metric.cudaHybrid,stage.metric.cudaOptions);
     if (stage.regularization.Enabled())
       metric->regularizer.Initialize(dynamic_cast<BSplineTransform *>(transform), m_Fixed,

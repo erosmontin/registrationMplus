@@ -8,6 +8,8 @@
 #include <stdexcept>
 #include <vector>
 #include "cuda/Execution.h"
+#include "mplus/PhysicalMetrics.h"
+#include <type_traits>
 
 namespace mplus
 {
@@ -45,6 +47,7 @@ struct MetricSettings
   MetricTerm nc;
   MetricTerm nmi;
   LabelSettings label;
+  std::vector<PhysicalMetricSettings> physical;
 
   // Fixed sampler of the MI/NMI terms: random (legacy), stratified or gradient.
   enum class Sampler { Random = 0, Stratified = 1, Gradient = 2 };
@@ -60,6 +63,7 @@ struct MetricSettings
   bool consistentWeights = false; // opt in; historical independent weights retained
   void ValidateExecution() const
   {
+    for(const auto & s:physical){s.Validate();if(s.Enabled()&&derivativeMode!=0)throw std::invalid_argument("physical metrics require derivative_mode 0");if(consistentWeights&&s.weight!=s.derivative)throw std::invalid_argument("consistent weight_mode requires matching physical metric weights");}
     for(const auto & item:backends)
     {
       if(item.first!="mi" && item.first!="nmi" && item.first!="mse" && item.first!="ngf" &&
@@ -134,6 +138,9 @@ inline bool CudaRegularizationRequested(const MetricSettings & s)
   return s.cuda && !s.cudaAutomatic;
 }
 
+template<class T,class=void> struct HasPhysicalMetrics:std::false_type {};
+template<class T> struct HasPhysicalMetrics<T,std::void_t<decltype(std::declval<T &>().SetPhysicalSettings(std::declval<std::vector<PhysicalMetricSettings>>()))>>:std::true_type {};
+
 template <typename TMetric, typename TSpacing>
 void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t numberOfPixels,
                      const TSpacing & ngfSpacing)
@@ -141,6 +148,8 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   if (!metric)
     throw std::invalid_argument("ConfigureMetric: null metric");
   s.ValidateExecution();
+  if constexpr(HasPhysicalMetrics<TMetric>::value)metric->SetPhysicalSettings(s.physical);
+  else if(!s.physical.empty())throw std::invalid_argument("physical metrics require shared registration adapter");
   metric->SetHybridExecution(s.cudaHybrid,s.backends);
   metric->SetMetricDiagnostics(s.diagnostics);
   metric->SetUseCachingOfBSplineWeights(s.useBSplineWeightCaching);

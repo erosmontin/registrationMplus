@@ -59,7 +59,7 @@ struct VelocityBasis
 template<class TImage>
 struct FlowDirection
 {
-  using Metric=itk::Mplus<TImage,TImage>;
+  using Metric=RegularizedMetric<TImage>;
   Stage stage;VelocityBasis velocity;FlowTrace trace;
   DenseFlowTransform::Pointer transform;
   typename Metric::Pointer metric;

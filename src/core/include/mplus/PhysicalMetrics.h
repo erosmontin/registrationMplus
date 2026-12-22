@@ -1,0 +1,115 @@
+#pragma once
+#include "mplus/SVFMath.h"
+#include "itkArray.h"
+#include <algorithm>
+#include <limits>
+#include "itkSparseTransformJacobian.h"
+#include "itkImageRegionConstIteratorWithIndex.h"
+#include <array>
+#include <vector>
+#include <map>
+#include <cmath>
+namespace mplus
+{
+struct PhysicalMetricSettings
+{
+  std::string kind="huber";
+  double weight=0,derivative=0,sampling=1,delta=1,epsilon=1e-6,radiusMM=2,stepMM=2,descriptorMM=2,outside=1;
+  std::vector<itk::Point<double,3>> fixedPoints,movingPoints;
+  bool Enabled() const {return weight!=0||derivative!=0;}
+  void Validate() const
+  {
+    if(kind!="huber"&&kind!="charbonnier")throw std::invalid_argument("unknown physical metric "+kind);
+    for(double x:{weight,derivative,sampling,delta,epsilon,radiusMM,stepMM,descriptorMM,outside})if(!std::isfinite(x)||x<0)throw std::invalid_argument("physical metric settings must be finite nonnegative");
+    if(sampling<=0||sampling>1||delta<=0||epsilon<=0||stepMM<=0||descriptorMM<=0||radiusMM/stepMM>4)throw std::invalid_argument("physical metric invalid sampling/scale/patch (radius/step <=4 required)");
+    if(kind=="landmark"&&(fixedPoints.empty()||fixedPoints.size()!=movingPoints.size()))throw std::invalid_argument("landmark metric needs corresponding physical points");
+    for(const auto * set:{&fixedPoints,&movingPoints})for(const auto & p:*set)for(double v:p)if(!std::isfinite(v))throw std::invalid_argument("nonfinite landmark");
+  }
+};
+namespace physical_metric_detail
+{
+struct Pixel {double value=0;itk::Vector<double,3> gradient{};};
+// Trilinear value and its actual physical derivative. Symmetric slopes at knots.
+template<class Image> bool Sample(const Image * image,const itk::Point<double,3> & point,Pixel & result,bool gradient=true)
+{
+  auto q=image->template TransformPhysicalPointToContinuousIndex<double>(point);const auto region=image->GetBufferedRegion();const auto first=region.GetIndex(),last=region.GetUpperIndex();long lo[3];double t[3];
+  for(int a=0;a<3;++a){if(q[a]<first[a]-1e-10||q[a]>last[a]+1e-10||last[a]<=first[a])return false;q[a]=std::clamp(q[a],double(first[a]),double(last[a]));lo[a]=std::min<long>(last[a]-1,std::floor(q[a]));t[a]=q[a]-lo[a];}
+  result.value=0;result.gradient.Fill(0);
+  for(int k=0;k<8;++k){typename Image::IndexType index;double w=1;for(int a=0;a<3;++a){bool up=(k>>a)&1;index[a]=lo[a]+up;w*=up?t[a]:1-t[a];}result.value+=w*image->GetPixel(index);}
+  if(!gradient)return std::isfinite(result.value);
+  itk::Vector<double,3> local;local.Fill(0);
+  for(int a=0;a<3;++a){const double rounded=std::round(q[a]);bool knot=std::abs(q[a]-rounded)<1e-10;const int patterns=knot?2:1;for(int side=0;side<patterns;++side){const long lower=knot?long(rounded)-1+side:lo[a];if(lower<first[a]||lower>=last[a])continue;for(int k=0;k<8;++k){typename Image::IndexType index;double w=((k>>a)&1)?1:-1;for(int b=0;b<3;++b){bool up=(k>>b)&1;index[b]=(a==b?lower:lo[b])+up;if(a!=b)w*=up?t[b]:1-t[b];}local[a]+=w*image->GetPixel(index)/(patterns*image->GetSpacing()[a]);}}}
+  for(int a=0;a<3;++a)for(int b=0;b<3;++b)result.gradient[a]+=image->GetInverseDirection()[b][a]*local[b];return std::isfinite(result.value);
+}
+inline void Scatter(const TransformType * transform,const itk::Point<double,3> & point,const itk::Vector<double,3> & force,itk::Array<double> & derivative)
+{
+  if(auto * spline=dynamic_cast<const BSplineTransform *>(transform))
+  {BSplineTransform::WeightsType w;BSplineTransform::ParameterIndexArrayType indices;itk::Point<double,3> out;bool inside;spline->TransformPoint(point,out,w,indices,inside);if(inside){const auto n=spline->GetNumberOfParametersPerDimension();for(int k=0;k<64;++k)for(int a=0;a<3;++a)derivative[a*n+indices[k]]+=w[k]*force[a];}return;}
+  if(auto * sparse=dynamic_cast<const itk::SparseTransformJacobian *>(transform)){std::vector<itk::SparseTransformJacobian::Column> columns;sparse->SparseJacobian(point,columns);for(const auto & c:columns)derivative[c.index]+=c.value*force;return;}
+  if(transform->GetNumberOfParameters()>32)throw std::invalid_argument("physical metrics require sparse Jacobian for high-dimensional transform");
+  TransformType::JacobianType jacobian;transform->ComputeJacobianWithRespectToParameters(point,jacobian);for(unsigned j=0;j<derivative.Size();++j)for(int a=0;a<3;++a)derivative[j]+=force[a]*jacobian(a,j);
+}
+}
+// All additional image objectives share physical sampling, interpolation and sparse
+// transform derivatives. Descriptor maps are native-image features, then warped.
+template<class TImage> class PhysicalMetric
+{
+  using Point=itk::Point<double,3>;using Pixel=physical_metric_detail::Pixel;using Feature=itk::Image<float,3>;
+  struct Site {Point center;double weight;double fixed=0;};
+  TransformType::ConstPointer upstream;
+  PhysicalMetricSettings settings;typename TImage::ConstPointer fixed,moving;
+  std::vector<Site> sites;double mass=0;
+  std::array<typename Feature::Pointer,6> fixedFeatures,movingFeatures;
+  std::vector<itk::Vector<double,3>> Offsets() const
+  {std::vector<itk::Vector<double,3>> offsets;int r=std::floor(settings.radiusMM/settings.stepMM);for(int z=-r;z<=r;++z)for(int y=-r;y<=r;++y)for(int x=-r;x<=r;++x)offsets.push_back(itk::Vector<double,3>({{x*settings.stepMM,y*settings.stepMM,z*settings.stepMM}}));return offsets;}
+  auto Features(const TImage * image) const
+  {
+    std::array<typename Feature::Pointer,6> out;for(auto & f:out){f=Feature::New();f->CopyInformation(image);f->SetRegions(image->GetLargestPossibleRegion());f->Allocate();}
+    const auto offsets=Offsets();
+    for(itk::ImageRegionConstIteratorWithIndex<TImage> it(image,image->GetLargestPossibleRegion());!it.IsAtEnd();++it){Point center;image->TransformIndexToPhysicalPoint(it.GetIndex(),center);double distances[6]={},variance=0,minimum=std::numeric_limits<double>::infinity();
+      for(int a=0;a<6;++a){itk::Vector<double,3> shift;shift.Fill(0);shift[a/2]=(a%2?1:-1)*settings.descriptorMM;unsigned count=0;for(const auto & o:offsets){Pixel p,q;if(physical_metric_detail::Sample(image,center+o,p,false)&&physical_metric_detail::Sample(image,center+o+shift,q,false)){distances[a]+=(p.value-q.value)*(p.value-q.value);++count;}}distances[a]=count?distances[a]/count:0;variance+=distances[a]/6;minimum=std::min(minimum,distances[a]);}
+      for(int a=0;a<6;++a)out[a]->SetPixel(it.GetIndex(),std::exp(-(distances[a]-minimum)/std::max(variance,settings.epsilon)));
+    }return out;
+  }
+public:
+  void SetLandmarkUpstream(const TransformType * t){upstream=t;}
+  void Initialize(const TImage * f,const TImage * m,const PhysicalMetricSettings & s,
+    const itk::Image<float,3> * fixedMask=nullptr,const itk::Image<float,3> * weights=nullptr)
+  {
+    s.Validate();settings=s;fixed=f;moving=m;sites.clear();mass=0;if(!s.Enabled())return;if(!f||!m)throw std::invalid_argument("physical metric requires images");
+    if(s.kind=="landmark"){mass=s.fixedPoints.size();return;}
+    if(s.kind=="mind"){fixedFeatures=Features(f);movingFeatures=Features(m);}
+    const auto offsets=Offsets();const long stride=std::max(1L,long(std::round(std::cbrt(1./s.sampling))));
+    for(itk::ImageRegionConstIteratorWithIndex<TImage> it(f,f->GetLargestPossibleRegion());!it.IsAtEnd();++it)
+    {
+      const auto index=it.GetIndex();bool selected=true;for(int a=0;a<3;++a)selected=selected&&(index[a]-f->GetLargestPossibleRegion().GetIndex()[a])%stride==0;if(!selected)continue;Site site;f->TransformIndexToPhysicalPoint(index,site.center);site.weight=1;Pixel pixel;
+      if(fixedMask&&(!physical_metric_detail::Sample(fixedMask,site.center,pixel,false)||pixel.value<=0))continue;
+      if(weights){if(!physical_metric_detail::Sample(weights,site.center,pixel,false)||!std::isfinite(pixel.value)||pixel.value<0)throw std::invalid_argument("spatial contribution image must cover fixed samples and be finite nonnegative");site.weight=pixel.value;}if(site.weight==0)continue;
+      if(s.kind=="lncc")
+      {bool valid=true;std::vector<double> patch;for(const auto & o:offsets){auto p=site.center+o;if(!physical_metric_detail::Sample(f,p,pixel,false)){valid=false;break;}patch.push_back(pixel.value);}if(!valid)continue;double mean=0,variance=0;for(auto v:patch)mean+=v/patch.size();for(auto v:patch)variance+=(v-mean)*(v-mean)/patch.size();if(variance<=settings.epsilon)continue;}
+      else site.fixed=it.Get();mass+=site.weight;sites.push_back(std::move(site));
+    }
+    if(mass<=0)throw std::invalid_argument("physical metric has no valid fixed samples");
+  }
+  double Evaluate(const TransformType * transform,itk::Array<double> * gradient=nullptr) const
+  {
+    const auto offsets=Offsets();double value=0;const auto scatter=[&](const Point & point,const Pixel & pixel,double factor){if(gradient)physical_metric_detail::Scatter(transform,point,pixel.gradient*factor,*gradient);};
+    if(settings.kind=="landmark"){for(unsigned i=0;i<settings.fixedPoints.size();++i){auto mapped=transform->TransformPoint(settings.fixedPoints[i]);auto error=(upstream?upstream->TransformPoint(mapped):mapped)-settings.movingPoints[i];value+=.5*error.GetSquaredNorm()/mass;if(gradient){auto force=error*(settings.derivative/mass);if(upstream){const auto j=ExactSpatialJacobian(upstream,mapped);auto original=force;force.Fill(0);for(int a=0;a<3;++a)for(int b=0;b<3;++b)force[a]+=j[b][a]*original[b];}physical_metric_detail::Scatter(transform,settings.fixedPoints[i],force,*gradient);}}return value*settings.weight;}
+    for(const auto & site:sites)
+    {
+      const double scale=site.weight/mass;double local=0;
+      if(settings.kind=="lncc")
+      {
+        std::vector<Pixel> pixels(offsets.size());std::vector<double> fixedPatch;bool valid=true;for(unsigned j=0;j<pixels.size();++j){Pixel fp;physical_metric_detail::Sample(fixed.GetPointer(),site.center+offsets[j],fp,false);fixedPatch.push_back(fp.value);if(!physical_metric_detail::Sample(moving.GetPointer(),transform->TransformPoint(site.center+offsets[j]),pixels[j],gradient)){valid=false;break;}}
+        if(!valid){value+=scale*settings.outside;continue;}double meanF=0,meanM=0;for(unsigned j=0;j<pixels.size();++j){meanF+=fixedPatch[j]/pixels.size();meanM+=pixels[j].value/pixels.size();}double a=settings.epsilon,b=a,c=0;for(unsigned j=0;j<pixels.size();++j){double df=fixedPatch[j]-meanF,dm=pixels[j].value-meanM;a+=df*df/pixels.size();b+=dm*dm/pixels.size();c+=df*dm/pixels.size();}local=1-c*c/(a*b);
+        for(unsigned j=0;j<pixels.size();++j){double derivative=(-2*c*(fixedPatch[j]-meanF)/(a*b)+2*c*c*(pixels[j].value-meanM)/(a*b*b))/pixels.size();scatter(site.center+offsets[j],pixels[j],scale*settings.derivative*derivative);}
+      }
+      else if(settings.kind=="mind")
+      {bool valid=true;std::array<Pixel,6> pixel;for(int a=0;a<6;++a)if(!physical_metric_detail::Sample(movingFeatures[a].GetPointer(),transform->TransformPoint(site.center),pixel[a],gradient)){valid=false;break;}if(!valid){value+=scale*settings.outside;continue;}for(int a=0;a<6;++a){Pixel fp;physical_metric_detail::Sample(fixedFeatures[a].GetPointer(),site.center,fp,false);double error=pixel[a].value-fp.value;local+=error*error/12;scatter(site.center,pixel[a],scale*settings.derivative*error/6);}}
+      else
+      {Pixel pixel;if(!physical_metric_detail::Sample(moving.GetPointer(),transform->TransformPoint(site.center),pixel,gradient)){value+=scale*settings.outside;continue;}double e=pixel.value-site.fixed,force;if(settings.kind=="huber"){local=std::abs(e)<=settings.delta?.5*e*e:settings.delta*(std::abs(e)-.5*settings.delta);force=std::clamp(e,-settings.delta,settings.delta);}else{const double norm=std::sqrt(e*e+settings.delta*settings.delta);local=norm-settings.delta;force=e/norm;}scatter(site.center,pixel,scale*settings.derivative*force);}
+      value+=scale*local;
+    }return value*settings.weight;
+  }
+};
+}
