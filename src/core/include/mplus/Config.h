@@ -250,7 +250,7 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   ReadTerm(o, "gd", m.gd);
   ReadTerm(o, "nc", m.nc);
   ReadTerm(o, "nmi", m.nmi);
-  for(const char * kind:{"huber","charbonnier","lncc"})
+  for(const char * kind:{"huber","charbonnier","lncc","mind"})
   {
     if(!o.Has(kind)){o.Mark(kind);continue;}Object term(o.At(kind),o.Path(kind));PhysicalMetricSettings s;s.kind=kind;
     term.Get("weight",s.weight);s.derivative=s.weight;term.Get("derivative",s.derivative);term.Get("sampling",s.sampling);

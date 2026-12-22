@@ -9,7 +9,7 @@ class PhysicalMetrics(unittest.TestCase):
         z,y,x=np.mgrid[-1:1:16j,-1:1:16j,-1:1:16j]
         f=mplus.Image(np.exp(-3*(x*x+2*y*y+z*z)).astype('float32'),(2,)*3,(-15,)*3)
         metric={'mi':{'weight':0},'weight_mode':'consistent','diagnostics':True}
-        for kind in ('huber','charbonnier','lncc'):
+        for kind in ('huber','charbonnier','lncc','mind'):
             term={'weight':.2,'sampling':.125}
             if kind=='landmark':term.update(fixed_points_mm=[[0,0,0]],moving_points_mm=[[0,0,0]])
             metric[kind]=term
