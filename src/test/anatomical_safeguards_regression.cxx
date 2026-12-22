@@ -1,0 +1,13 @@
+#include "mplus/Config.h"
+#include "flow_phantom.h"
+#include <iostream>
+void Require(bool b,const char * m){if(!b)throw std::runtime_error(m);}
+int main(){try{
+ Require(!mplus::OptimizerFailed("Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset"),"cap misclassified as failure");Require(mplus::OptimizerFailed("LBFGSB: abnormal termination in line search"),"line failure accepted");Require(mplus::OptimizerFailed("LBFGSOptimizer: User requested"),"unexplained user stop accepted");Require(!mplus::OptimizerFailed("ITK conjugate_gradient: VNL termination code 5"),"VNL cap failure");
+ auto image=flow_phantom::Image(true);auto labels=phantom::Sample<phantom::LabelType>(16,2,[](auto p){return p;},phantom::Label);
+ mplus::PairRegistration<> registration;registration.SetFixedImage(image);registration.SetMovingImage(image);registration.SetFixedLabels(labels);registration.SetMovingLabels(labels);mplus::PairSettings settings;settings.quality.enabled=settings.quality.rollback=settings.quality.preserveROIQuality=settings.quality.rejectOptimizerFailures=true;settings.quality.spacingMM=2;settings.quality.tissues[1]={};settings.quality.tissues[2]={};registration.SetPairSettings(settings);
+ auto initial=itk::VersorRigid3DTransform<double>::New();initial->SetIdentity();registration.SetInitialTransform(initial);
+ auto stage=mplus::DefaultStage(mplus::TransformKind::BSpline);stage.metric.mi={0,0,0};stage.metric.mse={1,1,1};stage.metric.threads=1;stage.levels={{1,0}};stage.bspline.gridSpacingMM=12;stage.bspline.borderKnots=1;stage.bspline.geometry=mplus::BSplineGridGeometry::ExactSpacing;stage.bspline.iterations=1;stage.bspline.evaluations=3;stage.bspline.bound=2;stage.bspline.lowerBound=5;stage.bspline.upperBound=5.000001;registration.AddStage(stage);
+ auto result=registration.Run();Require(!result.fallbacks.empty(),"ROI regression not rolled back");Require(result.returnedQuality.size()==1&&result.returnedQuality[0].accepted&&result.returnedQuality[0].checkpoint=="initialization","returned-state quality not preserved");Require(result.quality.size()==2&&!result.quality.back().accepted,"rejected attempt missing");Require(result.quality.back().reason.find("ROI quality regressed")!=std::string::npos,"regression reason missing");for(const auto & p:mplus::ConvergenceProbes(image.GetPointer(),27))Require(result.transform->TransformPoint(p).EuclideanDistanceTo(p)<1e-12,"rollback changed accepted map");
+ std::cout<<"native termination caps/failures, ROI regression rejection and exact accepted-map/quality rollback PASS\n";return 0;
+}catch(const std::exception & e){std::cerr<<e.what()<<'\n';return 1;}}

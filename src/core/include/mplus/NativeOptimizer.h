@@ -3,11 +3,21 @@
 #include "itkLBFGSOptimizer.h"
 #include "itkRegularStepGradientDescentOptimizer.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <stdexcept>
 #include <string>
 namespace mplus
 {
+// Native cap/user-request text can coexist. A cap is neither failure nor convergence.
+inline bool OptimizerFailed(std::string stop){
+ std::transform(stop.begin(),stop.end(),stop.begin(),[](unsigned char c){return std::tolower(c);});
+ const auto has=[&](const std::string & term){return stop.find(term)!=std::string::npos;};
+ const std::string code="vnl termination code ";const auto at=stop.find(code);if(at!=std::string::npos){try{const int value=std::stoi(stop.substr(at+code.size()));if(value<1||value>5)return true;}catch(...){return true;}}
+ for(const auto & term:{"abnormal termination","line search failed","dodgy input","failure","tolerance too small"})if(has(term))return true;
+ const bool cap=has("too many iterations")||has("too many function evaluations")||has("maximum number of function evaluations");
+ return !cap&&(has("failed user")||has("user requested"));
+}
 enum class NonrigidOptimizer { LBFGSB, LBFGS, RSGD };
 // The maintained VNL LBFGS routine rejects a zero search direction before
 // recognizing an exactly zero initial derivative. This preflight does not change

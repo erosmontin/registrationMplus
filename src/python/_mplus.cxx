@@ -418,7 +418,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
   if(!returnPair) return nb::make_tuple(Transform{ result.transform.GetPointer() }, reports, mplus::ConfigJson(config).dump(), fits);
   nb::dict extra;
   nb::list quality;for(const auto & r:result.quality)quality.append(nb::module_::import_("json").attr("loads")(mplus::QualityJson(r).dump()));
-  extra["deformation_quality"]=quality;
+  extra["deformation_quality"]=quality;nb::list returnedQuality;for(const auto & r:result.returnedQuality)returnedQuality.append(nb::module_::import_("json").attr("loads")(mplus::QualityJson(r).dump()));extra["returned_deformation_quality"]=returnedQuality;
   extra["fallbacks"]=result.fallbacks;extra["initialization"]=nb::module_::import_("json").attr("loads")(result.initialization.dump());
   extra["backward_kind"]=result.backwardKind;
   nb::list backwardReports;
@@ -503,6 +503,7 @@ NB_MODULE(_mplus, m)
     .def_prop_ro("name", [](const Transform & t) { return std::string(t.t->GetNameOfClass()); })
     .def("__repr__", [](const Transform & t) { return "<mplus.Transform " + std::string(t.t->GetNameOfClass()) + ">"; });
 
+  m.def("optimizer_failed",&mplus::OptimizerFailed,"stop"_a);
   m.def("preset_names", &mplus::PresetNames);
   m.def("calibration_hardware",[](int device){return mplus::CalibrationHardware(device).dump();},"device"_a=0);
   m.def("calibration_plan",[](const std::string & config,double seconds,double memory,unsigned candidates,unsigned refinements,const std::string & resources,bool optimizers,bool balancing,bool sampling,bool stopping){mplus::CalibrationOptions options;options.considerOptimizers=optimizers;options.considerBalancing=balancing;options.considerSampling=sampling;options.considerStopping=stopping;options.budgetSeconds=seconds;options.memoryLimitMB=memory;options.maximumCandidates=candidates;options.maximumRefinements=refinements;return mplus::CalibrationPlan(Resolve(config,mplus::Json::parse(resources).value("has_rois",false)),options,mplus::Json::parse(resources)).dump();},"config"_a,"seconds"_a,"memory"_a,"candidates"_a,"refinements"_a,"resources"_a,"consider_optimizers"_a=false,"consider_balancing"_a=false,"consider_sampling"_a=false,"consider_stopping"_a=false);

@@ -30,7 +30,7 @@ public:
     TransformType::Pointer backward,inverse;
     DoubleField::Pointer velocity,backwardVelocity;
     std::vector<FlowArtifacts> flows;
-    std::vector<DeformationQualityReport> quality;
+    std::vector<DeformationQualityReport> quality,returnedQuality;
     std::vector<std::string> fallbacks;
     std::vector<LevelReport> backwardReports;
     InversionReport inversion;
@@ -201,6 +201,8 @@ public:
       assess(out.transform,fixed,!settings.quality.tissues.empty()?fixedLabels.GetPointer():(forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer()),"forward");
       if(out.backward)assess(out.backward,moving,!settings.quality.tissues.empty()?movingLabels.GetPointer():(backwardLabels?backwardLabels.GetPointer():movingLabels.GetPointer()),"backward");
     }
+    if(settings.quality.rejectOptimizerFailures){bool failed=false;for(const auto * reports:{&out.reports,&out.backwardReports})for(const auto & r:*reports)failed=failed||(!r.checkpointRejected&&OptimizerFailed(r.stopCondition));if(failed){for(auto & q:out.quality){q.accepted=false;q.reason+="; optimizer failure";}if(settings.quality.enabled&&settings.quality.reject)throw std::runtime_error("registration rejected: optimizer failure");}}
+    out.returnedQuality=out.quality;
     if(out.inverse && forwardFlow){out.inversion.method="integrated_negative_velocity";out.inversion.status="accepted_sampled_topology_and_round_trip";}
     if(settings.computeInverse && !out.inverse)
     {
@@ -217,12 +219,18 @@ private:
     if(!settings.quality.tissues.empty() && (!fixedLabels||!movingLabels))throw std::invalid_argument("ROI rollback requires corresponding labels");
     Result accepted;bool haveAccepted=false;std::vector<DeformationQualityReport> history;
     const auto assess=[&](Result & candidate,const std::string & checkpoint){
-      bool ok=true;
+      bool ok=true;const auto start=history.size();
       auto evaluate=[&](const TransformType * t,const TImage * domain,const LabelImageType * labels,const LabelImageType * other,const std::string & direction){
         auto q=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction,other,direction=="forward"?moving.GetPointer():fixed.GetPointer());q.checkpoint=checkpoint;ok=ok&&q.accepted;history.push_back(q);
       };
       evaluate(candidate.transform,fixed,!settings.quality.tissues.empty()?fixedLabels.GetPointer():(forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer()),movingLabels,"forward");
       if(settings.symmetric||settings.bidirectional){if(!candidate.backward)return false;evaluate(candidate.backward,moving,!settings.quality.tissues.empty()?movingLabels.GetPointer():(backwardLabels?backwardLabels.GetPointer():movingLabels.GetPointer()),fixedLabels,"backward");}
+      std::string rejection;
+      if(settings.quality.rejectOptimizerFailures)for(const auto * reports:{&candidate.reports,&candidate.backwardReports})for(const auto & r:*reports)if(!r.checkpointRejected&&OptimizerFailed(r.stopCondition))rejection="optimizer failure";
+      std::vector<DeformationQualityReport> current(history.begin()+start,history.end());
+      if(ok&&rejection.empty()&&settings.quality.preserveROIQuality&&!accepted.returnedQuality.empty()&&AnatomicalQualityScore(current)+1e-6<AnatomicalQualityScore(accepted.returnedQuality))rejection="ROI quality regressed from best acceptable checkpoint";
+      if(!rejection.empty()){ok=false;for(std::size_t i=start;i<history.size();++i){history[i].accepted=false;history[i].reason+="; "+rejection;}}
+      if(ok)candidate.returnedQuality=std::move(current);
       return ok;
     };
     accepted.transform=itk::CompositeTransform<double,3>::New();
@@ -237,7 +245,7 @@ private:
     const auto & stages=Base::GetStages();const std::size_t count=atomic?1:stages.size();
     for(std::size_t i=0;i<count;++i)
     {
-      PairRegistration child;auto configuration=settings;configuration.quality.enabled=false;configuration.quality.rollback=false;configuration.computeInverse=false;
+      PairRegistration child;auto configuration=settings;configuration.quality.enabled=false;configuration.quality.rollback=false;configuration.quality.preserveROIQuality=false;configuration.quality.rejectOptimizerFailures=false;configuration.computeInverse=false;
       child.SetDebugObserver(Base::GetDebugObserver());child.backwardDebug=backwardDebug;
       child.SetPairSettings(configuration);child.SetFixedImage(fixed);child.SetMovingImage(moving);child.SetFixedLabels(fixedLabels);child.SetMovingLabels(movingLabels);
       child.SetRegularizationWeights(forwardWeights);child.SetRegularizationLabels(forwardLabels);child.SetBackwardRegularizationWeights(backwardWeights);child.SetBackwardRegularizationLabels(backwardLabels);

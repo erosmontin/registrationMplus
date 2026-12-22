@@ -38,19 +38,10 @@ def _fingerprint():
 
 
 def _optimizer_failures(reports):
-    """Classify native failure stops; an evaluation cap is not convergence."""
-    failures = []
-    for report in reports:
-        stop = str(report.get('stop', '')).lower()
-        code = re.search(r'vnl termination code\s+(-?\d+)', stop)
-        # VNL 1..4 converge; 5 is the explicit evaluation budget. Other codes
-        # include invalid input, exhausted precision and failed user requests.
-        if (code and int(code.group(1)) not in (1, 2, 3, 4, 5)) or any(
-                key in stop for key in ('abnormal termination', 'line search failed',
-                                        'dodgy input', 'failure', 'failed user',
-                                        'user requested', 'tolerance too small')):
-            failures.append(stop)
-    return failures
+    """Shared native classification; a cap is not failure or convergence."""
+    from . import _mplus
+    return [str(r.get('stop','')) for r in reports
+            if not r.get('checkpoint_rejected',False) and _mplus.optimizer_failed(str(r.get('stop','')))]
 
 
 def _worker(path):
@@ -87,8 +78,8 @@ def _worker(path):
     a, b = a - a.mean(), b - b.mean()
     denominator = float(np.sum(a*a) * np.sum(b*b))
     image_score = float(np.sum(a*b)**2 / denominator) if denominator > 0 else 0.
-    checks = r.pair_report.get('deformation_quality', [])
-    acceptable = bool(checks) and all(q['accepted'] for q in checks) and not r.pair_report.get('fallbacks')
+    checks = r.pair_report.get('returned_deformation_quality', r.pair_report.get('deformation_quality', []))
+    acceptable = bool(checks) and all(q['accepted'] for q in checks) 
     failures=_optimizer_failures(r.reports+r.pair_report.get('backward_reports',[]))
     acceptable=acceptable and not failures
     tissues = [t for q in checks for t in q.get('tissues', {}).values() if t['defined']]

@@ -9,7 +9,7 @@ namespace mplus
 // Optional post-optimization acceptance gate. Never alters the objective or a step.
 struct DeformationQualitySettings
 {
-  bool enabled=false,reject=true,rollback=false;
+  bool enabled=false,reject=true,rollback=false,rejectOptimizerFailures=false,preserveROIQuality=false;
   std::map<short,TissueQualityCriteria> tissues;
   double minimumJacobian=-1e30,maximumMeanStrain=1e30,minimumMappedFraction=0;
   double spacingMM=4,jacobianStepMM=.01,maximumFoldFraction=0;
@@ -18,6 +18,7 @@ struct DeformationQualitySettings
   void Validate() const
   {
     for(const auto & [label,t]:tissues){if(label==0)throw std::invalid_argument("quality tissue label must be nonzero");t.Validate();}
+    if(preserveROIQuality&&(!rollback||tissues.empty()))throw std::invalid_argument("preserve_roi_quality requires rollback and explicit tissue criteria");
     if(rollback && (!enabled || !reject))throw std::invalid_argument("quality rollback requires enabled/reject true");
     if(!std::isfinite(minimumJacobian)||!std::isfinite(maximumMeanStrain)||maximumMeanStrain<0)throw std::invalid_argument("invalid global Jacobian/strain criterion");
     const auto fraction=[](double x){return std::isfinite(x)&&x>=0&&x<=1;};
@@ -47,6 +48,9 @@ struct DeformationQualityReport
   std::map<short,QualityRegion> bones,tissueDeformation;
   std::map<short,ROIQualityReport> roi;
 };
+inline double AnatomicalQualityScore(const std::vector<DeformationQualityReport> & reports){
+ double score=0;std::size_t count=0;for(const auto & q:reports)for(const auto & entry:q.roi){const auto & r=entry.second;if(!r.defined)return -std::numeric_limits<double>::infinity();score+=r.dice-.005*r.assdMM-.001*r.hd95MM;++count;}return count?score/count:-std::numeric_limits<double>::infinity();
+}
 inline DeformationQualityReport EvaluateDeformationQuality(const TransformType * transform,
   const itk::ImageBase<3> * reference,const DeformationQualitySettings & settings,
   const itk::Image<short,3> * labels=nullptr,const std::string & direction="forward",const QualityLabels * movingLabels=nullptr,const itk::ImageBase<3> * movingDomain=nullptr)

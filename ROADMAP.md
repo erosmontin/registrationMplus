@@ -1,5 +1,19 @@
 # Mplus v2.1 development roadmap
 
+### Anatomical returned-state safeguards — targeted native pass
+
+All-attempt and exact returned-checkpoint QC are now separate. Optional unchanged-
+default guards reject optimizer failures and ROI-score regression, preserving the
+best accepted anatomical map and atomic directional fallback. The saved native cap
+text is correctly distinguished from real failure; caps are not convergence. A
+short positive-J deformation is rejected specifically for worse ROI quality and
+rolls back exactly (1e-12 mm), with both accepted/rejected provenance retained.
+No previous successful rollback tests were repeated. Continue budgeted automatic
+workflow integration and affected interfaces/owner validation. See
+`docs/anatomical_safeguards.md` and
+`docs/validation/v21_anatomical_safeguards.json`.
+
+
 ### ROI-first native initializer — targeted physical checks pass
 
 The shared native selector compares an image-geometry reference, equal-label
