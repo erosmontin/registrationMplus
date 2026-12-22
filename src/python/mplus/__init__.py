@@ -15,12 +15,19 @@ import os
 from dataclasses import dataclass, field
 from typing import Optional
 
+from enum import Enum
+
+class DerivativeComposition(str, Enum):
+    WEIGHTED_SUM = "weighted_sum"
+    NORMALIZED_DIRECTION = "normalized_direction"
+    LEGACY_REFERENCE_BALANCE = "legacy_reference_balance"
+
 import numpy as np
 
 from ._mplus import CONFIG_SCHEMA, CONFIG_VERSION, ConfigError, Transform, __version__, preset_names
 from . import _mplus
 
-__all__ = ["VectorField", "integrate_velocity", "Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
+__all__ = ["DerivativeComposition", "VectorField", "integrate_velocity", "Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
            "jacobian_determinants", "round_trip_errors", "invert_transform", "displacement_field", "displacement_transform", "read_transform", "to_sitk_transform", "preset_names", "__version__", "calibrate", "hardware_info"]
 
 _IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)

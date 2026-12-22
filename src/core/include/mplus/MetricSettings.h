@@ -1,4 +1,5 @@
 #pragma once
+#include "mplus/DerivativeComposition.h"
 
 #include <algorithm>
 #include <cmath>
@@ -101,7 +102,9 @@ struct MetricSettings
   bool ngfBSplineGridCache = true;  // cached B-spline grid points (bitwise identical)
   bool normalizeMSE = false;
   bool normalizeGD = false;
-  int derivativeMode = 0;
+  int derivativeMode = 0; // legacy source compatibility; prefer typed accessors below
+  void SetDerivativeComposition(DerivativeComposition mode){derivativeMode=static_cast<int>(mode);}
+  DerivativeComposition GetDerivativeComposition() const {return static_cast<DerivativeComposition>(derivativeMode);}
   int mainMetric = 0;
   bool computeOverlap = true;
   unsigned int overlapPaddingVoxels = 0;

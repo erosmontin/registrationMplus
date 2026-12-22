@@ -320,7 +320,7 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   o.Get("ngf_bspline_cache", m.ngfBSplineGridCache);
   o.Get("normalize_mse", m.normalizeMSE);
   o.Get("normalize_gd", m.normalizeGD);
-  o.Get("derivative_mode", m.derivativeMode);
+  if(o.Has("derivative_mode")){const auto & mode=o.At("derivative_mode");if(mode.is_string()){try{m.SetDerivativeComposition(ParseDerivativeComposition(mode.get<std::string>()));}catch(const std::invalid_argument & e){throw ConfigError(o.Path("derivative_mode")+": "+e.what());}}else if(mode.is_number_integer())m.derivativeMode=mode.get<int>();else throw ConfigError(o.Path("derivative_mode")+": expected descriptive name or legacy integer");}
   o.Get("backends",m.backends);
   o.Get("diagnostics",m.diagnostics);
   std::string weightMode=m.consistentWeights?"consistent":"independent";
@@ -377,7 +377,7 @@ inline Json MetricJson(const MetricSettings & m)
                { "ngf_bspline_cache", m.ngfBSplineGridCache },
                { "normalize_mse", m.normalizeMSE },
                { "normalize_gd", m.normalizeGD },
-               { "derivative_mode", m.derivativeMode },
+               { "derivative_mode", Name(m.GetDerivativeComposition()) },
                { "backends", m.backends }, { "diagnostics", m.diagnostics },
                { "weight_mode", m.consistentWeights?"consistent":"independent" },
                { "overlap_padding_voxels", m.overlapPaddingVoxels },

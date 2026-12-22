@@ -16,6 +16,7 @@ Eta is defined as the Habe rdefinition of NGF, different by the itk implemntatio
 #include "itkMutualInformationHistogramImageToImageMetric.h"
 #include "itkNormalizedCorrelationImageToImageMetric.h"
 #include "itkGradientDifferenceImageToImageMetric.h"
+#include "mplus/DerivativeComposition.h"
 #include "itkNMIFromMattes.h"
 #include <map>
 #include <array>
@@ -79,6 +80,8 @@ public:
 	 *   2 = main-metric adaptive scaling (LBFGS-B safe) */
 	itkGetMacro( DerivativeMode, int);
 	itkSetMacro( DerivativeMode, int);
+    void SetDerivativeMode(mplus::DerivativeComposition mode) { this->SetDerivativeMode(static_cast<int>(mode)); }
+    mplus::DerivativeComposition GetDerivativeComposition() const { return static_cast<mplus::DerivativeComposition>(m_DerivativeMode); }
 
 	/** Backward-compatible wrapper – true → mode 1, false → mode 0 */
 	void SetNormalizeDerivatives(bool v) { m_DerivativeMode = v ? 1 : 0; }
