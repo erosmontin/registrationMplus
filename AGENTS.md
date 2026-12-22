@@ -10,6 +10,21 @@ conflicts with this sequence, use this section and the opening roadmap.
 
 ### Work in this order
 
+0. **Immediate milestone: offline registration history and debug renderer.** Finish
+   any small in-progress numerical fix, then implement milestone 0 of ROADMAP.md
+   now. Keep only lightweight event/checkpoint recording inside registration. Add
+   a separate installed native executable (proposed `mplus-debug`) for BMP and
+   optional NIfTI rendering, using existing transform/resampling code. Record a
+   versioned chronology with full composed fixed-to-moving maps, geometry,
+   original input references, scalar diagnostics and stage/level/rollback events.
+   Support mixed and repeated transform stages, explicit Python input provenance,
+   forward/backward states, and bounded capture. Do not run debug warps, Jacobian
+   export, image compression or rendering in the optimizer callbacks. Preserve
+   normal QC and final output. Verify one tiny multistage known-warp replay,
+   final-map equality, on/off trajectory invariance, and short offline BMP/GIF
+   generation. Report recorder overhead/bytes and render time separately. No
+   full-suite or patient reruns. Commit the working recorder and native renderer,
+   then resume remaining numerical and computational milestones.
 1. **Numerical reliability and stage composition.** Finish RC-O, using existing
    corrective results. Verify individual and composed gradients and named balancing
    modes, native ITK optimizer compatibility, and common stage/pyramid composition.
@@ -28,11 +43,11 @@ conflicts with this sequence, use this section and the opening roadmap.
    Start with report-only diagnostics and test optional early stopping. Change
    samples, weights or optimizer settings only at compatible checkpoints, resetting
    optimizer history when the objective changes. Preserve ROI safeguards.
-   Extend existing snapshots with historical BMP export, fixed/adaptive cadence,
+   Extend the offline history and rendering executable with fixed/adaptive cadence,
    consistent planes and display settings, meaningful events, rollback and final
    accepted state. Export numbered clean frames and optional annotations. Bound
-   storage and measure trajectory invariance and overhead. Use existing NIfTI and
-   animation functionality. Level-only capture remains acceptable where native
+   storage and measure trajectory invariance and overhead. Keep all debug image and NIfTI rendering outside the registration engine and
+   reuse existing animation functionality. Level-only capture remains acceptable where native
    optimizer events do not expose accepted iterations.
 4. **Transformation experiments.** Use common stages for bounded automatic
    transformation selection. Investigate ROI-driven polyrigid initialization using
