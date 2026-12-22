@@ -54,3 +54,14 @@ do not turn a folded result into a valid deformation or impose an optimizer barr
 SVF integration, priors and consistency remain CPU implementations. Complete GPU
 coverage is not a v2.1 release requirement. Advanced patient-level validation is
 deferred to owner-run experiments with immutable settings, not local tuning.
+
+
+Targeted compact-cache validation (ITK5.4.8, one thread, common small phantom):
+velocity native-evaluation error8.81e-16mm; positive/negative integration adjoint FD
+error≤1.11e-10; weighted physical prior FD≤8.69e-10; actual integrated joint
+image/prior/consistency FD≤2.72e-10; symmetric joint FD≤2.52e-10. Rigid-motion energy
+6.15e-32; the deliberately folded smooth velocity is still rejected. All three native
+tests and four Python interface tests pass (Python0.415s). New allocated cache sizes
+29,024/6,400bytes compare with old logical payloads912,384/247,000bytes on these
+fixtures; capacities/metadata differ, so these are not end-to-end peak-RAM ratios.
+No registrations or timings repeated. [Structured results](validation/v21_svf_compact.json).

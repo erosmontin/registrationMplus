@@ -1,0 +1,45 @@
+{
+  "status": "targeted_pass_real_image_validation_deferred",
+  "component_source_commit": "adeb44e",
+  "itk": "5.4.8",
+  "threads": 1,
+  "tests": {
+    "svf_regression": "pass",
+    "svf_cost_regression": "pass",
+    "symmetric_cost_regression": "pass",
+    "svf_python_interfaces": {
+      "passed": 4,
+      "seconds": 0.415
+    }
+  },
+  "compact_caches": {
+    "velocity_bytes": 29024,
+    "old_velocity_payload_bytes": 912384,
+    "regularization_bytes": 6400,
+    "regularization_samples": 125,
+    "old_regularization_stencil_payload_bytes": 247000,
+    "scope": "new allocated vector capacities versus old logical payload; not full-process peak RAM"
+  },
+  "numerical": {
+    "velocity_native_max_error_mm": 8.8124e-16,
+    "integration_adjoint_max_fd_error": 1.10093e-10,
+    "regularizer_max_fd_error": 8.68692e-10,
+    "integrated_joint_objective_max_fd_error": 2.71909e-10,
+    "symmetric_joint_objective_max_fd_error": 2.51957e-10,
+    "rigid_regularizer_energy": 6.15477e-32,
+    "smooth_velocity_discrete_fold_rejected": true
+  },
+  "limits": [
+    "CPU SVF; no new GPU kernels",
+    "real-image symmetric and SVF trajectories remain unvalidated",
+    "dense integration adjoint tape retained",
+    "MI/NMI inherited derivative approximation unchanged",
+    "no patient registrations repeated"
+  ],
+  "evidence_logs": [
+    "build-v21-validation/svf-compact-math.log",
+    "build-v21-validation/svf-compact-objective.log",
+    "build-v21-validation/symmetric-compact-objective.log",
+    "build-v21-validation/svf-compact-interfaces.log"
+  ]
+}
