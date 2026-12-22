@@ -1,0 +1,13 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "backend": "auto",
+  "threads": 2,
+  "preset": "similarity+bspline",
+  "calibration": {
+    "budget_seconds": 120,
+    "memory_limit_mb": 1024,
+    "maximum_candidates": 3,
+    "maximum_refinements": 1
+  }
+}

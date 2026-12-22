@@ -1,0 +1,67 @@
+#pragma once
+#include "mplus/Config.h"
+#include <thread>
+#include <sstream>
+namespace mplus
+{
+struct CalibrationOptions
+{
+  double budgetSeconds=60,memoryLimitMB=0;
+  unsigned maximumCandidates=2,maximumRefinements=1;
+  void Validate() const
+  {if(!std::isfinite(budgetSeconds)||budgetSeconds<=0||!std::isfinite(memoryLimitMB)||memoryLimitMB<0||maximumCandidates<1||maximumCandidates>3||maximumRefinements>1)throw std::invalid_argument("calibration requires positive budget, nonnegative memory, 1..3 candidates and 0..1 refinements");}
+};
+inline Json CalibrationHardware(int device=0)
+{
+  Json out={{"cpu_threads",std::max(1u,std::thread::hardware_concurrency())},{"ram_available_bytes",0},{"cuda_available",false}};
+  std::ifstream stream("/proc/meminfo");std::string key,line;unsigned long long kb;
+  while(std::getline(stream,line)){std::istringstream row(line);if(row>>key>>kb && key=="MemAvailable:"){out["ram_available_bytes"]=kb*1024;break;}}
+#ifdef MPLUS_WITH_CUDA
+  try{cuda::Options options;options.device=device;cuda::Context context(options);const auto & s=context.Stats();out["cuda_available"]=true;out["cuda"]={{"device",device},{"name",s.deviceName},{"compute_capability",{s.computeMajor,s.computeMinor}},{"free_bytes",s.freeDeviceBytesAtInitialization},{"total_bytes",s.totalDeviceBytes},{"runtime_version",s.runtimeVersion},{"driver_version",s.driverVersion}};}
+  catch(const std::exception & e){out["cuda_unavailable_reason"]=e.what();}
+#endif
+  return out;
+}
+// Shared, bounded protocol generation. All scientific evaluations use PairRegistration.
+inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const Json & hardware)
+{
+  options.Validate();ResolveConfig(base);base.calibration={{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",options.memoryLimitMB},{"maximum_candidates",options.maximumCandidates},{"maximum_refinements",options.maximumRefinements}};
+  const auto available=hardware.value("ram_available_bytes",std::size_t(0));
+  double memory=options.memoryLimitMB>0?options.memoryLimitMB:(available?std::min(4096.,available/2097152.):1024.);
+  if(available)memory=std::min(memory,available/1048576.);
+  const auto requested=base.backend;std::string decision;
+  if(base.backend=="auto"){base.backend="cpu";decision="auto CPU: no matching automatic-preference evidence";}
+  if(base.backend=="cuda"&&!hardware.value("cuda_available",false)){base.backend="cpu";decision="requested CUDA unavailable; calibration uses CPU";}
+  if(hardware.value("cuda_available",false))
+  {const auto free=hardware.at("cuda").value("free_bytes",std::size_t(0));if(free){const auto cap=free/2;base.gpu.memoryLimitBytes=base.gpu.memoryLimitBytes?std::min(base.gpu.memoryLimitBytes,cap):cap;}}
+  base.threads=std::min(base.threads,hardware.value("cpu_threads",1u));base.registration.debug.enabled=false;
+  // Collect failed quality checks instead of hiding them behind a rollback.
+  base.registration.quality.enabled=true;base.registration.quality.reject=false;base.registration.quality.rollback=false;
+  base.registration.quality.maximumFoldFraction=0;base.registration.quality.minimumJacobian=std::max(.1,base.registration.quality.minimumJacobian);base.registration.quality.maximumMeanStrain=std::min(1.,base.registration.quality.maximumMeanStrain);
+  std::vector<std::pair<std::string,Config>> candidates{{"requested",base}};
+  auto smooth=base;for(auto & s:smooth.stages)if(s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF){s.regularization.bending=std::max(.05,4*s.regularization.bending);s.regularization.rigidity=std::max(.01,4*s.regularization.rigidity);}candidates.push_back({"smooth",smooth});
+  bool eligible=requested=="auto"&&hardware.value("cuda_available",false)&&!base.registration.symmetric&&std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline;});
+  for(const auto & s:base.stages)if(s.kind==TransformKind::SVF||s.metric.ngf.weight||s.metric.ngf.derivative)eligible=false;
+  for(const auto & c:base.registration.channels)if(c.metric.ngf.weight||c.metric.ngf.derivative)eligible=false;
+  const bool gpuMetric=std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.metric.mi.weight||s.metric.nmi.weight||s.metric.mse.weight;})||std::any_of(base.registration.channels.begin(),base.registration.channels.end(),[](const auto & c){return c.metric.mi.weight||c.metric.nmi.weight||c.metric.mse.weight;});
+  if(eligible&&gpuMetric){auto probe=base;probe.backend="cuda";candidates.insert(candidates.begin()+1,{"cuda_probe",probe});decision+="; bounded CUDA probe requires same-workload CPU trajectory parity and measured improvement; refinement remains CPU";}
+  auto linear=base;linear.stages.erase(std::remove_if(linear.stages.begin(),linear.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF;}),linear.stages.end());
+  if(linear.stages.empty()){auto s=DefaultStage(TransformKind::Similarity);s.metric=base.stages.front().metric;linear.stages={s};}linear.registration.symmetric=false;linear.registration.bidirectional=false;linear.registration.inverseConsistencyWeight=0;linear.registration.backwardStages.clear();candidates.push_back({"linear",linear});
+  Json jobs=Json::array();
+  for(unsigned i=0;i<options.maximumCandidates;++i)
+  {
+    auto screen=candidates[i].second,refine=screen;if(candidates[i].first=="cuda_probe")refine.backend="cpu";
+    const auto levels=[](Config & c,bool fine){for(auto * stages:{&c.stages,&c.registration.backwardStages})for(auto & s:*stages){s.levels=fine?std::vector<Level>{{2,1},{1,0}}:std::vector<Level>{{4,2}};if(s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF){s.bspline.iterations=fine?24:8;s.bspline.evaluations=fine?60:24;}else s.linear.iterations=fine?40:12;}};
+    levels(screen,false);levels(refine,true);ResolveConfig(screen);ResolveConfig(refine);jobs.push_back({{"name",candidates[i].first},{"screen",ConfigJson(screen)},{"refine",ConfigJson(refine)}});
+  }
+  return {{"schema","mplus.calibration.v1"},{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",memory},{"maximum_refinements",options.maximumRefinements},{"hardware",hardware},{"requested_backend",requested},{"backend_decision",decision},{"candidates",jobs},{"policy","hard QC first; bounded screening/refinement; report unavailable ROI measures; no patient validation claim"}};
+}
+inline double CalibrationScore(const Json & report)
+{
+  if(!report.value("acceptable",false)||report.value("fold_fraction",0.)>0||report.value("minimum_jacobian",1.)<=0)return -std::numeric_limits<double>::infinity();
+  // All inputs are measured on a common evaluation domain; reject before ranking.
+  double score=report.value("overlap_score",report.value("image_score",0.));
+  score-=.005*report.value("assd_mm",0.)+.1*report.value("shape_change",0.)+.1*std::abs(report.value("log_volume_ratio",0.))+.05*report.value("strain",0.);
+  score-=.02*report.value("time_fraction",0.)+.02*report.value("memory_fraction",0.);return score;
+}
+}

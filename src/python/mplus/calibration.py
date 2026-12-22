@@ -1,0 +1,307 @@
+"""Bounded native registration calibration; every long run is owner initiated.
+
+python -m mplus.calibration FIXED MOVING --output RUN --seconds 120 [--config JSON] [--resume]
+"""
+import argparse
+import copy
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+
+def _json(path, value):
+    path = Path(path)
+    temp = path.with_suffix(path.suffix + '.tmp')
+    temp.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n')
+    temp.replace(path)
+
+
+def _hash(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1048576), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _fingerprint():
+    from . import _mplus
+    return {'native_sha256': _hash(_mplus.__file__), 'workflow_sha256': _hash(__file__),
+            'wrapper_sha256': _hash(Path(__file__).with_name('__init__.py'))}
+
+
+def _worker(path):
+    expected=os.environ.get('MPLUS_CALIBRATION_PARENT_PID')
+    if expected and sys.platform.startswith('linux'):
+        import ctypes
+        ctypes.CDLL(None).prctl(1,signal.SIGKILL)
+        if os.getppid()!=int(expected): raise RuntimeError('calibration coordinator disappeared')
+    import resource
+    import numpy as np
+    import SimpleITK as sitk
+    from . import register, warp, Image, _mplus
+    job = json.loads(Path(path).read_text())
+    if job['fingerprint'] != _fingerprint():
+        raise RuntimeError('calibration build/workflow fingerprint changed')
+    for item in job['inputs'].values():
+        if _hash(item['path']) != item['sha256']:
+            raise RuntimeError('calibration input changed')
+    read = lambda key: sitk.ReadImage(job['inputs'][key]['path'])
+    fixed, moving = read('fixed'), read('moving')
+    kw = {}
+    if 'fixed_labels' in job['inputs']:
+        kw = {'fixed_labels': read('fixed_labels'), 'moving_labels': read('moving_labels')}
+    start = time.monotonic()
+    r = register(fixed, moving, job['config'], **kw)
+    # Common physical evaluation grid for all candidates/phases; anti-alias first.
+    factors = [max(1, round(4 / s)) for s in fixed.GetSpacing()]
+    evaluation = sitk.Shrink(sitk.DiscreteGaussian(fixed, 4.), factors)
+    source = sitk.DiscreteGaussian(moving, 4.)
+    a = sitk.GetArrayFromImage(evaluation).astype(float)
+    b = warp(source, r.transform, evaluation).array.astype(float)
+    valid = np.isfinite(a) & np.isfinite(b)
+    a, b = a[valid], b[valid]
+    a, b = a - a.mean(), b - b.mean()
+    denominator = float(np.sum(a*a) * np.sum(b*b))
+    image_score = float(np.sum(a*b)**2 / denominator) if denominator > 0 else 0.
+    checks = r.pair_report.get('deformation_quality', [])
+    acceptable = bool(checks) and all(q['accepted'] for q in checks) and not r.pair_report.get('fallbacks')
+    tissues = [t for q in checks for t in q.get('tissues', {}).values() if t['defined']]
+    domain_strain = max([q['domain']['mean_green_strain_frobenius'] for q in checks] or [0])
+    probes = np.ascontiguousarray(__import__('mplus').displacement_field(r.transform, evaluation).reshape(-1,3))
+    probes = probes[::max(1,math.ceil(len(probes)/512))]
+    report = {'mapping_probe_mm':probes.tolist(), 'acceptable': acceptable, 'fold_fraction':max([q['domain']['fold_fraction'] for q in checks] or [1]),
+              'minimum_jacobian':min([q['domain']['minimum_jacobian'] for q in checks if q['domain']['minimum_jacobian'] is not None] or [0]), 'image_score': image_score, 'strain': domain_strain,
+              'roi_measures_available': bool(tissues), 'reports': r.reports, 'pair_report': r.pair_report,
+              'elapsed_seconds': time.monotonic()-start, 'peak_rss_mb': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
+              'fingerprint': _fingerprint(), 'evaluation': 'common physical ~4mm anti-aliased fixed grid, squared NCC proxy'}
+    if tissues:
+        report.update(overlap_score=float(np.mean([t['dice'] for t in tissues])),
+                      assd_mm=float(np.mean([t['assd_mm'] for t in tissues])),
+                      shape_change=float(np.mean([t['normalized_shape_change'] for t in tissues])),
+                      log_volume_ratio=float(np.mean([abs(math.log(max(t['volume_ratio_warped_to_native_moving'],1e-30))) for t in tissues])))
+    r.transform.write(str(Path(job['result']).with_suffix('.h5')))
+    report['finished_wall_utc']=time.time()
+    _json(job['result'], report)
+
+
+def _execute(job_path, deadline, memory_mb, state, state_path):
+    """Owner-run worker watchdog; never used to poll an external owner batch."""
+    log = Path(job_path).with_suffix('.log')
+    with log.open('ab') as stream:
+        process = subprocess.Popen([sys.executable, '-m', 'mplus.calibration', '--worker', str(job_path)],
+                                   stdout=stream, stderr=subprocess.STDOUT, start_new_session=True,
+                                   env=dict(os.environ,MPLUS_CALIBRATION_PARENT_PID=str(os.getpid())))
+        started=time.monotonic();before=state.get('consumed_seconds',0);last_heartbeat=started
+        state['running'] = {'pid': process.pid, 'job': str(job_path), 'started_wall_utc':time.time(),'consumed_before_job':before}
+        _json(state_path, state)
+        peak, reason = 0., None
+        while process.poll() is None:
+            try:
+                for line in Path(f'/proc/{process.pid}/status').read_text().splitlines():
+                    if line.startswith('VmRSS:'): peak = max(peak, float(line.split()[1])/1024)
+            except FileNotFoundError:
+                pass
+            if time.monotonic() >= deadline: reason = 'time_budget_exhausted'
+            if memory_mb and peak > memory_mb: reason = 'memory_budget_exceeded'
+            if reason:
+                try: os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError: pass
+                break
+            if time.monotonic()-last_heartbeat>=1:
+                state['consumed_seconds']=before+time.monotonic()-started
+                _json(state_path,state)
+                last_heartbeat=time.monotonic()
+            time.sleep(min(.05, max(0, deadline-time.monotonic())))
+        process.wait()
+    state.pop('running', None)
+    return {'returncode': process.returncode, 'rejection': reason, 'sampled_peak_rss_mb': peak, 'log': str(log)}
+
+
+def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed_labels=None,
+              moving_labels=None, resume=False, _begin=None):
+    """Return a report and reusable settings using a bounded native candidate plan.
+
+    Calibration requires optional SimpleITK. Output and inputs are immutable per run;
+    subprocess deadlines include initialization, optimization and quality evaluation.
+    Setup/cleanup I/O can overrun the total budget and is reported separately.
+    """
+    import fcntl
+    import numpy as np
+    import SimpleITK as sitk
+    from . import _mplus, _config_dict, _image
+    begin = time.monotonic() if _begin is None else _begin
+    root = Path(output).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    c = _config_dict(config)
+    if fixed_labels is None and moving_labels is None:
+        fixed_labels=c.get('inputs',{}).get('fixed_labels') or None
+        moving_labels=c.get('inputs',{}).get('moving_labels') or None
+    options = c.pop('calibration', {})
+    budget = float(seconds if seconds is not None else options.get('budget_seconds', 60))
+    if not math.isfinite(budget) or budget <= 0: raise ValueError('seconds must be finite and positive')
+    if (fixed_labels is None) != (moving_labels is None): raise ValueError('corresponding labels required')
+    def signature(value):
+        if value is None: return None
+        if isinstance(value,(str,os.PathLike)):
+            path=str(Path(value).resolve())
+            return {'path':path,'sha256':_hash(path)}
+        image=_image(value)
+        return {'sha256':hashlib.sha256(memoryview(np.ascontiguousarray(image.array))).hexdigest(),
+                'shape':list(image.array.shape),'spacing':list(image.spacing),
+                'origin':list(image.origin),'direction':list(image.direction)}
+    assets={}
+    def scan(value):
+        if isinstance(value,dict):
+            for key,item in value.items():
+                if key in ('initial_transform','initial_landmarks','weight_image','label_image','fixed','moving','fixed_mask','moving_mask','spatial_weights','backward_weights','fixed_labels','moving_labels') and isinstance(item,str) and item and Path(item).is_file():
+                    assets[str(Path(item).resolve())]=_hash(item)
+                else: scan(item)
+        elif isinstance(value,list):
+            for item in value: scan(item)
+    scan(c)
+    request = {'config': c, 'budget': budget, 'options': options, 'fingerprint': _fingerprint(),
+               'source_inputs':[signature(v) for v in (fixed,moving,fixed_labels,moving_labels)],'assets':assets}
+    state_path, plan_path = root/'status.json', root/'plan.json'
+    if plan_path.exists():
+        if not resume: raise ValueError('output already contains a plan; use resume=True')
+        plan = json.loads(plan_path.read_text())
+        if plan['request'] != request: raise ValueError('immutable calibration request/build changed')
+        state = json.loads(state_path.read_text())
+        running = state.get('running')
+        if state.get('status') in ('completed','no_acceptable_configuration'): return state
+        if running:
+            cmd = Path(f"/proc/{running['pid']}/cmdline")
+            if cmd.exists() and running['job'].encode() in cmd.read_bytes(): raise RuntimeError('calibration worker is still running')
+            state['interrupted']=state.pop('running')
+            state['consumed_seconds']=min(budget,state.get('consumed_seconds',0)+1)
+    else:
+        hardware = json.loads(_mplus.calibration_hardware(int(c.get('gpu', {}).get('device', 0))))
+        hardware['has_rois'] = fixed_labels is not None
+        native_plan = json.loads(_mplus.calibration_plan(json.dumps(c), budget,
+            float(options.get('memory_limit_mb', 0)), int(options.get('maximum_candidates', 2)),
+            int(options.get('maximum_refinements', 1)), json.dumps(hardware)))
+        inputs = {'asset_'+str(i):{'path':path,'sha256':digest} for i,(path,digest) in enumerate(assets.items())}
+        for key, value in [('fixed',fixed),('moving',moving),('fixed_labels',fixed_labels),('moving_labels',moving_labels)]:
+            if value is None: continue
+            image = sitk.ReadImage(str(value)) if isinstance(value,(str,os.PathLike)) else _image(value).to_sitk()
+            path = root/(key+'.nii.gz')
+            sitk.WriteImage(image, str(path))
+            inputs[key] = {'path':str(path), 'sha256':_hash(path)}
+        if fixed_labels is not None:
+            labels = sitk.GetArrayFromImage(sitk.ReadImage(inputs['fixed_labels']['path']))
+            moving_roi = sitk.GetArrayFromImage(sitk.ReadImage(inputs['moving_labels']['path']))
+            tissue_ids = sorted(set(np.unique(labels).tolist()+np.unique(moving_roi).tolist())-{0})
+            if not tissue_ids: raise ValueError('corresponding ROIs contain no nonzero labels')
+            for candidate in native_plan['candidates']:
+                for phase in ('screen','refine'):
+                    quality = candidate[phase]['registration']['deformation_quality']
+                    for i in tissue_ids:
+                        quality['tissues'].setdefault(str(int(i)),{'minimum_dice':.1,'maximum_hd95_mm':30,'maximum_assd_mm':10,
+                            'minimum_volume_ratio':.5,'maximum_volume_ratio':2,'maximum_shape_change':.5,
+                            'minimum_jacobian':.1,'maximum_fold_fraction':0,'maximum_mean_strain':1})
+        plan = {'request':request, 'native':native_plan, 'inputs':inputs,
+                'roi_policy':'owner criteria if supplied; otherwise explicit permissive screening heuristics, not clinical cutoffs'}
+        _json(plan_path,plan)
+        state = {'status':'running','consumed_seconds':0,'jobs':[]}
+    deadline = begin + max(0, budget-state['consumed_seconds'])
+    old_consumed = state['consumed_seconds']
+    completed = {j['name']:j for j in state['jobs']}
+    def run(name, configuration):
+        if name in completed: return completed[name]
+        job_dir = root/name
+        job_dir.mkdir(exist_ok=True)
+        result_path,job_path = job_dir/'result.json',job_dir/'job.json'
+        if time.monotonic() >= deadline and not result_path.exists(): return None
+        job = {'config':configuration,'inputs':plan['inputs'],'result':str(result_path),'fingerprint':request['fingerprint']}
+        if job_path.exists() and json.loads(job_path.read_text()) != job: raise ValueError('immutable job config changed')
+        _json(job_path,job)
+        state['consumed_seconds']=old_consumed+time.monotonic()-begin
+        if result_path.exists():
+            recovered=json.loads(result_path.read_text())
+            if recovered.get('fingerprint')!=request['fingerprint']: raise ValueError('saved job result fingerprint changed')
+            execution={'returncode':0,'rejection':None,'sampled_peak_rss_mb':recovered.get('peak_rss_mb',0),'log':str(job_path.with_suffix('.log')),'recovered_completed_worker':True}
+            interrupted=state.get('interrupted',{})
+            if interrupted.get('job')==str(job_path) and 'finished_wall_utc' in recovered:
+                used=interrupted.get('consumed_before_job',0)+recovered['finished_wall_utc']-interrupted.get('started_wall_utc',recovered['finished_wall_utc'])
+                if used>budget:execution['rejection']='time_budget_exhausted_before_recovery'
+        else:
+            execution = _execute(job_path,deadline,plan['native']['memory_limit_mb'],state,state_path)
+        result = json.loads(result_path.read_text()) if result_path.exists() else {'acceptable':False}
+        result.update(name=name,config=configuration,execution=execution)
+        if execution['returncode'] != 0 or execution['rejection']: result['acceptable']=False
+        if name == 'cuda_probe_screen':
+            reference=completed.get('requested_screen')
+            if not reference or not reference.get('acceptable') or 'mapping_probe_mm' not in reference or 'mapping_probe_mm' not in result:
+                result['acceptable']=False
+                result['automatic_backend_rejection']='missing acceptable CPU reference/probes'
+            else:
+                discrepancy=float(np.linalg.norm(np.array(result['mapping_probe_mm'])-np.array(reference['mapping_probe_mm']),axis=1).max())
+                result['cpu_cuda_mapping_max_mm']=discrepancy
+                if discrepancy>1e-5 or result.get('elapsed_seconds',math.inf)>=.95*reference.get('elapsed_seconds',0):
+                    result['acceptable']=False
+                    result['automatic_backend_rejection']='trajectory parity or measured same-workload speed criterion failed'
+        result['time_fraction'] = result.get('elapsed_seconds',0)/budget
+        result['memory_fraction'] = max(result.get('peak_rss_mb',0),execution['sampled_peak_rss_mb'])/max(1,plan['native']['memory_limit_mb'])
+        result['score'] = float(_mplus.calibration_score(json.dumps(result))) if result['acceptable'] else None
+        state['jobs'].append(result)
+        state['consumed_seconds'] = old_consumed+time.monotonic()-begin
+        _json(state_path,state)
+        completed[name]=result
+        return result
+    for candidate in plan['native']['candidates']:
+        run(candidate['name']+'_screen',candidate['screen'])
+    acceptable = [j for j in state['jobs'] if j['acceptable'] and j['name'].endswith('_screen')]
+    if acceptable and plan['native']['maximum_refinements'] and time.monotonic()<deadline:
+        best = max(acceptable,key=lambda j:j['score'])
+        candidate = next(c for c in plan['native']['candidates'] if c['name']+'_screen'==best['name'])
+        run(candidate['name']+'_refine',candidate['refine'])
+    acceptable = [j for j in state['jobs'] if j['acceptable']]
+    selected = max(acceptable,key=lambda j:j['score']) if acceptable else None
+    state.update(status='completed' if selected else 'no_acceptable_configuration',
+                 consumed_seconds=old_consumed+time.monotonic()-begin,
+                 selected_job=selected['name'] if selected else None,
+                 budget_seconds=budget,setup_cleanup_overrun_seconds=max(0,time.monotonic()-deadline))
+    if selected:
+        settings=copy.deepcopy(selected['config'])
+        settings['registration']['deformation_quality']['reject']=True
+        _json(root/'selected_config.json',settings)
+        state['selected_config']=str(root/'selected_config.json')
+    _json(state_path,state)
+    _json(root/'quality_report.json',state)
+    return state
+
+
+def calibrate(fixed, moving, config=None, *, output, seconds=None, fixed_labels=None,
+              moving_labels=None, resume=False):
+    """Time-budgeted, resumable native registration calibration; see module help."""
+    begin=time.monotonic()
+    import fcntl
+    root=Path(output).resolve()
+    root.mkdir(parents=True,exist_ok=True)
+    with (root/'.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return _calibrate_locked(fixed,moving,config,output=root,seconds=seconds,
+            fixed_labels=fixed_labels,moving_labels=moving_labels,resume=resume,_begin=begin)
+
+
+def main():
+    if len(sys.argv)>2 and sys.argv[1]=='--worker':
+        _worker(sys.argv[2]);return
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('fixed');p.add_argument('moving');p.add_argument('--config');p.add_argument('--output',required=True)
+    p.add_argument('--seconds',type=float);p.add_argument('--fixed-labels');p.add_argument('--moving-labels');p.add_argument('--resume',action='store_true')
+    a=p.parse_args()
+    report=calibrate(a.fixed,a.moving,a.config,output=a.output,seconds=a.seconds,
+                     fixed_labels=a.fixed_labels,moving_labels=a.moving_labels,resume=a.resume)
+    print(json.dumps({'status':report['status'],'selected_config':report.get('selected_config'),
+                      'consumed_seconds':report['consumed_seconds']}))
+    if not report.get('selected_config'): raise SystemExit(2)
+
+if __name__=='__main__':main()

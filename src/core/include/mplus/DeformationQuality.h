@@ -11,6 +11,7 @@ struct DeformationQualitySettings
 {
   bool enabled=false,reject=true,rollback=false;
   std::map<short,TissueQualityCriteria> tissues;
+  double minimumJacobian=-1e30,maximumMeanStrain=1e30;
   double spacingMM=4,jacobianStepMM=.01,maximumFoldFraction=0;
   double boneJacobianFloor=.3,maximumBoneCompressedFraction=1,maximumBoneMeanStrain=1e30;
   std::vector<short> boneLabels{1,2};
@@ -18,6 +19,7 @@ struct DeformationQualitySettings
   {
     for(const auto & [label,t]:tissues){if(label==0)throw std::invalid_argument("quality tissue label must be nonzero");t.Validate();}
     if(rollback && (!enabled || !reject))throw std::invalid_argument("quality rollback requires enabled/reject true");
+    if(!std::isfinite(minimumJacobian)||!std::isfinite(maximumMeanStrain)||maximumMeanStrain<0)throw std::invalid_argument("invalid global Jacobian/strain criterion");
     const auto fraction=[](double x){return std::isfinite(x)&&x>=0&&x<=1;};
     if(!std::isfinite(spacingMM)||spacingMM<=0||!std::isfinite(jacobianStepMM)||jacobianStepMM<=0 ||
        !fraction(maximumFoldFraction)||!fraction(maximumBoneCompressedFraction)||
@@ -81,6 +83,7 @@ inline DeformationQualityReport EvaluateDeformationQuality(const TransformType *
   }
   const auto fail=[&](const std::string & why){report.accepted=false;if(!report.reason.empty())report.reason+="; ";report.reason+=why;};
   if(!report.domain.samples || report.domain.nonfinite)fail("empty/undefined/nonfinite domain samples");
+  if(report.domain.minimumJacobian<settings.minimumJacobian || report.domain.MeanStrain()>settings.maximumMeanStrain)fail("domain Jacobian/strain threshold");
   if(report.domain.FoldFraction()>settings.maximumFoldFraction)fail("domain folding fraction "+std::to_string(report.domain.FoldFraction()));
   for(const auto & [label,r]:report.bones)
   {

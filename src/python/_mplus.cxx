@@ -5,6 +5,7 @@
 // ITK images, so no NumPy buffer is referenced after a call returns. Transforms map fixed to
 // moving points (ITK convention).
 #include "mplus/Config.h"
+#include "mplus/Calibration.h"
 #include "mplus/Outputs.h"
 #include "mplus/Registration.h"
 
@@ -499,6 +500,9 @@ NB_MODULE(_mplus, m)
     .def("__repr__", [](const Transform & t) { return "<mplus.Transform " + std::string(t.t->GetNameOfClass()) + ">"; });
 
   m.def("preset_names", &mplus::PresetNames);
+  m.def("calibration_hardware",[](int device){return mplus::CalibrationHardware(device).dump();},"device"_a=0);
+  m.def("calibration_plan",[](const std::string & config,double seconds,double memory,unsigned candidates,unsigned refinements,const std::string & resources){mplus::CalibrationOptions options;options.budgetSeconds=seconds;options.memoryLimitMB=memory;options.maximumCandidates=candidates;options.maximumRefinements=refinements;return mplus::CalibrationPlan(Resolve(config,mplus::Json::parse(resources).value("has_rois",false)),options,mplus::Json::parse(resources)).dump();});
+  m.def("calibration_score",[](const std::string & report){return mplus::CalibrationScore(mplus::Json::parse(report));});
   m.def("integrate_velocity",[](nb::ndarray<const double, nb::shape<-1,-1,-1,3>,nb::c_contig,nb::device::cpu> u,const Geometry & geometry,unsigned int steps,double minimum)
   {
     const auto ref=Reference({u.shape(0),u.shape(1),u.shape(2)},geometry);const auto grid=mplus::FlowGrid::Padded(ref,0);

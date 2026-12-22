@@ -1,0 +1,24 @@
+{
+  "status": "targeted_workflow_pass_owner_registration_validation_pending",
+  "native": "bounded resource-aware plan, stricter owner criteria and rejection-first ranking",
+  "python_tests": {
+    "passed": 4,
+    "seconds": 0.769,
+    "coverage": [
+      "resumption",
+      "changed-input rejection",
+      "recovery of completed worker without rerun",
+      "automatic GPU probe trajectory rejection",
+      "actual subprocess deadline watchdog",
+      "actual subprocess RSS watchdog"
+    ]
+  },
+  "registration": "mocked in workflow tests; all scientific registration components tested separately; real calibration registration delegated to owner",
+  "limits": [
+    "per-worker RSS and per-context CUDA limits are not aggregate host/VRAM caps",
+    "setup/cleanup can exceed total budget and are reported",
+    "heuristic anatomy thresholds not clinical cutoffs",
+    "no patient/multimodal calibration validation",
+    "Linux orchestration; C++ planner CPU-only compatible"
+  ]
+}

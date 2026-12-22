@@ -232,7 +232,7 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
                 data[key] = (array, image.geometry)
                 channel_provenance.append({'channel': name, 'input': key, 'shape': list(array.shape),
                     'spacing': list(image.spacing), 'origin': list(image.origin), 'direction': list(image.direction),
-                    'sha256': hashlib.sha256(array.tobytes()).hexdigest()})
+                    'sha256': hashlib.sha256(memoryview(array)).hexdigest()})
                 spec[key] = ''
             specs[name] = spec
             arrays.append(data)
@@ -343,3 +343,14 @@ def invert_transform(transform, source, target, tolerance_mm=1e-5):
     """
     src,dst=_image(source),_image(target)
     return transform.inverse(src.array.shape,src.geometry,dst.array.shape,dst.geometry,tolerance_mm)
+
+
+def calibrate(fixed, moving, config=None, **kwargs):
+    """Bounded native calibration; requires output directory and optional SimpleITK."""
+    from .calibration import calibrate as run
+    return run(fixed, moving, config, **kwargs)
+
+
+def hardware_info(device=0):
+    """Actual CPU/RAM and CUDA availability, without claiming acceleration."""
+    return json.loads(_mplus.calibration_hardware(device))

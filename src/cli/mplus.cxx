@@ -17,6 +17,11 @@
 #include <map>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -40,6 +45,7 @@ Usage:
   mplus config [--config FILE] [--preset NAME]     print the resolved configuration
   mplus compose OUTER INNER -t OUTPUT               compose OUTER(INNER(x))
   mplus invert TRANSFORM --source SOURCE -r TARGET -t OUTPUT
+  mplus calibrate FIXED MOVING --output RUN [--seconds N] [--config JSON] [--resume]
   mplus presets                                    list presets
   mplus --help | --version
 
@@ -395,6 +401,16 @@ int main(int argc, char ** argv)
       std::cout << "mplus " << kVersion << " (ITK " << ITK_VERSION_MAJOR << "." << ITK_VERSION_MINOR << "." << ITK_VERSION_PATCH << ", config schema "
                 << mplus::kConfigSchema << " v" << mplus::kConfigVersion << ")" << std::endl;
       return EXIT_SUCCESS;
+    }
+    if(command=="calibrate")
+    {
+      const char * configured=std::getenv("MPLUS_PYTHON");std::vector<std::string> arguments{configured?configured:"python3","-m","mplus.calibration"};for(int i=2;i<argc;++i)arguments.push_back(argv[i]);std::vector<char *> raw;for(auto & a:arguments)raw.push_back(a.data());raw.push_back(nullptr);
+#ifdef _WIN32
+      _execvp(raw[0],raw.data());
+#else
+      execvp(raw[0],raw.data());
+#endif
+      throw UsageError("calibrate requires the Mplus Python package; set MPLUS_PYTHON to its Python interpreter");
     }
     if (command == "presets")
     {

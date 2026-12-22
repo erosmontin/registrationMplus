@@ -17,7 +17,9 @@ dependencies = ["numpy"]
 
 [project.optional-dependencies]
 sitk = ["SimpleITK"]
-test = ["SimpleITK"]
+test = ["SimpleITK", "Pillow"]
+calibration = ["SimpleITK"]
+visualization = ["SimpleITK", "Pillow"]
 
 [tool.scikit-build]
 cmake.source-dir = "src"

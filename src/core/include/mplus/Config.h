@@ -48,6 +48,7 @@ struct Config
   std::string backend = "cpu";
   cuda::Options gpu;
   PairSettings registration;
+  Json calibration={{"budget_seconds",60},{"memory_limit_mb",0},{"maximum_candidates",2},{"maximum_refinements",1}};
   Inputs inputs;
   Outputs outputs;
   unsigned int threads = 4;
@@ -669,6 +670,10 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
   if (schema != kConfigSchema || version != kConfigVersion)
     throw ConfigError("config: unsupported schema '" + schema + "' version " + std::to_string(version) +
                       " (expected '" + kConfigSchema + "' version " + std::to_string(kConfigVersion) + ")");
+  if(o.Has("calibration"))
+  {
+    detail::Object q(o.At("calibration"),o.Path("calibration"));double budget=60,memory=0;unsigned candidates=2,refinements=1;q.Get("budget_seconds",budget);q.Get("memory_limit_mb",memory);q.Get("maximum_candidates",candidates);q.Get("maximum_refinements",refinements);q.Finish();if(!std::isfinite(budget)||budget<=0||!std::isfinite(memory)||memory<0||candidates<1||candidates>3||refinements>1)throw ConfigError("invalid calibration budget/resources/counts");config.calibration={{"budget_seconds",budget},{"memory_limit_mb",memory},{"maximum_candidates",candidates},{"maximum_refinements",refinements}};
+  }
   if(o.Has("channels"))
   {
     const auto & entries=o.At("channels");if(!entries.is_array())throw ConfigError("channels must be an array");config.registration.channels.clear();std::set<std::string> names;
@@ -701,7 +706,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
           t.Get("minimum_jacobian",c.minimumJacobian);t.Get("maximum_fold_fraction",c.maximumFoldFraction);t.Get("maximum_mean_strain",c.maximumMeanStrain);t.Finish();
         }
       }
-      q.Get("jacobian_step_mm",s.jacobianStepMM);q.Get("maximum_fold_fraction",s.maximumFoldFraction);
+      q.Get("jacobian_step_mm",s.jacobianStepMM);q.Get("maximum_fold_fraction",s.maximumFoldFraction);q.Get("minimum_jacobian",s.minimumJacobian);q.Get("maximum_mean_strain",s.maximumMeanStrain);
       q.Get("bone_jacobian_floor",s.boneJacobianFloor);q.Get("maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction);
       q.Get("maximum_bone_mean_strain",s.maximumBoneMeanStrain);q.Get("bone_labels",s.boneLabels);q.Finish();s.Validate();
     }
@@ -852,6 +857,7 @@ inline void ResolveConfig(Config & config)
     s.metric.cudaAutomatic=config.backend=="auto";
     s.metric.cudaOptions=config.gpu;s.metric.cudaHybrid=config.backend=="hybrid";
     s.metric.ValidateExecution();
+    if(s.metric.consistentWeights)for(const auto & c:config.registration.channels){auto check=c.metric;check.consistentWeights=true;check.ValidateExecution();}
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
                      !config.registration.channels.empty() || m.label.kappa || std::any_of(m.physical.begin(),m.physical.end(),[](const auto & s){return s.weight!=0;});
@@ -884,7 +890,7 @@ inline Json QualityJson(const DeformationQualitySettings & s)
     {"minimum_dice",c.minimumDice},{"maximum_hd95_mm",c.maximumHD95MM},{"maximum_assd_mm",c.maximumASSDMM},
     {"minimum_volume_ratio",c.minimumVolumeRatio},{"maximum_volume_ratio",c.maximumVolumeRatio},{"maximum_shape_change",c.maximumShapeChange},
     {"minimum_jacobian",c.minimumJacobian},{"maximum_fold_fraction",c.maximumFoldFraction},{"maximum_mean_strain",c.maximumMeanStrain}};
-  return {{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
+  return {{"minimum_jacobian",s.minimumJacobian},{"maximum_mean_strain",s.maximumMeanStrain},{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
     {"maximum_fold_fraction",s.maximumFoldFraction},{"bone_jacobian_floor",s.boneJacobianFloor},
     {"maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction},{"maximum_bone_mean_strain",s.maximumBoneMeanStrain},{"bone_labels",s.boneLabels}};
 }
@@ -914,7 +920,7 @@ inline Json ConfigJson(const Config & c)
   const auto str = [](const std::string & s) { return s.empty() ? Json() : Json(s); };
   Json backward=Json::array();
   for(const auto & s:c.registration.backwardStages) backward.push_back(StageJson(s));
-  Json result{ { "channels",channels },
+  Json result{ { "calibration",c.calibration },{ "channels",channels },
     { "schema", kConfigSchema },
                { "version", kConfigVersion },
                { "preset", c.preset },

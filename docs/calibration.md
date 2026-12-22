@@ -1,0 +1,92 @@
+# Bounded automatic calibration
+
+Calibration is an explicit owner-initiated workflow, never enabled by registration
+defaults. Its bounded native planner is available as `mplus::CalibrationPlan` and
+Nanobind `_mplus.calibration_plan`. Python coordinates isolated evaluations of the
+same native `PairRegistration` objective/QC; it contains no second registration
+algorithm. Install optional SimpleITK (`pip install '.[calibration]'`).
+
+```sh
+mplus calibrate fixed.nii.gz moving.nii.gz --output runs/calibration-001 \
+  --config settings.json --seconds 120 --fixed-labels fixed_roi.nii.gz \
+  --moving-labels moving_roi.nii.gz
+# Resume completed/pending work without repeating successful jobs:
+mplus calibrate fixed.nii.gz moving.nii.gz --output runs/calibration-001 \
+  --config settings.json --seconds 120 --fixed-labels fixed_roi.nii.gz \
+  --moving-labels moving_roi.nii.gz --resume
+```
+
+The native CLI delegates orchestration to `python -m mplus.calibration`. Set
+`MPLUS_PYTHON` to the interpreter containing the same Mplus package when needed.
+CPU-only C++ registration and the native planning API do not require Python.
+The full workflow currently uses POSIX process groups, `/proc` RSS sampling and file
+locks; its tested platform is Linux. No Windows/HPC portability validation claimed.
+
+```python
+report = mplus.calibrate(fixed, moving, config, output="runs/calibration-001",
+                         seconds=120, fixed_labels=fixed_roi, moving_labels=moving_roi)
+# Pyable:
+report = moving.calibrateTo(fixed, config=config, output="runs/calibration-002",
+                            seconds=120, labels=moving_roi, other_labels=fixed_roi)
+```
+
+`config.calibration` optionally sets `budget_seconds`, `memory_limit_mb`,
+`maximum_candidates` (1..3) and `maximum_refinements` (0..1). These are workflow
+options; ordinary `register` does not silently launch calibration. Runtime hardware
+reports include CPU threads, available RAM and CUDA device/free VRAM/capabilities
+when available, without assuming a particular GPU architecture.
+
+The finite profiles are the requested configuration, a smoother alternative and
+an optional linear alternative. Screening uses shrink4/Gaussian2mm; at most one
+accepted profile is promoted through shrink2/Gaussian1mm to the original grid.
+Optimizer iteration/evaluation budgets are explicit in each saved configuration.
+Quality is evaluated on the same original reference geometry in all phases;
+ROI surface statistics are not compared across different evaluation grids.
+
+For `backend:auto`, the reference remains CPU. On compatible GPU builds/hardware,
+a bounded CUDA probe can replace the second screening profile when eligible
+B-spline MI/NMI/MSE work exists. Experimental NGF and SVF are excluded from this
+probe. Automatic GPU selection requires an acceptable CPU reference, final sampled
+mapping discrepancy≤1e-5mm and at least5% lower measured native registration+QC
+time on this same screening workload. One observation is not a general speed claim
+or a persistent automatic backend preference. Refined profiles remain CPU until
+matching fine-resolution evidence exists. Explicit CUDA requests retain actual
+placement/failure reports. GPU caps are conservative per-context limits, not global
+VRAM reservations; owner hardware remains responsible for aggregate feasibility.
+
+Every candidate must pass native quality control before ranking. Failed SVF guards,
+folding, compression/strain thresholds, missing tissues and fallbacks are rejected,
+even if Dice is high. Global calibration gates use minimum sampled Jacobian≥0.1 and
+mean Green strain≤1, retaining stricter supplied criteria. Existing per-tissue owner
+criteria are preserved. With ROIs but no supplied criteria, the saved permissive
+screening policy uses Dice≥0.1, HD95≤30mm, ASSD≤10mm, warped/native volume0.5..2,
+normalized shape change≤0.5, min Jacobian0.1, zero sampled folds and mean strain≤1.
+**These are transparent heuristics, not clinically validated tissue thresholds.**
+Empty/absent configured tissues fail. Users should supply tissue-appropriate policy.
+
+Acceptable candidates are ranked using equal-tissue mean overlap, surface error,
+shape/volume change, strain, time and memory fractions. Without ROIs, a squared NCC
+proxy on a common anti-aliased ~4mm grid supplements deformation plausibility;
+ROI measures are explicitly unavailable. This proxy may be misleading across
+modalities and provides no clinical accuracy guarantee. Calibration may return
+`no_acceptable_configuration`; it never fabricates a successful setting or relaxes
+criteria until a result passes. A selected coarse configuration remains coarse in
+`selected_config.json`; it is not described as a validated full-resolution solution.
+
+Workers have hard execution deadlines and sampled RSS limits, covering native
+initialization, optimization and QC. Setup/file hashing/materialization and process
+cleanup can overrun the total budget; overrun is reported separately. The memory
+limit applies to worker RSS, not all parent/host processes or aggregate VRAM. Native
+and sampled RSS are retained; GPU counters cover owned metric buffers. Unexpected
+worker errors are retained with logs and rejected, not hidden as optimizer failures.
+
+`plan.json`, immutable per-job configs, input/build/workflow SHA256 fingerprints,
+`status.json`, per-job results/logs, transformations, `quality_report.json` and
+`selected_config.json` support review and resumption. Changed inputs/build/settings
+are refused on resume; completed jobs are not repeated. Primary arrays are staged
+once as private NIfTI inputs; additional channels currently use config file paths.
+External initial transforms/priors/channels are fingerprinted before each worker.
+No patient data are written into the source repository. Preserve the run directory.
+Short tests cover planner bounds, stricter owner criteria, rejection-first ranking,
+CPU/GPU probe rejection, provenance/resumption and actual deadline/RSS watchdogs.
+Registration quality/performance of calibration is reserved for the owner handoff.
