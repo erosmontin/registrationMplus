@@ -1,0 +1,18 @@
+{
+  "status": "targeted_native_pass_owner_recovery_pending",
+  "fixture": "existing 16^3 known flow",
+  "checks": [
+    "report-only identical value and evaluation count",
+    "report-only mapping equality within 1e-12 mm",
+    "native LBFGSB two-level motion stop and restored iteration budgets",
+    "bounded records",
+    "motion reversal",
+    "unknown post-step objective",
+    "JSON roundtrip",
+    "unsupported SVF stop rejection"
+  ],
+  "scope": "no new timing repetitions or patient registrations; no anatomical early-stop acceptance claim",
+  "evidence": {
+    "build-v21-validation/convergence-test.log": "87051c4acbea26b85233a4c80cc580de02184f33be8ed625e030f7d75702d5e7"
+  }
+}

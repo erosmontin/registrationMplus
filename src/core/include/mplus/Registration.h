@@ -7,6 +7,7 @@
 #include "mplus/Pyramid.h"
 #include "mplus/Transforms.h"
 #include "mplus/DebugSnapshots.h"
+#include "mplus/Convergence.h"
 #include "mplus/ImageChannels.h"
 
 #include "itkMplus.h"
@@ -100,6 +101,7 @@ struct Stage
   BSplineSettings bspline;
   SVFSettings svf;
   RegularizationSettings regularization;
+  ConvergenceSettings convergence;
   // Only used by the first linear stage when no initial transform is given.
   Initializer initializer = Initializer::Moments;
   // B-spline stages: how the upstream transforms initialise this stage.
@@ -113,9 +115,10 @@ inline HistoryJson HistoryStageMetadata(const Stage & stage){HistoryJson j={{"fa
 
 inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
 {
- stage.metric.ValidateExecution();const bool nonlinear=stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF;
+ stage.convergence.Validate();stage.metric.ValidateExecution();const bool nonlinear=stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF;
  const bool rsgd=nonlinear?stage.bspline.type==NonrigidOptimizer::RSGD:stage.linear.type==LinearOptimizer::RSGD;
  if(stage.metric.GetDerivativeComposition()==DerivativeComposition::NormalizedDirection&&(!rsgd||joint))throw std::invalid_argument("normalized_direction requires independent rsgd; it is not a scalar-objective derivative");
+ if(stage.convergence.earlyStop&&(joint||stage.kind==TransformKind::SVF||(!rsgd&&(!nonlinear||stage.bspline.type!=NonrigidOptimizer::LBFGSB))))throw std::invalid_argument("convergence early_stop requires independent native lbfgsb B-spline or rsgd linear/B-spline; SVF and joint stopping remain unsupported");
  if(nonlinear&&stage.bspline.type!=NonrigidOptimizer::LBFGSB&&stage.bspline.bound)throw std::invalid_argument("nonrigid bounds require lbfgsb");
 }
 
@@ -139,6 +142,7 @@ struct LevelReport
   double seconds = 0.0;
   std::string execution;
   std::string sampling;
+  HistoryJson convergence=HistoryJson::object();
   cuda::Statistics cudaStatistics,regularizationCudaStatistics;
   std::map<std::string,std::array<double,3>> metricDiagnostics;
   CompositionReport composition;
@@ -394,17 +398,32 @@ private:
     registration->SetFixedImageRegion(fixed->GetBufferedRegion());
     registration->SetInitialTransformParameters(transform->GetParameters());
 
+    ConvergenceMonitor monitor(stage.convergence);
     const auto snapshot=[&](const auto & parameters,double value,unsigned iteration,const std::string & event){
       if(!m_DebugObserver)return;
       auto part=transform->Clone();part->SetParameters(parameters);TransformType::Pointer total=part;
       if(stage.kind==TransformKind::BSpline){auto upstream=Upstream(result,true);if(upstream->GetNumberOfTransforms())total=Compose(upstream,part);}
-      auto metadata=HistoryStageMetadata(stage);metadata["backend"]=event=="level"?"not initialized":metric->GetExecutionDescription();metadata["iteration_observation"]=event=="iteration"?"accepted native iteration":"boundary; not an accepted iteration";HistoryMetricMetadata(metric.GetPointer(),parameters,metadata);m_DebugObserver(total,stage.name,levelIndex,iteration,value,event,metadata);
+      auto metadata=HistoryStageMetadata(stage);metadata["backend"]=event=="level"?"not initialized":metric->GetExecutionDescription();metadata["iteration_observation"]=event=="iteration"?"accepted native iteration":"boundary; not an accepted iteration";HistoryMetricMetadata(metric.GetPointer(),parameters,metadata);if(stage.convergence.enabled&&!monitor.Last().empty())metadata["convergence"]=monitor.Last();m_DebugObserver(total,stage.name,levelIndex,iteration,value,event,metadata);
     };
+    std::vector<PhysicalPoint> probes;
+    const auto mapped=[&](const auto & p){auto part=transform->Clone();part->SetParameters(p);TransformType::Pointer total=part;if(stage.kind==TransformKind::BSpline){auto upstream=Upstream(result,true);if(upstream->GetNumberOfTransforms())total=Compose(upstream,part);}return MapConvergenceProbes(total,probes);};
+    if(stage.convergence.enabled){probes=ConvergenceProbes(fixed.GetPointer(),stage.convergence.probes);monitor.Initialize(mapped(transform->GetParameters()));}
     AcceptedDebugObserver::Pointer observer;unsigned long debugTag=0;
-    if(m_DebugObserver){snapshot(transform->GetParameters(),std::numeric_limits<double>::quiet_NaN(),0,"level");observer=AcceptedDebugObserver::New();observer->callback=[&](const auto & p,double v,unsigned i){snapshot(p,v,i,"iteration");};debugTag=optimizer->AddObserver(itk::IterationEvent(),observer);}
+    unsigned savedMaximum=0;bool stoppedByMotion=false;
+    if constexpr(std::is_same_v<TOptimizer,itk::LBFGSBOptimizer>)savedMaximum=optimizer->GetMaximumNumberOfIterations();
+    if(m_DebugObserver)snapshot(transform->GetParameters(),std::numeric_limits<double>::quiet_NaN(),0,"level");
+    if(m_DebugObserver||stage.convergence.enabled){observer=AcceptedDebugObserver::New();observer->callback=[&](const auto & p,double v,unsigned i){
+      HistoryJson diagnostics=HistoryJson::object();if(stage.convergence.enabled&&stage.metric.diagnostics)HistoryMetricMetadata(metric.GetPointer(),p,diagnostics);
+      if(stage.convergence.enabled&&monitor.Observe(mapped(p),v,i,diagnostics)){
+        if constexpr(std::is_same_v<TOptimizer,itk::LBFGSBOptimizer>){optimizer->SetMaximumNumberOfIterations(0);stoppedByMotion=true;}
+        else if constexpr(std::is_same_v<TOptimizer,itk::RegularStepGradientDescentOptimizer>){optimizer->StopOptimization();stoppedByMotion=true;}
+      }
+      snapshot(p,v,i,"iteration");
+    };debugTag=optimizer->AddObserver(itk::IterationEvent(),observer);}
+    const auto cleanup=[&](){if(observer)optimizer->RemoveObserver(debugTag);if constexpr(std::is_same_v<TOptimizer,itk::LBFGSBOptimizer>)optimizer->SetMaximumNumberOfIterations(savedMaximum);};
     const auto start = std::chrono::steady_clock::now();
-    registration->Update();
-    if(observer)optimizer->RemoveObserver(debugTag);
+    try{registration->Update();}catch(...){cleanup();throw;}
+    cleanup();
     const typename RegistrationType::ParametersType last = registration->GetLastTransformParameters();
     transform->SetParameters(last);
 
@@ -433,6 +452,8 @@ private:
     report.evaluations = metric->GetNumberOfEvaluations();
     report.value = optimizer->GetValue();
     report.stopCondition = optimizer->GetStopConditionDescription();
+    if(stoppedByMotion)report.stopCondition+="; optional physical-motion early stop (not anatomical acceptance or objective convergence)";
+    if(stage.convergence.enabled){constexpr bool supported=std::is_same_v<TOptimizer,itk::LBFGSBOptimizer>||std::is_same_v<TOptimizer,itk::RegularStepGradientDescentOptimizer>;report.convergence=monitor.Report(supported?"accepted iterations":"level boundaries only; native accepted iterations unavailable");}
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     report.execution=metric->GetExecutionDescription();report.sampling=metric->GetFixedSamplingDescription();
     if(stage.regularization.Enabled()) report.execution+="; "+metric->regularizer.ExecutionDescription();

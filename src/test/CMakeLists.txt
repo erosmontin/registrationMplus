@@ -126,3 +126,8 @@ add_executable(anatomical_sampling_regression anatomical_sampling_regression.cxx
 target_link_libraries(anatomical_sampling_regression PRIVATE Mplus::core)
 set_target_properties(anatomical_sampling_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME anatomical_sampling_regression COMMAND anatomical_sampling_regression)
+
+add_executable(convergence_regression convergence_regression.cxx)
+target_link_libraries(convergence_regression PRIVATE Mplus::core)
+set_target_properties(convergence_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME convergence_regression COMMAND convergence_regression)

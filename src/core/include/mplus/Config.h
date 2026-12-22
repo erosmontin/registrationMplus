@@ -633,6 +633,7 @@ inline Stage ParseStage(const Json & json, const std::string & path)
     s.svf.Validate();
     if(s.bsplineInit!=BSplineInit::Residual)throw ConfigError("SVF supports residual initializer only");
   }
+  if(o.Has("convergence")){detail::Object c(o.At("convergence"),o.Path("convergence"));auto & v=s.convergence;c.Get("enabled",v.enabled);c.Get("early_stop",v.earlyStop);c.Get("minimum_iterations",v.minimumIterations);c.Get("patience",v.patience);c.Get("maximum_records",v.maximumRecords);c.Get("probes",v.probes);c.Get("motion_mm",v.motionMM);c.Finish();v.Validate();}
   detail::ReadMetric(o, s.metric);
   detail::ReadOptimizer(o, s);
   const bool nonrigid=s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF;
@@ -669,6 +670,7 @@ inline Json StageJson(const Stage & s)
       {"label_image",r.labelImage},{"label_weights",labels}};
   }
   if(s.kind==TransformKind::SVF)j["svf"]={{"squaring_steps",s.svf.squaringSteps},{"padding_mm",s.svf.paddingMM},{"minimum_jacobian",s.svf.minimumJacobian},{"inverse_tolerance_mm",s.svf.inverseToleranceMM}};
+  const auto & v=s.convergence;j["convergence"]={{"enabled",v.enabled},{"early_stop",v.earlyStop},{"minimum_iterations",v.minimumIterations},{"patience",v.patience},{"maximum_records",v.maximumRecords},{"probes",v.probes},{"motion_mm",v.motionMM}};
   j["metric"] = detail::MetricJson(s.metric);
   j["optimizer"] = detail::OptimizerJson(s);
   j["default_pixel_value"] = s.defaultPixelValue;

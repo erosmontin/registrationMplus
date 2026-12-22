@@ -1,5 +1,17 @@
 # Mplus v2.1 development instructions
 
+### Accepted-step convergence monitoring — targeted native pass
+
+Optional bounded motion/progress/reversal reporting shares offline history and
+cached diagnostics, with no extra objective calls. Native independent LBFGSB/RSGD
+can stop on explicit motion patience; defaults remain disabled. A tiny known-flow
+check preserves report-only values, evaluations and mappings and verifies two-level
+LBFGSB stopping/budget restoration. Joint/SVF/LBFGS/CG accepted physical monitoring
+is explicitly unavailable; unsupported early stopping rejects. This heuristic does
+not replace anatomical QC. Owner recovery/performance acceptance remains pending.
+See `docs/convergence_monitoring.md` and `docs/validation/v21_convergence.json`.
+
+
 ### Optional frozen anatomical sampling — targeted CPU check
 
 MI/NMI accept `sampler: "anatomical"` with gradient, fixed-label boundary, residual
