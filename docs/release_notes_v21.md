@@ -31,3 +31,9 @@ See [candidate audit and owner commands](v21_release_candidate.md),
 and component documents. Owner full regression/wheel checks passed. Framework review is a partial pass: the
 legacy GD quality failure and stationary new-metric line-search failures remain
 explicit acceptance gaps; see [owner review](v21_owner_validation_review.md). Do not merge, tag or publish before owner approval.
+
+Final corrective iteration: fix GD maximization/minimization orientation in the
+shared adapter and honor configured physical overlap insets for new metrics. GD
+value signs intentionally change; raw historical classes are preserved. No optimizer
+defaults or quality thresholds are retuned. GD still uses expensive parameter finite
+differences. Corrected affected registrations await owner review.

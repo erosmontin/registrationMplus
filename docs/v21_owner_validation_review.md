@@ -1,5 +1,9 @@
 # v2.1 owner validation review — 2026-12-22
 
+Corrective follow-up: confirmed GD minimization sign and ignored physical overlap
+inset are fixed; short numerical/rollback checks pass. Corrected registrations
+remain owner-run. See [final corrective iteration](v21_corrective_iteration.md).
+
 **Partial pass; release quality approval remains open.** Saved immutable artifacts
 were verified and reviewed without repeating completed registrations. Frozen source
 `e2d3b6f4718ddd67a3ef1e917f9a31a419f7588a`; original directories remain unchanged.

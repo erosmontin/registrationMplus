@@ -295,3 +295,27 @@ patient experiments. New-metric recovery is an unresolved release-scope/quality
 gate: diagnose confirmed defects with short tests or retain as explicitly
 experimental by owner decision. No unrestricted release approval or publication.
 This completed review supersedes older owner-run-pending status.
+
+
+## Final corrective gate — 2026-12-22
+
+Feature freeze remains in force. Confirmed GD sign defect corrected in shared
+ConfigureMetric: negate both ITK maximization similarity and its derivative. Raw
+legacy class/frozen v2.0 unchanged. Retain and disclose GD central differences and
+O(P*N) cost (1536 parameters =>3073 full image values per gradient); no new GD
+algorithm or normalization retuning. New physical metrics now honor already-
+configured overlap_padding_mm, which was ignored and caused boundary cost jumps.
+Default0, optimizer settings and quality thresholds unchanged. Nonzero directional
+FD≤9.83e-14; capped descent steps PASS; combined priors/metrics FD5.40e-11. ROI
+rollback27-probe exact returned-map/quality/audit/no-accepted-checkpoint test PASS.
+See core docs/v21_corrective_iteration.md. Prepare/run only affected seven-job
+owner handoff v21-corrective-rc-02; agent does not launch/poll it.120s/job wall
+deadline; GD timeout is a performance failure, not accepted quality. Preserve all
+original successes; no full suite/patient repeats, tuning, new features or release.
+Corrected registration recovery/topology remains owner validation.
+
+Corrective configuration provenance: the two saved hybrid profiles used0mm inset,
+not the ignored explicit2mm of Huber/Charbonnier/MIND. The new owner batch labels
+a single explicit2mm diagnostic for both hybrids; global defaults remain0 and
+no original-margin trajectory acceptance is claimed. Before/after configs are
+in comparison.json. VRAM queries are bounded to1s for deadline handling.

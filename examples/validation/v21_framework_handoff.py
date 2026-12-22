@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import shlex
+import signal
 import shutil
 import subprocess
 import sys
@@ -91,6 +92,11 @@ def prepare(args):
         image=sitk.GetImageFromArray(label(p));image.SetSpacing((2,)*3);image.SetOrigin((-15,)*3);sitk.WriteImage(image,str(out/(name+'_labels.nii.gz')))
     jobs=[]
     for name,c in configurations(args.cuda).items():
+        if args.only and name not in args.only:continue
+        if args.physical_inset_mm is not None:
+            for stage in c.get('stages',[]):
+                metric=stage.get('metric',{})
+                if any(metric.get(k,{}).get('weight',0) for k in ('huber','charbonnier','lncc','mind')):metric['overlap_padding_mm']=args.physical_inset_mm
         for channel in c.get('channels',[]):
             for key in ('fixed','moving','fixed_mask','moving_mask','spatial_weights','backward_weights','fixed_labels','moving_labels'):
                 if channel.get(key):channel[key]=str(out/channel[key])
@@ -104,7 +110,13 @@ def prepare(args):
     (out/'run.sh').write_text(launch);(out/'run.sh').chmod(0o755)
     files={str(p.relative_to(out)):sha(p) for p in out.rglob('*') if p.is_file()}
     revision=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
-    write(out/'plan.json',{'schema':'mplus.framework-owner.v1','source_commit':revision,'files':files,'jobs':jobs,'cuda_requested':args.cuda,
+    references={}
+    if args.reference:
+        reference=args.reference.resolve()
+        for job in jobs:
+            directory=reference/'jobs'/job['name']
+            references[job['name']]={str(p):sha(p) for p in (directory/'config.json',directory/'status.json',directory/'result.json',directory/'mapped.npy') if p.is_file()}
+    write(out/'plan.json',{'schema':'mplus.framework-owner.v1','source_commit':revision,'files':files,'jobs':jobs,'cuda_requested':args.cuda,'job_timeout_seconds':args.job_seconds,'references':references,'documented_validation_physical_inset_mm':args.physical_inset_mm,
           'domain':'existing 16^3 analytic smooth flow; identical evaluation cube [-11.5,11.5]^3 at 1mm',
           'runtime':'one execution/config; wall includes startup; native registration includes quality checks',
           'limits':['not a tuning matrix','cached patient results not repeated','new modalities/advanced patient trajectories unvalidated','sampled VRAM owned counters are not process VRAM peak']})
@@ -141,6 +153,9 @@ def run(out):
     plan=json.loads((out/'plan.json').read_text())
     for path,digest in plan['files'].items():
         if sha(out/path)!=digest:raise ValueError('immutable artifact changed: '+path)
+    for files in plan.get('references',{}).values():
+        for path,digest in files.items():
+            if sha(Path(path))!=digest:raise ValueError('cached reference changed: '+path)
     rows=[]
     for job in plan['jobs']:
         directory=out/'jobs'/job['name'];status=directory/'status.json'
@@ -151,18 +166,38 @@ def run(out):
             row={'name':job['name'],'status':'finished','returncode':0 if complete else None,'wall_seconds':None,'recovered_completed_result':complete,'retained_transform_without_report':not complete}
             write(status,row);rows.append(row);continue
         start=time.monotonic()
-        peak=None;vram_warning=None
+        peak=None;vram_warning=None;timed_out=False
         with (directory/'run.log').open('ab') as log:
-            process=subprocess.Popen([sys.executable,str(out/'runner.py'),'worker','--output',str(out),'--name',job['name']],stdout=log,stderr=subprocess.STDOUT)
-            while process.poll() is None:
-                if plan.get('cuda_requested') and vram_warning is None:
-                    try:
-                        from cuda_ngf_benchmark import sample_vram
-                        measured=sample_vram(process.pid);peak=max(peak or 0,measured)
-                    except Exception as e:vram_warning=str(e)
-                try:process.wait(timeout=.1)
-                except subprocess.TimeoutExpired:pass
-        row={'name':job['name'],'status':'finished','returncode':process.returncode,'wall_seconds':time.monotonic()-start,'sampled_process_vram_bytes':peak,'vram_scope':'sampled lower bound, not exact peak','vram_warning':vram_warning}
+            process=subprocess.Popen([sys.executable,str(out/'runner.py'),'worker','--output',str(out),'--name',job['name']],stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+            try:
+                while process.poll() is None:
+                    if plan.get('job_timeout_seconds',0)>0 and time.monotonic()-start>=plan['job_timeout_seconds']:
+                        timed_out=True
+                        try:os.killpg(process.pid,signal.SIGTERM)
+                        except ProcessLookupError:pass
+                        try:process.wait(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            try:os.killpg(process.pid,signal.SIGKILL)
+                            except ProcessLookupError:pass
+                            process.wait()
+                        break
+                    if plan.get('cuda_requested') and vram_warning is None:
+                        try:
+                            from cuda_ngf_benchmark import sample_vram
+                            measured=sample_vram(process.pid,timeout=1);peak=max(peak or 0,measured)
+                        except Exception as e:vram_warning=str(e)
+                    try:process.wait(timeout=.1)
+                    except subprocess.TimeoutExpired:pass
+            finally:
+                if process.poll() is None:
+                    try:os.killpg(process.pid,signal.SIGTERM)
+                    except ProcessLookupError:pass
+                    try:process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        try:os.killpg(process.pid,signal.SIGKILL)
+                        except ProcessLookupError:pass
+                        process.wait()
+        row={'name':job['name'],'status':'finished','returncode':process.returncode,'wall_seconds':time.monotonic()-start,'timed_out':timed_out,'sampled_process_vram_bytes':peak,'vram_scope':'sampled lower bound, not exact peak','vram_warning':vram_warning}
         write(status,row);rows.append(row);write(out/'status.json',{'status':'running','jobs':rows})
     import numpy as np
     summary=[]
@@ -173,12 +208,35 @@ def run(out):
     for metric in ('mse','mi','nmi','ngf'):
         paths=[out/'jobs'/('bspline_'+metric+'_'+backend)/'mapped.npy' for backend in ('cpu','cuda')]
         if all(p.exists() for p in paths):parity[metric]={'mapping_max_mm':float(np.linalg.norm(np.load(paths[0])-np.load(paths[1]),axis=1).max())}
+    comparisons={}
+    fields=('registration_and_qc_seconds','mapping_rms_mm','jacobian_min','fold_fraction','peak_rss_mb','round_trip_rms_mm')
+    for row in summary:
+        references=plan.get('references',{}).get(row['name'],{})
+        old=next((Path(p) for p in references if Path(p).name=='result.json'),None)
+        status=next((Path(p) for p in references if Path(p).name=='status.json'),None)
+        previous=json.loads(old.read_text()) if old else {};current=row.get('results') or {}
+        pair={'previous':{k:previous.get(k) for k in fields},'current':{k:current.get(k) for k in fields},'current_returncode':row['returncode'],'timed_out':row.get('timed_out',False),'previous_returncode':json.loads(status.read_text()).get('returncode') if status else None}
+        for label,result in [('previous',previous),('current',current)]:
+            pair[label]['quality']=result.get('pair_report',{}).get('deformation_quality')
+            pair[label]['termination']=[r.get('stop') for r in result.get('reports',[])]
+        oldconfig=next((Path(p) for p in references if Path(p).name=='config.json'),None)
+        if oldconfig:
+            oldsettings=json.loads(oldconfig.read_text());newsettings=json.loads((out/'jobs'/row['name']/'config.json').read_text())
+            pair['configuration_before']=oldsettings;pair['configuration_after']=newsettings
+            pair['documented_validation_physical_inset_mm']=plan.get('documented_validation_physical_inset_mm')
+        oldmap=next((Path(p) for p in references if Path(p).name=='mapped.npy'),None);newmap=out/'jobs'/row['name']/'mapped.npy'
+        if oldmap and newmap.exists():pair['mapping_change_max_mm']=float(np.linalg.norm(np.load(oldmap)-np.load(newmap),axis=1).max())
+        comparisons[row['name']]=pair
+    if plan.get('references'):write(out/'comparison.json',comparisons)
     write(out/'summary.json',{'jobs':summary,'cpu_cuda_mapping':parity,'interpretation':'process success, numerical parity and anatomical quality are separate gates; caps are not convergence'})
     write(out/'status.json',{'status':'completed','jobs':rows})
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('command',choices=['prepare','run','worker']);p.add_argument('--output',type=Path,required=True);p.add_argument('--package',type=Path);p.add_argument('--cli',type=Path);p.add_argument('--python',type=Path,default=Path(sys.executable));p.add_argument('--cuda',action='store_true');p.add_argument('--name');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('command',choices=['prepare','run','worker']);p.add_argument('--output',type=Path,required=True);p.add_argument('--package',type=Path);p.add_argument('--cli',type=Path);p.add_argument('--python',type=Path,default=Path(sys.executable));p.add_argument('--cuda',action='store_true');p.add_argument('--name');p.add_argument('--only',nargs='+');p.add_argument('--job-seconds',type=float,default=0);p.add_argument('--reference',type=Path);p.add_argument('--physical-inset-mm',type=float);a=p.parse_args()
+    if a.job_seconds<0:p.error('--job-seconds must be nonnegative')
+    if a.physical_inset_mm is not None and (not math.isfinite(a.physical_inset_mm) or a.physical_inset_mm<0):p.error('--physical-inset-mm must be finite nonnegative')
+    if a.only and set(a.only)-set(configurations(a.cuda)):p.error('unknown --only configurations')
     if a.command=='prepare':prepare(a)
     elif a.command=='worker':worker(a.output,a.name)
     else:run(a.output)

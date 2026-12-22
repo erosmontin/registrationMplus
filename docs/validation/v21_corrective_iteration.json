@@ -1,0 +1,95 @@
+{
+  "status": "short_correctness_pass_owner_affected_registration_validation_pending",
+  "date": "2026-12-22",
+  "feature_development": "frozen",
+  "gd": {
+    "confirmed_defect": "positive maximization similarity fed to minimizer",
+    "fix": "negative ITK GD value and derivative weights in shared ConfigureMetric; raw legacy class unchanged",
+    "aligned_cost": -8232,
+    "displaced_cost": -7084.03,
+    "translation_parameter_fd_errors_at_inherited_delta": [
+      0,
+      0,
+      0
+    ],
+    "inherited_parameter_delta": 0.001,
+    "derivative_type": "parameter central finite differences; not an analytical derivative",
+    "cached_bspline_parameters": 1536,
+    "full_image_evaluations_per_value_gradient": 3073,
+    "runtime_limitation": "O(P*N), full resampling and Sobel/range computations; sampling fraction is not used by ITK GD"
+  },
+  "physical_metrics": {
+    "confirmed_defect": "configured overlap_padding_mm was ignored by physical sample construction",
+    "fix": "fixed deterministic sample support respects ceil(inset_mm/level_spacing), when compute_overlap is enabled; default zero unchanged",
+    "boundary_cost_jumps": {
+      "huber": {
+        "before": 0.330053,
+        "after": 2.28947e-10
+      },
+      "charbonnier": {
+        "before": 0.330053,
+        "after": 2.28799e-10
+      },
+      "mind": {
+        "before": 0.329899,
+        "after": 1.11328e-09
+      }
+    },
+    "nonzero_deformation_finest_directional_fd_errors": {
+      "huber": 3.63068e-15,
+      "charbonnier": 9.82078e-14,
+      "mind": 3.80163e-14
+    },
+    "short_descent_steps": {
+      "huber": {
+        "initial": 8.16677e-05,
+        "final": 1.98851e-05
+      },
+      "charbonnier": {
+        "initial": 8.16326e-05,
+        "final": 1.99202e-05
+      },
+      "mind": {
+        "initial": 0.000458168,
+        "final": 0.00019795
+      }
+    },
+    "limits": "piecewise interpolation/mask transitions and outside penalties retained; zero-margin configs may still fail; no full registration quality claim",
+    "coefficient_perturbation_per_component_mm": 1e-06,
+    "hybrid_provenance": "original hybrids used default 0mm; not instances of ignored nonzero inset; one explicitly marked 2mm diagnostic pair prepared"
+  },
+  "composition": {
+    "combined_mse_new_metrics_bending_rigidity_directional_fd_error": 5.39727e-11,
+    "optimizer_changes": false,
+    "normalization_or_threshold_retuning": false
+  },
+  "roi_rollback": {
+    "status": "pass",
+    "returned_map_checked_at_points": 27,
+    "returned_quality_rechecked": true,
+    "rejected_optimizer_work_and_checkpoint_history_retained": true,
+    "no_acceptable_checkpoint_raises": true
+  },
+  "owner_handoff": {
+    "directory": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-corrective-rc-02",
+    "affected_jobs": 7,
+    "job_timeout_seconds": 120,
+    "gd_may_timeout_due_to_retained_complexity": true,
+    "completed_owner_cases_repeated_by_agent": false,
+    "documented_configuration_changes": {
+      "roi_rollback": "same-grid second stage initializer refine",
+      "hybrid_multi_image_cpu/cuda": "explicit 2mm diagnostic inset instead of saved 0mm; defaults unchanged"
+    }
+  },
+  "evidence_logs": [
+    "build-v21-validation/corrective-metrics.log",
+    "build-v21-validation/corrective-rollback.log",
+    "build-v21-validation/corrective-combined.log",
+    "build-v21-validation/corrective-handoff-watchdog.log",
+    "build-v21-validation/corrective-handoff-watchdog-final.log",
+    "build-v21-validation/corrective-config-comparison.log"
+  ],
+  "no_patient_registrations": true,
+  "no_full_ctest_repeat": true,
+  "v2_preserved": true
+}

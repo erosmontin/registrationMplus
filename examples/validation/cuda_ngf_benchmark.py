@@ -66,9 +66,9 @@ def worker(backend, output):
     result.transform.write(str(output.with_suffix('.tfm')))
 
 
-def sample_vram(pid):
+def sample_vram(pid, timeout=None):
     query = subprocess.run(['nvidia-smi', '--query-compute-apps=pid,used_gpu_memory',
-                            '--format=csv,noheader,nounits'], capture_output=True, text=True)
+                            '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=timeout)
     if query.returncode:
         raise RuntimeError('nvidia-smi process-memory query failed: ' + query.stderr)
     memory = 0

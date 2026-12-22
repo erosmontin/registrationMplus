@@ -2,6 +2,11 @@
 
 ## 2.1.0.dev0 — framework candidate, unpublished
 
+- Final corrective gate: negate GD maximization similarity/derivative in the shared
+  minimization adapter; honor already-configured physical overlap margins for new
+  terms. Defaults, optimizer scales and QC thresholds unchanged. Expensive GD
+  central differences retained; affected-only owner validation pending.
+
 - Complete optional Huber/Charbonnier, full-patch LNCC, native MIND and physical
   landmark metrics with sparse physical derivatives and composed-map chain rules.
 - Shared-transform multi-image/multimodal channels, independent geometry, masks,

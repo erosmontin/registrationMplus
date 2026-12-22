@@ -71,3 +71,9 @@ between residual B-spline and integrated SVF stages. Legacy metric prewarping is
 preserved for compatibility. Moving masks are tested at mapped source points;
 landmark masks filter fixed and corresponding target landmarks once, rather than
 changing landmark membership as parameters move.
+
+Corrective gate: physical image sample construction honors the existing
+`overlap_padding_mm` when `compute_overlap` is enabled. The physical margin is
+rounded up per level axis; sample mass stays fixed. The previous implementation
+ignored this setting for new terms, causing boundary line-search failures even
+with an explicit inset. Defaults remain0. See [corrective evidence](v21_corrective_iteration.md).

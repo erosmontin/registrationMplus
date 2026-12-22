@@ -1,5 +1,9 @@
 # v2.1 framework candidate: audit and owner validation
 
+Corrective follow-up: confirmed GD minimization sign and ignored physical overlap
+inset are fixed; short numerical/rollback checks pass. Corrected registrations
+remain owner-run. See [final corrective iteration](v21_corrective_iteration.md).
+
 Status (owner review2026-12-22): full CPU/GPU builds, CTest and installed wheel
 PASS; framework PARTIAL PASS.33/34 original processes succeeded; corrected failed
 rollback fixture passed its short targeted check. GD deformation quality and
