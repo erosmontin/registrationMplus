@@ -166,7 +166,7 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
   const itk::Image<short,3> * fl,const itk::Image<short,3> * ml,
   const BSplineRegularizer::WeightImage * fw,const BSplineRegularizer::LabelImage * ft,
   const BSplineRegularizer::WeightImage * bw,const BSplineRegularizer::LabelImage * bt,double weight,double spacing,
-  const TransformType * upstream=nullptr,const TransformType * inverseUpstream=nullptr)
+  const TransformType * upstream=nullptr,const TransformType * inverseUpstream=nullptr,DebugObserver forwardDebug={},DebugObserver backwardDebug={})
 {
   if(sb && (sf.levels.size()!=sb->levels.size() || sf.bspline.iterations!=sb->bspline.iterations || sf.bspline.evaluations!=sb->bspline.evaluations || sf.bspline.corrections!=sb->bspline.corrections || sf.bspline.costFunctionConvergenceFactor!=sb->bspline.costFunctionConvergenceFactor || sf.bspline.projectedGradientTolerance!=sb->bspline.projectedGradientTolerance))throw std::invalid_argument("symmetric SVF requires matching levels and shared optimizer settings");
   FlowDirection<TImage> f,b;f.Initialize(fixed,moving,sf,fl,ml,fw,ft,upstream);if(sb)b.Initialize(moving,fixed,*sb,ml,fl,bw,bt,inverseUpstream);
@@ -181,9 +181,15 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
     for(unsigned int i=0;i<n;++i){const auto & s=i<nf?sf.bspline:sb->bspline;select[i]=s.bound;lower[i]=s.lowerBound;upper[i]=s.upperBound;}
     optimizer->SetBoundSelection(select);optimizer->SetLowerBound(lower);optimizer->SetUpperBound(upper);optimizer->SetCostFunctionConvergenceFactor(sf.bspline.costFunctionConvergenceFactor);
     optimizer->SetProjectedGradientTolerance(sf.bspline.projectedGradientTolerance);optimizer->SetMaximumNumberOfIterations(sf.bspline.iterations);optimizer->SetMaximumNumberOfEvaluations(sf.bspline.evaluations);optimizer->SetMaximumNumberOfCorrections(sf.bspline.corrections);optimizer->SetInitialPosition(p);
+    const auto snapshot=[&](const auto & position,double value,unsigned iteration,const std::string & event){
+      auto emit=[&](auto & direction,const DebugObserver & debug,unsigned offset){if(!debug)return;FieldParameters coefficients(direction.velocity.spline->GetNumberOfParameters());for(unsigned j=0;j<coefficients.Size();++j)coefficients[j]=position[offset+j];FlowTrace local;local.Integrate(direction.velocity.grid,direction.velocity.Sample(coefficients),direction.stage.svf.squaringSteps);auto t=DenseFlowTransform::New();t->Configure(direction.velocity.grid,direction.transform->upstream);t->SetParameters(local.Displacement());debug(t,direction.stage.name,level,iteration,value,event);};
+      emit(f,forwardDebug,0);if(sb)emit(b,backwardDebug,nf);
+    };
+    AcceptedDebugObserver::Pointer observer;if(forwardDebug||backwardDebug){observer=AcceptedDebugObserver::New();snapshot(p,NAN,0,"level");observer->callback=[&](const auto & p,double v,unsigned i){snapshot(p,v,i,"iteration");};optimizer->AddObserver(itk::IterationEvent(),observer);}
     const auto start=std::chrono::steady_clock::now();optimizer->StartOptimization();p=optimizer->GetCurrentPosition();const double value=cost->GetValue(p);
     const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
     auto report=[&](auto & direction,auto & result){LevelReport r;r.stage=direction.stage.name;r.level=level;r.spacing=direction.metric->GetFixedImage()->GetSpacing();r.size=direction.metric->GetFixedImage()->GetLargestPossibleRegion().GetSize();r.value=value;r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.seconds=seconds;r.stopCondition=optimizer->GetStopConditionDescription();r.execution="CPU SVF integration, metrics, derivatives, regularization and consistency";r.meshSize=direction.velocity.spline->GetTransformDomainMeshSize();r.coefficientSize=direction.velocity.spline->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();for(int a=0;a<3;++a)r.knotSpacingMM[a]=direction.velocity.spline->GetTransformDomainPhysicalDimensions()[a]/r.meshSize[a];r.regularizationValue=direction.regularizer.Evaluate(direction.transform);r.regularizationSamples=direction.regularizer.Samples();r.regularizerCachedBytes=direction.regularizer.CachedBytes();r.velocityCachedBytes=direction.velocity.CachedBytes();result.reports.push_back(r);};
+    if(forwardDebug||backwardDebug)snapshot(p,value,optimizer->GetCurrentIteration(),"level_end");
     report(f,out.forward);if(sb){report(b,out.backward);out.consistency.push_back(cost->Consistency());}
     // Each accepted pyramid level must pass; never return a folded intermediate
     // level as a successful diffeomorphic optimization.

@@ -7,7 +7,7 @@ older order, routine approval gates and v2.2 deferrals below):
 | --- | --- | --- |
 | 1 / RC-S | Symmetric/SVF robustness, memory efficiency, practical GPU acceleration | Compact SVF caches and targeted derivatives/interfaces PASS; real-image quality/resource limits remain; GPU work only where practical |
 | 2 / RC-Q | ROI-aware anatomical/surface acceptance and automatic rollback | Implemented: tissue Dice/HD95/ASSD/shape/volume/strain/Jacobians; stage rollback and atomic pair rollback; native/CLI/NB/Pyable PASS, patient thresholds deferred |
-| 3 / RC-D | Historical debug visualization, adaptive snapshots, animation | Pending; accepted iterations/anatomical motion/levels, no trajectory change |
+| 3 / RC-D | Historical debug visualization, adaptive snapshots, animation | Implemented; targeted B-spline/symmetric/SVF/Pyable/animation PASS; LBFGS level-only |
 | 4 / RC-M | LNCC; MIND or MIND-SSC; Huber/Charbonnier SSD; physical landmarks | Newly authorized, pending; independent component commits |
 | 5 / RC-X | Multi-image shared transform, independent geometries, per-channel metrics/masks/weights/spatial contributions | Newly authorized, pending |
 | 6 / RC-C | Hardware/time-budget calibration, optional ROIs, reusable JSON and quality reports | Pending; bounded low-resolution screening/refinement and anatomical rejection |
@@ -330,3 +330,5 @@ build and three Python/CLI/Pyable tests PASS (3.033s), including quiet fallback 
 report-only trajectory invariance. No patient reruns or clinical threshold claims.
 See core docs/deformation_quality.md and docs/validation/v21_roi_quality.json.
 Next RC-S compact SVF caches with integration/adjoint/guard math unchanged.
+
+RC-D: adaptive native snapshots and Python GIF utility implemented. Original1.3 behavior reviewed; physical artifacts and total composed maps retained. Targeted trajectory/evaluation invariance and frame budget PASS; shared B-spline/symmetric/SVF/Pyable/animation test7.224s. No patient runs. See core docs/adaptive_debug.md. Continue RC-M without routine approval.

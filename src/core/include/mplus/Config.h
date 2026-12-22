@@ -662,6 +662,12 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
   if(o.Has("registration"))
   {
     detail::Object r(o.At("registration"),o.Path("registration"));
+    if(r.Has("debug"))
+    {
+      detail::Object d(r.At("debug"),r.Path("debug"));auto & s=config.registration.debug;
+      d.Get("enabled",s.enabled);d.Get("directory",s.directory);d.Get("maximum_frames",s.maximumFrames);d.Get("every_iterations",s.everyIterations);
+      d.Get("spacing_mm",s.spacingMM);d.Get("motion_mm",s.motionMM);d.Get("objective_improvement",s.improvement);d.Get("maximum_seconds",s.maximumSeconds);d.Get("grid_mm",s.gridMM);d.Finish();s.Validate();
+    }
     if(r.Has("deformation_quality"))
     {
       detail::Object q(r.At("deformation_quality"),r.Path("deformation_quality"));
@@ -919,6 +925,7 @@ inline Json ConfigJson(const Config & c)
                    { "round_trip_moving",str(c.outputs.roundTripMoving) } } },
                { "stages", stages } };
   result["registration"]={{"symmetric",c.registration.symmetric},{"inverse_consistency_weight",c.registration.inverseConsistencyWeight},
+     {"debug",{{"enabled",c.registration.debug.enabled},{"directory",c.registration.debug.directory},{"maximum_frames",c.registration.debug.maximumFrames},{"every_iterations",c.registration.debug.everyIterations},{"spacing_mm",c.registration.debug.spacingMM},{"motion_mm",c.registration.debug.motionMM},{"objective_improvement",c.registration.debug.improvement},{"maximum_seconds",c.registration.debug.maximumSeconds},{"grid_mm",c.registration.debug.gridMM}}},
      {"deformation_quality",QualityJson(c.registration.quality)},{"consistency_spacing_mm",c.registration.consistencySpacingMM},{"bidirectional",c.registration.bidirectional},{"compute_inverse",c.registration.computeInverse},
      {"inverse_tolerance_mm",c.registration.inversion.toleranceMM},{"inverse_iterations",c.registration.inversion.iterations},{"inverse_refinement",c.registration.inversion.refinement},
      {"jacobian_step_mm",c.registration.inversion.jacobianStepMM}};

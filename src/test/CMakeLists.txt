@@ -60,3 +60,8 @@ add_executable(roi_quality_regression roi_quality_regression.cxx)
 target_link_libraries(roi_quality_regression PRIVATE Mplus::core)
 set_target_properties(roi_quality_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME roi_quality_regression COMMAND roi_quality_regression)
+
+add_executable(debug_snapshot_regression debug_snapshot_regression.cxx)
+target_link_libraries(debug_snapshot_regression PRIVATE Mplus::core)
+set_target_properties(debug_snapshot_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME debug_snapshot_regression COMMAND debug_snapshot_regression ${CMAKE_CURRENT_BINARY_DIR}/debug_snapshots)

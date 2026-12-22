@@ -5,6 +5,7 @@
 #include "mplus/MetricSettings.h"
 #include "mplus/Pyramid.h"
 #include "mplus/Transforms.h"
+#include "mplus/DebugSnapshots.h"
 
 #include "itkMplus.h"
 
@@ -169,6 +170,8 @@ public:
   }
   void SetRegularizationWeights(const BSplineRegularizer::WeightImage * image) { m_RegularizationWeights = image; }
   void SetRegularizationLabels(const BSplineRegularizer::LabelImage * image) { m_RegularizationLabels = image; }
+  void SetDebugObserver(DebugObserver observer) { m_DebugObserver=std::move(observer); }
+  DebugObserver GetDebugObserver() const {return m_DebugObserver;}
   void AddStage(const Stage & stage) { m_Stages.push_back(stage); }
   const std::vector<Stage> & GetStages() const { return m_Stages; }
 
@@ -360,8 +363,17 @@ private:
     registration->SetFixedImageRegion(fixed->GetBufferedRegion());
     registration->SetInitialTransformParameters(transform->GetParameters());
 
+    const auto snapshot=[&](const auto & parameters,double value,unsigned iteration,const std::string & event){
+      if(!m_DebugObserver)return;
+      auto part=transform->Clone();part->SetParameters(parameters);TransformType::Pointer total=part;
+      if(stage.kind==TransformKind::BSpline){auto upstream=Upstream(result,true);if(upstream->GetNumberOfTransforms())total=Compose(upstream,part);}
+      m_DebugObserver(total,stage.name,levelIndex,iteration,value,event);
+    };
+    AcceptedDebugObserver::Pointer observer;unsigned long debugTag=0;
+    if(m_DebugObserver){snapshot(transform->GetParameters(),std::numeric_limits<double>::quiet_NaN(),0,"level");observer=AcceptedDebugObserver::New();observer->callback=[&](const auto & p,double v,unsigned i){snapshot(p,v,i,"iteration");};debugTag=optimizer->AddObserver(itk::IterationEvent(),observer);}
     const auto start = std::chrono::steady_clock::now();
     registration->Update();
+    if(observer)optimizer->RemoveObserver(debugTag);
     const typename RegistrationType::ParametersType last = registration->GetLastTransformParameters();
     transform->SetParameters(last);
 
@@ -399,6 +411,7 @@ private:
     report.diagnosticsAtReturnedParameters=metric->GetMetricDiagnosticParameters()==last;
     report.regularizerCachedBytes=metric->regularizer.CachedBytes();
     result.reports.push_back(report);
+    if(m_DebugObserver)snapshot(last,report.value,report.iterations,"level_end");
   }
 
   void RunLinearStage(const Stage & stage, Result & result) const
@@ -529,6 +542,7 @@ private:
   TransformType::ConstPointer m_Initial;
   std::vector<PointType> m_FixedLandmarks, m_MovingLandmarks;
   std::vector<Stage> m_Stages;
+  DebugObserver m_DebugObserver;
   mutable std::map<LevelKey, typename ImageType::ConstPointer> m_FixedLevels;
   mutable std::map<LevelKey, typename LabelImageType::ConstPointer> m_FixedLevelLabels;
 };

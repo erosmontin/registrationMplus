@@ -50,7 +50,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
   const BSplineRegularizer::WeightImage * fw,const BSplineRegularizer::LabelImage * fl,
   const BSplineRegularizer::WeightImage * bw,const BSplineRegularizer::LabelImage * bl,
   double consistencyWeight,double sampleSpacing,const TransformType * initial=nullptr,
-  const std::vector<PointType> & fp={},const std::vector<PointType> & mp={})
+  const std::vector<PointType> & fp={},const std::vector<PointType> & mp={},DebugObserver forwardDebug={},DebugObserver backwardDebug={})
 {
   if(!fixed || !moving || sf.kind!=TransformKind::BSpline || sb.kind!=TransformKind::BSpline || sf.levels.empty() || sf.levels.size()!=sb.levels.size())
     throw std::invalid_argument("symmetric registration requires one B-spline stage per direction with matching level counts");
@@ -113,10 +113,16 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     optimizer->SetProjectedGradientTolerance(sf.bspline.projectedGradientTolerance);
     optimizer->SetMaximumNumberOfIterations(sf.bspline.iterations);optimizer->SetMaximumNumberOfEvaluations(sf.bspline.evaluations);
     optimizer->SetMaximumNumberOfCorrections(sf.bspline.corrections);optimizer->SetInitialPosition(parameters);
+    const auto snapshot=[&](const auto & p,double v,unsigned i,const std::string & event){
+      if(forwardDebug){auto t=f->Clone();typename BSplineTransform::ParametersType x(nf);for(unsigned k=0;k<nf;++k)x[k]=p[k];t->SetParameters(x);forwardDebug(t,sf.name,level,i,v,event);}
+      if(backwardDebug){auto t=b->Clone();typename BSplineTransform::ParametersType x(nb);for(unsigned k=0;k<nb;++k)x[k]=p[nf+k];t->SetParameters(x);backwardDebug(t,sb.name,level,i,v,event);}
+    };
+    AcceptedDebugObserver::Pointer observer;if(forwardDebug||backwardDebug){observer=AcceptedDebugObserver::New();snapshot(parameters,NAN,0,"level");observer->callback=[&](const auto & p,double v,unsigned i){snapshot(p,v,i,"iteration");};optimizer->AddObserver(itk::IterationEvent(),observer);}
     const auto start=std::chrono::steady_clock::now();optimizer->StartOptimization();
     const auto last=optimizer->GetCurrentPosition();double value;itk::Array<double> gradient;cost->GetValueAndDerivative(last,value,gradient);
     const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
     result.consistency.push_back(cost->Consistency());
+    if(forwardDebug||backwardDebug)snapshot(last,value,optimizer->GetCurrentIteration(),"level_end");
     const auto report=[&](const Stage & s,const TImage * image,const BSplineTransform * t,const auto & m)
     {
       LevelReport r;r.stage=s.name.empty()?ToString(s.kind):s.name;r.level=level;r.spacing=m->GetFixedImage()->GetSpacing();

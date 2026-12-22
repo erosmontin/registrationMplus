@@ -1,0 +1,16 @@
+{
+  "status": "targeted_pass",
+  "native": "snapshot budget, initialization/termination, identity Jacobians and unchanged evaluations/parameters",
+  "interfaces": {
+    "native_cli_nanobind_build": "pass",
+    "bspline_symmetric_svf_pyable_animation": "pass",
+    "seconds": 7.224
+  },
+  "limitations": [
+    "ITK legacy LBFGS has level-only snapshots",
+    "time triggers checked on accepted events",
+    "enabled image rendering adds overhead",
+    "no patient validation",
+    "sampled Jacobians are not topology proof"
+  ]
+}
