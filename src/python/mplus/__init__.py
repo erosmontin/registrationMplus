@@ -212,11 +212,21 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
     in that object; do not supply both a path and an array for the same prior.
     """
     f, m = _image(fixed), _image(moving)
+    c = _merge(config, preset, threads, seed)
+    # Reusable calibration configurations reference their normalized guidance.
+    # Explicit label arrays retain precedence; path loading needs optional SimpleITK.
+    paths=c.get('inputs',{})
+    loaded_label_paths={}
+    if fixed_labels is None and moving_labels is None and (paths.get('fixed_labels') or paths.get('moving_labels')):
+        import SimpleITK as sitk
+        if not paths.get('fixed_labels') or not paths.get('moving_labels'):raise ValueError('configuration requires paired label paths')
+        loaded_label_paths={key:os.path.abspath(os.fspath(paths[key])) for key in ('fixed_labels','moving_labels')}
+        fixed_labels=sitk.ReadImage(loaded_label_paths['fixed_labels']);moving_labels=sitk.ReadImage(loaded_label_paths['moving_labels'])
     if (fixed_labels is None) != (moving_labels is None):
         raise ValueError("fixed_labels and moving_labels must be given together")
-    c = _merge(config, preset, threads, seed)
     if c.get('registration', {}).get('debug', {}).get('enabled'):
         provenance=c['registration']['debug'].setdefault('inputs',{})
+        for key,value in loaded_label_paths.items():provenance.setdefault(key,value)
         for key,value in (('fixed',fixed),('moving',moving),('fixed_labels',fixed_labels),('moving_labels',moving_labels)):
             if isinstance(value,(str,os.PathLike)):
                 provenance.setdefault(key,os.path.abspath(os.fspath(value)))

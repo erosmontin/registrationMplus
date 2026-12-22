@@ -37,6 +37,48 @@ def _fingerprint():
             'wrapper_sha256': _hash(Path(__file__).with_name('__init__.py'))}
 
 
+def _merge_configuration(defaults, overrides):
+    out=copy.deepcopy(defaults)
+    for key,value in overrides.items():
+        out[key]=_merge_configuration(out.get(key,{}) if isinstance(out.get(key),dict) else {},value) if isinstance(value,dict) else copy.deepcopy(value)
+    return out
+
+
+def _automatic_configuration(configuration, profile=None):
+    from . import _mplus
+    c=copy.deepcopy(configuration);options=c.get('calibration',{})
+    strategy=c.get('registration',{}).get('initialization',{})
+    strategy=strategy if isinstance(strategy,str) else strategy.get('strategy')
+    automatic=options.get('automatic',not ('stages' in c or 'preset' in c or strategy=='legacy'))
+    if automatic:
+        chosen=profile or options.get('profile','balanced')
+        defaults=json.loads(_mplus.calibration_defaults(chosen))
+        c=_merge_configuration(defaults,c)
+        c.setdefault('calibration',{})['profile']=chosen
+        c['calibration']['automatic']=True
+    elif profile is not None:
+        raise ValueError('profile conflicts with explicit expert stages; use calibration.automatic=true to opt into profiles')
+    return c
+
+
+def _roi_criteria(configuration, labels, preserve=False):
+    quality=configuration['registration']['deformation_quality']
+    for label in labels:
+        quality['tissues'].setdefault(str(int(label)),{'minimum_dice':.1,'maximum_hd95_mm':30,'maximum_assd_mm':10,
+            'minimum_volume_ratio':.5,'maximum_volume_ratio':2,'maximum_shape_change':.5,
+            'minimum_jacobian':.1,'maximum_fold_fraction':0,'maximum_mean_strain':1})
+    if preserve and labels:quality['preserve_roi_quality']=True
+
+
+def _explicit_primary_guidance(configuration):
+    q=configuration.get('registration',{}).get('deformation_quality',{})
+    if q.get('tissues') or q.get('maximum_bone_compressed_fraction',1)<1 or q.get('maximum_bone_mean_strain',1e30)<1e30:return True
+    for stage in configuration.get('stages',[])+configuration.get('backward_stages',[]):
+        metric=stage.get('metric',{});term=metric.get('label',{})
+        if term.get('weight',0) or term.get('derivative',0) or metric.get('sampler_boundary_fraction',0):return True
+    return False
+
+
 def _optimizer_failures(reports):
     """Shared native classification; a cap is not failure or convergence."""
     from . import _mplus
@@ -65,6 +107,26 @@ def _worker(path):
     kw = {}
     if 'fixed_labels' in job['inputs']:
         kw = {'fixed_labels': read('fixed_labels'), 'moving_labels': read('moving_labels')}
+    if job.get('workflow')=='initialization':
+        from . import _image, _intensity, _labels, read_transform
+        f,m=_image(fixed),_image(moving);configuration=copy.deepcopy(job['config']);explicit=configuration.get('inputs',{}).get('initial_transform')
+        configuration['inputs']={}
+        if explicit:configuration.setdefault('registration',{})['initialization']={'strategy':'image'}
+        arguments={}
+        if kw:
+            fl,ml=_image(kw['fixed_labels']),_image(kw['moving_labels']);arguments=dict(fixed_labels=_labels(fl),fixed_labels_geometry=fl.geometry,moving_labels=_labels(ml),moving_labels_geometry=ml.geometry)
+        start=time.monotonic()
+        transform,metadata,a,b=_mplus._initialize(_intensity(f),f.geometry,_intensity(m),m.geometry,json.dumps(configuration),**arguments)
+        metadata=json.loads(metadata)
+        if explicit:
+            transform=read_transform(explicit);metadata.update(selected='explicit_transform',transform={'reference':explicit,'sha256':_hash(explicit)},reason='explicit initial transform takes precedence')
+        artifact=Path(job['result']).with_suffix('.h5');transform.write(str(artifact))
+        normalized={}
+        if metadata['guidance_usable']:
+            for name,array,geometry in [('fixed_labels',a,f.geometry),('moving_labels',b,m.geometry)]:
+                path=Path(job['result']).parent/(name+'.nii.gz');sitk.WriteImage(Image(array,*geometry).to_sitk(),str(path));normalized[name]={'path':str(path),'sha256':_hash(path)}
+        _json(job['result'],dict(initialization=metadata,transform={'path':str(artifact),'sha256':_hash(artifact)},guidance=normalized,elapsed_seconds=time.monotonic()-start,peak_rss_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,fingerprint=_fingerprint(),finished_wall_utc=time.time()))
+        return
     start = time.monotonic()
     r = register(fixed, moving, job['config'], **kw)
     # Common physical evaluation grid for all candidates/phases; anti-alias first.
@@ -79,7 +141,7 @@ def _worker(path):
     denominator = float(np.sum(a*a) * np.sum(b*b))
     image_score = float(np.sum(a*b)**2 / denominator) if denominator > 0 else 0.
     checks = r.pair_report.get('returned_deformation_quality', r.pair_report.get('deformation_quality', []))
-    acceptable = bool(checks) and all(q['accepted'] for q in checks) 
+    acceptable = bool(checks) and all(q['accepted'] for q in checks)
     failures=_optimizer_failures(r.reports+r.pair_report.get('backward_reports',[]))
     acceptable=acceptable and not failures
     tissues = [t for q in checks for t in q.get('tissues', {}).values() if t['defined']]
@@ -90,7 +152,7 @@ def _worker(path):
               'minimum_jacobian':min([q['domain']['minimum_jacobian'] for q in checks if q['domain']['minimum_jacobian'] is not None] or [0]), 'image_score': image_score, 'strain': domain_strain,
               'roi_measures_available': bool(tissues), 'reports': r.reports, 'pair_report': r.pair_report,
               'elapsed_seconds': time.monotonic()-start, 'peak_rss_mb': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
-              'fingerprint': _fingerprint(), 'evaluation': 'common physical ~4mm anti-aliased fixed grid, squared NCC proxy'}
+              'initialization':job.get('initialization'), 'fingerprint': _fingerprint(), 'evaluation': 'common physical ~4mm anti-aliased fixed grid, squared NCC proxy'}
     if not tissues and denominator<=0:
         report['acceptable']=False
         report['rejection']='no defined image-quality proxy and no ROI measures'
@@ -138,7 +200,7 @@ def _execute(job_path, deadline, memory_mb, state, state_path):
 
 
 def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed_labels=None,
-              moving_labels=None, resume=False, _begin=None):
+              moving_labels=None, resume=False, profile=None, _begin=None):
     """Return a report and reusable settings using a bounded native candidate plan.
 
     Calibration requires optional SimpleITK. Output and inputs are immutable per run;
@@ -152,7 +214,9 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
     begin = time.monotonic() if _begin is None else _begin
     root = Path(output).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    c = _config_dict(config)
+    original_configuration=_config_dict(config)
+    explicit_guidance=_explicit_primary_guidance(original_configuration)
+    c = _automatic_configuration(original_configuration,profile)
     if fixed_labels is None and moving_labels is None:
         fixed_labels=c.get('inputs',{}).get('fixed_labels') or None
         moving_labels=c.get('inputs',{}).get('moving_labels') or None
@@ -188,7 +252,14 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         if plan['request'] != request: raise ValueError('immutable calibration request/build changed')
         state = json.loads(state_path.read_text())
         running = state.get('running')
-        if state.get('status') in ('completed','no_acceptable_configuration'): return state
+        if state.get('status') in ('completed','no_acceptable_configuration'):
+            initialization=state.get('initialization') or {}
+            artifacts=([initialization['transform']]+list(initialization.get('guidance',{}).values())) if initialization.get('transform') else []
+            if state.get('selected_transform'):artifacts.append(state['selected_transform'])
+            if state.get('selected_config_sha256'):artifacts.append({'path':state['selected_config'],'sha256':state['selected_config_sha256']})
+            for artifact in artifacts:
+                if _hash(artifact['path'])!=artifact['sha256']:raise ValueError('immutable selected/initialization artifact changed')
+            return state
         if running:
             cmd = Path(f"/proc/{running['pid']}/cmdline")
             if cmd.exists() and running['job'].encode() in cmd.read_bytes(): raise RuntimeError('calibration worker is still running')
@@ -197,7 +268,7 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
     else:
         hardware = json.loads(_mplus.calibration_hardware(int(c.get('gpu', {}).get('device', 0))))
         hardware['has_rois'] = fixed_labels is not None
-        native_plan = json.loads(_mplus.calibration_plan(json.dumps(c), budget,
+        native_plan = json.loads(_mplus.calibration_plan(json.dumps(dict(c,calibration=options)), budget,
             float(options.get('memory_limit_mb', 0)), int(options.get('maximum_candidates', 2)),
             int(options.get('maximum_refinements', 1)), json.dumps(hardware),
             bool(options.get('consider_optimizers',False)),bool(options.get('consider_balancing',False)),
@@ -214,24 +285,60 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
                 generated=candidate[phase]
                 generated['outputs']={}
                 generated.setdefault('inputs',{}).update({key:inputs[key]['path'] for key in ('fixed','moving','fixed_labels','moving_labels') if key in inputs})
-        if fixed_labels is not None:
+        initialization=native_plan['candidates'][0]['screen']['registration'].get('initialization',{})
+        initialization=initialization if isinstance(initialization,str) else initialization.get('strategy','legacy')
+        if fixed_labels is not None and initialization=='legacy':
             labels = sitk.GetArrayFromImage(sitk.ReadImage(inputs['fixed_labels']['path']))
             moving_roi = sitk.GetArrayFromImage(sitk.ReadImage(inputs['moving_labels']['path']))
             tissue_ids = sorted(set(np.unique(labels).tolist()+np.unique(moving_roi).tolist())-{0})
             if not tissue_ids: raise ValueError('corresponding ROIs contain no nonzero labels')
             for candidate in native_plan['candidates']:
                 for phase in ('screen','refine'):
-                    quality = candidate[phase]['registration']['deformation_quality']
-                    for i in tissue_ids:
-                        quality['tissues'].setdefault(str(int(i)),{'minimum_dice':.1,'maximum_hd95_mm':30,'maximum_assd_mm':10,
-                            'minimum_volume_ratio':.5,'maximum_volume_ratio':2,'maximum_shape_change':.5,
-                            'minimum_jacobian':.1,'maximum_fold_fraction':0,'maximum_mean_strain':1})
-        plan = {'request':request, 'native':native_plan, 'inputs':inputs,
+                    _roi_criteria(candidate[phase],tissue_ids)
+        plan = {'request':request, 'native':native_plan, 'inputs':inputs,'initialization_required':initialization!='legacy','explicit_primary_guidance':explicit_guidance,
                 'roi_policy':'owner criteria if supplied; otherwise explicit permissive screening heuristics, not clinical cutoffs'}
         _json(plan_path,plan)
         state = {'status':'running','consumed_seconds':0,'jobs':[]}
     deadline = begin + max(0, budget-state['consumed_seconds'])
     old_consumed = state['consumed_seconds']
+    runtime_inputs=copy.deepcopy(plan['inputs'])
+    initialization_report=None
+    if plan.get('initialization_required'):
+        init_root=root/'initialization';init_root.mkdir(exist_ok=True)
+        result_path=init_root/'result.json';job_path=init_root/'job.json'
+        configuration=copy.deepcopy(plan['native']['candidates'][0]['screen'])
+        job={'workflow':'initialization','config':configuration,'inputs':plan['inputs'],'result':str(result_path),'fingerprint':request['fingerprint']}
+        if job_path.exists() and json.loads(job_path.read_text())!=job:raise ValueError('immutable initialization request changed')
+        _json(job_path,job)
+        execution=state.get('initialization_execution')
+        if result_path.exists():
+            initialization_report=json.loads(result_path.read_text())
+            if initialization_report.get('fingerprint')!=request['fingerprint']:raise ValueError('initializer fingerprint changed')
+            execution=execution or {'returncode':0,'rejection':None,'recovered_completed_initializer':True}
+        elif not execution:
+            state['consumed_seconds']=old_consumed+time.monotonic()-begin
+            if result_path.with_suffix('.h5').exists():execution={'returncode':None,'rejection':'orphan initializer transform retained; probe not repeated'}
+            elif time.monotonic()>=deadline:execution={'returncode':None,'rejection':'time budget exhausted before initializer'}
+            else:execution=_execute(job_path,deadline,plan['native']['memory_limit_mb'],state,state_path)
+            if result_path.exists():initialization_report=json.loads(result_path.read_text())
+        state['initialization_execution']=execution
+        state['initialization']=initialization_report
+        state['consumed_seconds']=old_consumed+time.monotonic()-begin
+        _json(state_path,state)
+        failure=execution.get('rejection') or (None if execution.get('returncode')==0 and initialization_report else 'initialization did not complete')
+        if not failure:
+            artifacts=[initialization_report['transform']]+list(initialization_report['guidance'].values())
+            for item in artifacts:
+                if _hash(item['path'])!=item['sha256']:raise ValueError('immutable initializer artifact changed')
+            if initialization_report['initialization']['guidance_usable']:
+                runtime_inputs.update(initialization_report['guidance'])
+            else:
+                if plan['explicit_primary_guidance']:failure='unusable ROIs required by explicit metric/quality criteria'
+                runtime_inputs.pop('fixed_labels',None);runtime_inputs.pop('moving_labels',None)
+            runtime_inputs['asset_initializer']=initialization_report['transform']
+        if failure:
+            state.update(status='no_acceptable_configuration',selected_job=None,rejection=failure,budget_seconds=budget)
+            _json(state_path,state);_json(root/'quality_report.json',state);return state
     completed = {j['name']:j for j in state['jobs']}
     def run(name, configuration):
         if name in completed: return completed[name]
@@ -239,7 +346,18 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         job_dir.mkdir(exist_ok=True)
         result_path,job_path = job_dir/'result.json',job_dir/'job.json'
         if time.monotonic() >= deadline and not result_path.exists() and not result_path.with_suffix('.h5').exists(): return None
-        job = {'config':configuration,'inputs':plan['inputs'],'result':str(result_path),'fingerprint':request['fingerprint']}
+        configuration=copy.deepcopy(configuration)
+        if initialization_report:
+            configuration.setdefault('inputs',{})['initial_transform']=initialization_report['transform']['path']
+            configuration['registration']['initialization']={'strategy':'legacy'}  # frozen initializer reused, no repeated ROI probe
+            for key in ('fixed_labels','moving_labels'):
+                if key in runtime_inputs:configuration['inputs'][key]=runtime_inputs[key]['path']
+                else:configuration['inputs'].pop(key,None)
+            if initialization_report['initialization']['guidance_usable']:
+                labels=sitk.GetArrayFromImage(sitk.ReadImage(runtime_inputs['fixed_labels']['path']))
+                tissue_ids=sorted(set(np.unique(labels).tolist())-{0})
+                _roi_criteria(configuration,tissue_ids,preserve=configuration['registration']['deformation_quality'].get('rollback',False))
+        job = {'config':configuration,'inputs':runtime_inputs,'result':str(result_path),'fingerprint':request['fingerprint'],'initialization':initialization_report}
         if job_path.exists() and json.loads(job_path.read_text()) != job: raise ValueError('immutable job config changed')
         _json(job_path,job)
         state['consumed_seconds']=old_consumed+time.monotonic()-begin
@@ -297,13 +415,17 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         settings['registration']['deformation_quality']['reject']=True
         _json(root/'selected_config.json',settings)
         state['selected_config']=str(root/'selected_config.json')
+        state['selected_config_sha256']=_hash(root/'selected_config.json')
+        artifact=root/selected['name']/'result.h5'
+        if artifact.exists():state['selected_transform']={'path':str(artifact),'sha256':_hash(artifact)}
+        state['selection_scope']='best acceptable bounded probe, not a global optimum; subsequent full registration time is separate'
     _json(state_path,state)
     _json(root/'quality_report.json',state)
     return state
 
 
 def calibrate(fixed, moving, config=None, *, output, seconds=None, fixed_labels=None,
-              moving_labels=None, resume=False):
+              moving_labels=None, resume=False, profile=None):
     """Time-budgeted, resumable native registration calibration; see module help."""
     begin=time.monotonic()
     import fcntl
@@ -312,7 +434,7 @@ def calibrate(fixed, moving, config=None, *, output, seconds=None, fixed_labels=
     with (root/'.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         return _calibrate_locked(fixed,moving,config,output=root,seconds=seconds,
-            fixed_labels=fixed_labels,moving_labels=moving_labels,resume=resume,_begin=begin)
+            fixed_labels=fixed_labels,moving_labels=moving_labels,resume=resume,profile=profile,_begin=begin)
 
 
 def main():
@@ -320,12 +442,12 @@ def main():
         _worker(sys.argv[2]);return
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('fixed');p.add_argument('moving');p.add_argument('--config');p.add_argument('--output',required=True)
-    p.add_argument('--seconds',type=float);p.add_argument('--fixed-labels');p.add_argument('--moving-labels');p.add_argument('--resume',action='store_true')
+    p.add_argument('--profile',choices=['fast','balanced','accurate']);p.add_argument('--seconds',type=float);p.add_argument('--fixed-labels');p.add_argument('--moving-labels');p.add_argument('--resume',action='store_true')
     a=p.parse_args()
     report=calibrate(a.fixed,a.moving,a.config,output=a.output,seconds=a.seconds,
-                     fixed_labels=a.fixed_labels,moving_labels=a.moving_labels,resume=a.resume)
+                     fixed_labels=a.fixed_labels,moving_labels=a.moving_labels,resume=a.resume,profile=a.profile)
     print(json.dumps({'status':report['status'],'selected_config':report.get('selected_config'),
-                      'consumed_seconds':report['consumed_seconds']}))
+                      'selected_transform':report.get('selected_transform'),'consumed_seconds':report['consumed_seconds']}))
     if not report.get('selected_config'): raise SystemExit(2)
 
 if __name__=='__main__':main()

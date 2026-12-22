@@ -1,5 +1,20 @@
 # Mplus v2.1 development roadmap
 
+### ROI-first automatic workflow — targeted integration pass
+
+Native finite fast/balanced/accurate profiles now share one deadline/RSS-controlled
+physical ROI initializer and normalized guidance across all probes. Expert explicit
+pipelines retain precedence. Exact returned-checkpoint QC, best anatomical rollback,
+resolved settings and transform/input hashes are retained for replay and resumption.
+CPU auto preference remains conservative; no experimental sampling/stopping promotion.
+Affected native module/CLI/renderer builds pass, plus tiny Pyable/history/label-path
+replay and coordinator checks. One 8³ actual workflow completed in 1.1085 s with
+8.9e-16 mm known-translation probe error; this is orchestration evidence, not patient
+recovery or a general speed claim. See `docs/calibration.md` and
+`docs/validation/v21_roi_autoconfiguration.json`. Continue affected-only owner handoff
+preparation; final patient quality, installed packaging and release remain owner gates.
+
+
 ### Anatomical returned-state safeguards — targeted native pass
 
 All-attempt and exact returned-checkpoint QC are now separate. Optional unchanged-

@@ -42,7 +42,7 @@ class Calibration(unittest.TestCase):
                     'elapsed_seconds':.01,'peak_rss_mb':100,'strain':.1,'fold_fraction':.1 if bad else 0}
             workflow._json(job['result'],result)
             return {'returncode':0,'rejection':None,'sampled_peak_rss_mb':100,'log':'mock'}
-        c={'calibration':{'budget_seconds':5,'maximum_candidates':2,'maximum_refinements':1}}
+        c={'registration':{'initialization':'legacy'},'calibration':{'budget_seconds':5,'maximum_candidates':2,'maximum_refinements':1}}  # preserve this legacy coordinator fixture
         with tempfile.TemporaryDirectory() as directory, patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=execute) as worker:
             result=mplus.calibrate(f,f,c,output=directory)
             self.assertEqual(result['status'],'completed')

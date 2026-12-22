@@ -1,0 +1,43 @@
+{
+  "status": "targeted_pass_owner_validation_pending",
+  "build_targets": [
+    "_mplus",
+    "mplus",
+    "mplus-debug"
+  ],
+  "build_log": "build-v21-validation/roi-auto-interface-build.log",
+  "tests": [
+    {
+      "log": "build-v21-validation/roi-autoconfiguration-test.log",
+      "count": 3,
+      "seconds": 2.372
+    },
+    {
+      "log": "build-v21-validation/roi-auto-final-interface-tests.log",
+      "count": 2,
+      "seconds": 2.597,
+      "scope": "changed label-path provenance and existing expert coordinator mock"
+    }
+  ],
+  "native_workflow": {
+    "directory": "build-v21-validation/roi-auto-native-smoke-01",
+    "seconds": 1.108459518,
+    "mapping_probe_max_mm": 8.881784197001252e-16,
+    "initializer_reused": true,
+    "selected": "requested_screen",
+    "backend": "cpu",
+    "shape": [
+      8,
+      8,
+      8
+    ]
+  },
+  "limitations": [
+    "single tiny known-translation workflow; not patient recovery or speed evidence",
+    "Linux/POSIX coordinator with optional SimpleITK",
+    "permissive ROI heuristic thresholds require owner tissue policy",
+    "automatic CPU-first; experimental CUDA NGF not preferred",
+    "selected coarse probe is not a validated full-resolution solution",
+    "full installed packaging and owner quality gates pending"
+  ]
+}

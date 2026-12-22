@@ -503,6 +503,12 @@ NB_MODULE(_mplus, m)
     .def_prop_ro("name", [](const Transform & t) { return std::string(t.t->GetNameOfClass()); })
     .def("__repr__", [](const Transform & t) { return "<mplus.Transform " + std::string(t.t->GetNameOfClass()) + ">"; });
 
+  m.def("calibration_defaults",[](const std::string & profile){return mplus::ConfigJson(mplus::AutomaticCalibrationConfig(profile)).dump();},"profile"_a="balanced");
+  m.def("_initialize",[](InArray<float> fixed,const Geometry & fg,InArray<float> moving,const Geometry & mg,const std::string & json,std::optional<InArray<LabelPixel>> fixedLabels,std::optional<Geometry> flg,std::optional<InArray<LabelPixel>> movingLabels,std::optional<Geometry> mlg){
+    if(fixedLabels.has_value()!=movingLabels.has_value())throw std::invalid_argument("paired initialization ROIs required");auto config=Resolve(json,fixedLabels.has_value());auto f=ToItk<ImageType>(fixed,fg),m=ToItk<ImageType>(moving,mg);LabelImageType::Pointer fl,ml;if(fixedLabels){fl=ToItk<LabelImageType>(*fixedLabels,flg.value_or(fg));ml=ToItk<LabelImageType>(*movingLabels,mlg.value_or(mg));}
+    auto settings=config.registration.initialization;if(settings.strategy=="legacy")throw std::invalid_argument("initializer probe requires auto, roi or image strategy");
+    const auto result=mplus::SelectAnatomicalInitializer(f.GetPointer(),m.GetPointer(),fl.GetPointer(),ml.GetPointer(),settings);nb::object a=nb::none(),b=nb::none();if(result.guidanceUsable){a=nb::cast(ToNumpy(result.fixedLabels.GetPointer()));b=nb::cast(ToNumpy(result.movingLabels.GetPointer()));}return nb::make_tuple(Transform{result.transform.GetPointer()},result.report.dump(),a,b);
+  },"fixed"_a,"fixed_geometry"_a,"moving"_a,"moving_geometry"_a,"config"_a,"fixed_labels"_a=nb::none(),"fixed_labels_geometry"_a=nb::none(),"moving_labels"_a=nb::none(),"moving_labels_geometry"_a=nb::none());
   m.def("optimizer_failed",&mplus::OptimizerFailed,"stop"_a);
   m.def("preset_names", &mplus::PresetNames);
   m.def("calibration_hardware",[](int device){return mplus::CalibrationHardware(device).dump();},"device"_a=0);

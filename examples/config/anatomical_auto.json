@@ -1,0 +1,14 @@
+{
+  "backend": "auto",
+  "calibration": {
+    "profile": "balanced",
+    "budget_seconds": 60,
+    "maximum_candidates": 2,
+    "maximum_refinements": 1
+  },
+  "registration": {
+    "initialization": {
+      "strategy": "auto"
+    }
+  }
+}

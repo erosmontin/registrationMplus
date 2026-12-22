@@ -72,18 +72,19 @@ public:
     settings.initialization.Validate();
     if(settings.initialization.strategy!="legacy"){
       auto copy=*this;copy.settings.initialization.strategy="legacy";HistoryJson report;
-      if(initial||!fp.empty())report={{"requested",settings.initialization.strategy},{"selected",initial?"explicit_transform":"explicit_landmarks"},{"reason","explicit initial state takes precedence"}};
+      const bool explicitState=initial||!fp.empty();
+      if(explicitState&&!fixedLabels&&!movingLabels)report={{"requested",settings.initialization.strategy},{"selected",initial?"explicit_transform":"explicit_landmarks"},{"reason","explicit initial state takes precedence"}};
       else{
-        const auto selected=SelectAnatomicalInitializer(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),settings.initialization);report=selected.report;
+        auto selectionSettings=settings.initialization;if(explicitState){selectionSettings.strategy="image";selectionSettings.iterations=0;}
+        const auto selected=SelectAnatomicalInitializer(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),selectionSettings);report=selected.report;
         if(!selected.guidanceUsable){
           const auto needsLabels=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return s.metric.label.kappa||s.metric.label.kappaDerivative||(s.metric.sampler==MetricSettings::Sampler::Anatomical&&s.metric.samplerBoundaryFraction>0);});};
-          bool required=!settings.quality.tissues.empty()||settings.quality.maximumBoneCompressedFraction<1||settings.quality.maximumBoneMeanStrain<1e30||needsLabels(Base::GetStages())||needsLabels(settings.backwardStages);
-          for(const auto & c:settings.channels)required=required||c.metric.label.kappa||c.metric.label.kappaDerivative;
+          const bool required=!settings.quality.tissues.empty()||settings.quality.maximumBoneCompressedFraction<1||settings.quality.maximumBoneMeanStrain<1e30||needsLabels(Base::GetStages())||needsLabels(settings.backwardStages);
           if(required)throw std::invalid_argument("unusable paired ROIs are required by explicit metric/quality settings: "+report.value("fallback_reason",std::string()));
           copy.SetFixedLabels(nullptr);copy.SetMovingLabels(nullptr);report["guidance_fallback"]="unusable paired labels omitted from image-only path";
         }else{copy.SetFixedLabels(selected.fixedLabels);copy.SetMovingLabels(selected.movingLabels);}
-        copy.SetInitialTransform(selected.transform);
-        if(Base::GetDebugObserver())Base::GetDebugObserver()(selected.transform,"initializer",0,0,NAN,"initialization_selected",report);
+        if(explicitState){report["requested"]=settings.initialization.strategy;report["selected"]=initial?"explicit_transform":"explicit_landmarks";report["reason"]="explicit initial state takes precedence";report.erase("transform");}
+        else{copy.SetInitialTransform(selected.transform);if(Base::GetDebugObserver())Base::GetDebugObserver()(selected.transform,"initializer",0,0,NAN,"initialization_selected",report);}
       }
       auto result=copy.Run();result.initialization=std::move(report);return result;
     }

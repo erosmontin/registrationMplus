@@ -38,14 +38,27 @@ options; ordinary `register` does not silently launch calibration. Runtime hardw
 reports include CPU threads, available RAM and CUDA device/free VRAM/capabilities
 when available, without assuming a particular GPU architecture.
 
-The finite profiles are the requested configuration, a smoother alternative and
-an optional linear alternative. Screening uses shrink4/Gaussian2mm; at most one
+With no expert stages/preset, calibration expands a named `fast`, `balanced`
+(default) or `accurate` profile through native `AutomaticCalibrationConfig`.
+These names denote resource presets, not validated accuracy rankings. Defaults are
+30/60/120 seconds and at most 1/2/3 profiles. Each uses the existing similarity +
+B-spline sequence, consistent composition, fixed stratified sampling, physical
+linear parameter scales, exact-spacing grid and bending regularization. Finite
+alternatives compare MI/LBFGSB, NC/native RSGD and fixed-balanced MI+NC with stronger
+bending, subject to the candidate cap and compatibility checks. Explicit expert
+stages/preset retain their existing behavior; `calibration.automatic: true` opts
+an expert configuration into the named workflow. Explicit overrides win.
+
+Existing expert profiles remain the requested configuration, a smoother alternative
+and an optional linear alternative. Screening uses shrink4/Gaussian2mm; at most one
 accepted profile is promoted through shrink2/Gaussian1mm to the original grid.
 Optimizer iteration/evaluation budgets are explicit in each saved configuration.
 Quality is evaluated on the same original reference geometry in all phases;
 ROI surface statistics are not compared across different evaluation grids.
 
-For `backend:auto`, the reference remains CPU. On compatible GPU builds/hardware,
+For the simple automatic workflow, `backend:auto` remains CPU and does not spend
+the time budget on speculative GPU probes. Explicit CPU/CUDA/hybrid choices and
+actual placement remain supported. In the existing expert workflow only, on compatible GPU builds/hardware,
 a bounded CUDA probe can replace the second screening profile when eligible
 B-spline MI/NMI/MSE work exists. Experimental NGF and SVF are excluded from this
 probe. Automatic GPU selection requires an acceptable CPU reference, final sampled
@@ -57,8 +70,11 @@ placement/failure reports. GPU caps are conservative per-context limits, not glo
 VRAM reservations; owner hardware remains responsible for aggregate feasibility.
 
 Every candidate must pass native quality control before ranking. Failed SVF guards,
-folding, compression/strain thresholds, missing tissues and fallbacks are rejected,
-even if Dice is high. Global calibration gates use minimum sampled Jacobian≥0.1 and
+folding, compression/strain thresholds and missing tissues are rejected,
+even if Dice is high. A rejected attempt can explicitly return the last/best accepted
+checkpoint: calibration assesses that exact returned map, separately from all
+rejected attempts. Actual optimizer failures reject when configured; iteration caps
+are reported as caps, never convergence. Global calibration gates use minimum sampled Jacobian≥0.1 and
 mean Green strain≤1 and mapped foreground/domain coverage≥0.5, retaining stricter
 supplied criteria. A failed CPU reference skips the CUDA probe entirely. Existing per-tissue owner
 criteria are preserved. With ROIs but no supplied criteria, the saved permissive
@@ -107,3 +123,45 @@ Final interoperability options (off by default): `consider_optimizers` and
 maximum-three-candidate and time/memory caps. They never start a Cartesian search.
 Native optimizer failures/precision failures reject a candidate; evaluation caps
 are reported separately. See the [compatibility and audit](metric_optimizer_interoperability.md).
+
+## Simple anatomical workflow
+
+```sh
+mplus calibrate fixed.nii.gz moving.nii.gz --profile balanced --seconds 60 \
+  --fixed-labels fixed_roi.nii.gz --moving-labels moving_roi.nii.gz \
+  --output runs/anatomical-001
+# Repeat the identical command with --resume to reuse completed work.
+```
+
+```python
+import mplus
+report = mplus.calibrate(fixed, moving, output="runs/anatomical-001",
+    seconds=60, profile="balanced", fixed_labels=fixed_roi, moving_labels=moving_roi)
+# Existing Pyable interface, same native implementation:
+report = moving.calibrateTo(fixed, output="runs/anatomical-002", seconds=60,
+    config={"calibration": {"profile": "balanced"}},
+    labels=moving_roi, other_labels=fixed_roi)
+```
+
+ROI-first selection runs once in a deadline/RSS-controlled worker on the original
+physical image geometry, then saves the initializer and normalized guidance with
+SHA256 fingerprints. Every screening/refinement candidate reuses that initializer;
+ROI preparation is not repeated at each scale. Missing/unusable guidance reports an
+image fallback, unless explicitly requested label metrics/tissue criteria require
+valid guidance. Owner tissue thresholds override permissive screening defaults.
+For anatomical automatic candidates the optional best-ROI-score rollback policy is
+saved explicitly. Normal explicit `register` defaults are unchanged.
+
+`selected_config.json` is the exact winning probe configuration, including its
+actual coarse levels, initial-transform and guidance references. `selected_transform`
+is the already computed accepted map; reuse it to avoid repeating registration.
+Running the selected JSON launches another registration and is not included in the
+calibration budget. Retain the whole directory: the JSON is replayable, not a
+standalone bundle. Native CLI and Python/Pyable registration load its label paths;
+array arguments take precedence. Optional offline history continues through the
+normal registration/debug controls and captures initialization and rollback events.
+
+The tiny 8³ CPU workflow completed in 1.1085 seconds and matched a known translation
+to 8.9e-16 mm. This checks orchestration, not patient recovery, resource scaling or
+clinical quality. Real-image acceptance, installed packaging and final release
+remain owner gates. Automatic frozen anatomical sampling/stopping remain excluded.

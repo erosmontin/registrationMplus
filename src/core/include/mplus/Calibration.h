@@ -29,10 +29,25 @@ inline Json CalibrationHardware(int device=0)
 #endif
   return out;
 }
+// Finite maintained profiles for the simple automatic entry point. Expert configs
+// bypass this helper; all chosen probe settings are retained verbatim for replay.
+inline Config AutomaticCalibrationConfig(const std::string & profile="balanced"){
+ if(profile!="fast"&&profile!="balanced"&&profile!="accurate")throw std::invalid_argument("calibration profile: fast, balanced or accurate required");
+ Config c;c.backend="auto";c.stages=PresetStages("similarity+bspline");c.registration.initialization.strategy="auto";
+ c.calibration["profile"]=profile;c.calibration["automatic"]=true;c.calibration["maximum_candidates"]=profile=="fast"?1:profile=="balanced"?2:3;
+ c.calibration["budget_seconds"]=profile=="fast"?30:profile=="balanced"?60:120;
+ for(auto & s:c.stages){s.metric.consistentWeights=true;s.metric.consistentSpatialDerivatives=true;s.metric.sampler=MetricSettings::Sampler::Stratified;s.metric.mi.sampling=profile=="fast"?.1:profile=="balanced"?.2:.4;s.linear.scales=ParameterScales::PhysicalShift;s.linear.maximumStep=1;s.linear.minimumStep=.01;if(s.kind==TransformKind::BSpline){s.bspline.geometry=BSplineGridGeometry::ExactSpacing;s.bspline.borderKnots=1;s.bspline.gridSpacingMM=profile=="fast"?50:profile=="balanced"?30:20;s.regularization.bending=.05;}}
+ c.registration.quality.enabled=true;c.registration.quality.reject=true;c.registration.quality.rollback=true;c.registration.quality.rejectOptimizerFailures=true;c.registration.quality.minimumJacobian=.1;c.registration.quality.maximumFoldFraction=0;c.registration.quality.maximumMeanStrain=1;c.registration.quality.minimumMappedFraction=.5;
+ ResolveConfig(c);return c;
+}
+inline Json CalibrationPolicy(Json value,const CalibrationOptions & options){
+ value["budget_seconds"]=options.budgetSeconds;value["memory_limit_mb"]=options.memoryLimitMB;value["maximum_candidates"]=options.maximumCandidates;value["maximum_refinements"]=options.maximumRefinements;value["consider_optimizers"]=options.considerOptimizers;value["consider_balancing"]=options.considerBalancing;value["consider_sampling"]=options.considerSampling;value["consider_stopping"]=options.considerStopping;return value;
+}
 // Shared, bounded protocol generation. All scientific evaluations use PairRegistration.
 inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const Json & hardware)
 {
-  options.Validate();ResolveConfig(base);base.calibration={{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",options.memoryLimitMB},{"maximum_candidates",options.maximumCandidates},{"maximum_refinements",options.maximumRefinements},{"consider_optimizers",options.considerOptimizers},{"consider_balancing",options.considerBalancing},{"consider_sampling",options.considerSampling},{"consider_stopping",options.considerStopping}};
+  options.Validate();ResolveConfig(base);base.calibration=CalibrationPolicy(base.calibration,options);
+  const bool automatic=base.calibration.value("automatic",false);if(automatic&&(options.considerSampling||options.considerStopping))throw std::invalid_argument("experimental sampling/stopping probes require automatic=false expert calibration");
   const auto available=hardware.value("ram_available_bytes",std::size_t(0));
   double memory=options.memoryLimitMB>0?options.memoryLimitMB:(available?std::min(4096.,available/2097152.):1024.);
   if(available)memory=std::min(memory,available/1048576.);
@@ -42,18 +57,27 @@ inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const
   if(hardware.value("cuda_available",false))
   {const auto free=hardware.at("cuda").value("free_bytes",std::size_t(0));if(free){const auto cap=free/2;base.gpu.memoryLimitBytes=base.gpu.memoryLimitBytes?std::min(base.gpu.memoryLimitBytes,cap):cap;}}
   base.threads=std::min(base.threads,hardware.value("cpu_threads",1u));base.registration.debug.enabled=false;
-  // Collect failed quality checks instead of hiding them behind a rollback.
-  base.registration.quality.enabled=true;base.registration.quality.reject=false;base.registration.quality.rollback=false;
+  // Automatic/ROI workflows retain exact acceptable checkpoints; legacy expert
+  // probes keep their existing report-only policy unless rollback was requested.
+  const bool guarded=automatic||base.registration.initialization.strategy!="legacy"||base.registration.quality.rollback;
+  base.registration.quality.enabled=true;base.registration.quality.reject=guarded;base.registration.quality.rollback=guarded;
+  if(automatic)base.registration.quality.rejectOptimizerFailures=true;
   base.registration.quality.maximumFoldFraction=0;base.registration.quality.minimumMappedFraction=std::max(.5,base.registration.quality.minimumMappedFraction);base.registration.quality.minimumJacobian=std::max(.1,base.registration.quality.minimumJacobian);base.registration.quality.maximumMeanStrain=std::min(1.,base.registration.quality.maximumMeanStrain);
   std::vector<std::pair<std::string,Config>> candidates{{"requested",base}};
   auto smooth=base;for(auto & s:smooth.stages)if(s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF){s.regularization.bending=std::max(.05,4*s.regularization.bending);s.regularization.rigidity=std::max(.01,4*s.regularization.rigidity);}candidates.push_back({"smooth",smooth});
-  bool eligible=!options.considerOptimizers&&!options.considerBalancing&&!options.considerSampling&&!options.considerStopping&&requested=="auto"&&hardware.value("cuda_available",false)&&!base.registration.symmetric&&std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline;});
+  bool eligible=!automatic&&!options.considerOptimizers&&!options.considerBalancing&&!options.considerSampling&&!options.considerStopping&&requested=="auto"&&hardware.value("cuda_available",false)&&!base.registration.symmetric&&std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline;});
   for(const auto & s:base.stages)if(s.kind==TransformKind::SVF||s.metric.ngf.weight||s.metric.ngf.derivative)eligible=false;
   for(const auto & c:base.registration.channels)if(c.metric.ngf.weight||c.metric.ngf.derivative)eligible=false;
   const bool gpuMetric=std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.metric.mi.weight||s.metric.nmi.weight||s.metric.mse.weight;})||std::any_of(base.registration.channels.begin(),base.registration.channels.end(),[](const auto & c){return c.metric.mi.weight||c.metric.nmi.weight||c.metric.mse.weight;});
   if(eligible&&gpuMetric){auto probe=base;probe.backend="cuda";candidates.insert(candidates.begin()+1,{"cuda_probe",probe});decision+="; bounded CUDA probe requires same-workload CPU trajectory parity and measured improvement; refinement remains CPU";}
   auto linear=base;linear.stages.erase(std::remove_if(linear.stages.begin(),linear.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF;}),linear.stages.end());
   if(linear.stages.empty()){auto s=DefaultStage(TransformKind::Similarity);s.metric=base.stages.front().metric;linear.stages={s};}linear.registration.symmetric=false;linear.registration.bidirectional=false;linear.registration.inverseConsistencyWeight=0;linear.registration.backwardStages.clear();candidates.push_back({"linear",linear});
+  if(automatic){
+    candidates={{"requested",base}};
+    auto correlation=base;for(auto & stage:correlation.stages){stage.metric.mi={0,0,0};stage.metric.nc={1,1,.25};stage.metric.consistentWeights=true;stage.metric.consistentSpatialDerivatives=true;if(stage.kind==TransformKind::BSpline&&!stage.bspline.bound)stage.bspline.type=NonrigidOptimizer::RSGD;}candidates.push_back({"correlation_native",correlation});
+    auto mixed=base;for(auto & stage:mixed.stages){stage.metric.mi={.5,.5,.25};stage.metric.nc={.5,.5,.25};stage.metric.balancing.enabled=true;if(stage.kind==TransformKind::BSpline)stage.regularization.bending=std::max(.1,stage.regularization.bending);}candidates.push_back({"mixed_fixed_balance",mixed});
+    decision+="; finite automatic CPU profiles; CUDA requires explicit override or matching performance evidence; no experimental NGF/sampling/control";
+  }
   Json skipped=Json::array();
   if(options.considerOptimizers||options.considerBalancing||options.considerSampling||options.considerStopping)
   {
@@ -94,7 +118,7 @@ inline Json CalibrateFiles(const std::string & fixed,const std::string & moving,
   throw std::runtime_error("calibration orchestration currently requires POSIX; native planning remains available");
 #else
   options.Validate();if(fixed.empty()||moving.empty()||output.empty()||fixedLabels.empty()!=movingLabels.empty())throw std::invalid_argument("calibration requires input/output paths and corresponding optional ROIs");
-  configuration.calibration={{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",options.memoryLimitMB},{"maximum_candidates",options.maximumCandidates},{"maximum_refinements",options.maximumRefinements},{"consider_optimizers",options.considerOptimizers},{"consider_balancing",options.considerBalancing},{"consider_sampling",options.considerSampling},{"consider_stopping",options.considerStopping}};configuration.inputs.fixed=fixed;configuration.inputs.moving=moving;if(!fixedLabels.empty()){configuration.inputs.fixedLabels=fixedLabels;configuration.inputs.movingLabels=movingLabels;}ResolveConfig(configuration);
+  configuration.calibration=CalibrationPolicy(configuration.calibration,options);configuration.inputs.fixed=fixed;configuration.inputs.moving=moving;if(!fixedLabels.empty()){configuration.inputs.fixedLabels=fixedLabels;configuration.inputs.movingLabels=movingLabels;}ResolveConfig(configuration);
   const auto root=std::filesystem::absolute(output);std::filesystem::create_directories(root);const auto request=root/"request_config.json";const auto json=ConfigJson(configuration);
   if(std::filesystem::exists(request)){std::ifstream stream(request);Json previous;stream>>previous;if(previous!=json)throw std::invalid_argument("immutable calibration request changed");}
   else{std::ofstream stream(request);stream<<json.dump(2)<<'\n';if(!stream)throw std::runtime_error("cannot write calibration request");}
