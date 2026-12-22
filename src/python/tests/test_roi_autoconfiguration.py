@@ -15,6 +15,7 @@ class ROIAutoconfiguration(unittest.TestCase):
         c=workflow._automatic_configuration({},'accurate')
         self.assertEqual(c['registration']['initialization']['strategy'],'auto')
         self.assertEqual(c['stages'][-1]['grid']['geometry'],'exact_spacing')
+        self.assertEqual(c['stages'][-1]['initializer'],'approximate')
         plan=json.loads(mplus._mplus.calibration_plan(json.dumps(c),3,256,3,0,json.dumps(hardware)))
         self.assertEqual([x['name'] for x in plan['candidates']],['requested','correlation_native','mixed_fixed_balance'])
         self.assertTrue(plan['candidates'][0]['screen']['registration']['deformation_quality']['rollback'])
@@ -25,6 +26,23 @@ class ROIAutoconfiguration(unittest.TestCase):
         with self.assertRaises(ValueError):workflow._automatic_configuration(explicit,'fast')
         self.assertFalse(workflow._optimizer_failures([{'stop':'Too many iterations. Iterations = 11\nLBFGSBOptimizer: Failed user requeset'}]))
         self.assertTrue(workflow._optimizer_failures([{'stop':'LBFGSB: abnormal termination in line search'}]))
+
+    def test_automatic_regularized_bspline_accepts_scaled_similarity(self):
+        import SimpleITK as sitk
+        z,y,x=np.mgrid[-1:1:8j,-1:1:8j,-1:1:8j]
+        f=mplus.Image(np.exp(-3*(x*x+y*y+z*z)).astype('float32'),(2,)*3,(-7,)*3)
+        with tempfile.TemporaryDirectory() as directory:
+            initial=sitk.Similarity3DTransform();initial.SetScale(1.05)
+            path=str(Path(directory)/'scaled.h5');sitk.WriteTransform(initial,path)
+            c=workflow._automatic_configuration({},'fast');c['backend']='cpu';c['threads']=1
+            c['inputs']={'initial_transform':path};c['registration']['initialization']={'strategy':'legacy'}
+            c['registration']['deformation_quality']['enabled']=False;c['registration']['deformation_quality']['rollback']=False
+            for stage in c['stages']:
+                stage['levels']=[{'shrink':1,'smoothing_mm':0}];stage['optimizer']['iterations']=0
+                stage['metric']={'mi':{'weight':0},'mse':{'weight':1,'sampling':1}}
+            result=mplus.register(f,f,c)
+            self.assertTrue(np.isfinite(result.transform.transform_points(np.array([[1.,2.,3.]]))).all())
+            self.assertTrue(any(report.get('stage')=='bspline' for report in result.reports),result.reports)
 
     def test_one_initializer_budget_resume_and_replay_assets(self):
         f=mplus.Image(np.ones((8,8,8),dtype='float32'))
