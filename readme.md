@@ -7,6 +7,13 @@
 
 # registrationMplus
 
+For the bounded two-image/optional-ROI entry point, see
+[automatic calibration](docs/calibration.md), the
+[small JSON example](examples/config/anatomical_auto.json) and
+[current integration/owner-validation status](docs/anatomical_workflow_integration.md).
+Existing explicit registration defaults remain unchanged.
+
+
 [![Zenodo](https://zenodo.org/badge/github/erosmontin/registrationMplus.svg)](https://zenodo.org/badge/latestdoi/github/erosmontin/registrationMplus)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.19003914.svg)](https://doi.org/10.5281/zenodo.19003914)
 This project implements a multi-metric registration strategy that combines Mutual Information (MI), Normalized Gradient Field (NGF), Mean Squared Error (MSE), and Normalized Correlation (NC) techniques. Developed using the Insight Segmentation and Registration Toolkit (ITK), this method is specifically designed for applications in pediatric oncology.

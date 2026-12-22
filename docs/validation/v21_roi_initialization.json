@@ -1,5 +1,5 @@
 {
-  "status": "targeted_native_pass_interface_build_and_owner_quality_pending",
+  "status": "targeted_native_and_interface_pass_owner_quality_pending",
   "fixture": "existing tiny intensity phantom; three ROI labels on a different resolution grid; known proper rotation .3 radians and translation [4,-2,2] mm",
   "mapping_error_upper_bound_mm": 1e-08,
   "checks": [
@@ -20,5 +20,6 @@
   ],
   "evidence": {
     "build-v21-validation/roi-initialization-test-03.log": "85a3875133329de4f47bc7c8b93b50ff3a2e565c9d9961017e7dae48288b501f"
-  }
+  },
+  "subsequent_interface_integration": "v21_roi_autoconfiguration.json"
 }

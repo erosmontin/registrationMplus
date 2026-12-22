@@ -1,5 +1,20 @@
 # Mplus v2.1 development instructions
 
+### Anatomical integration handoff — prepared for final owner review
+
+ROI-first selection, best-acceptable returned-state safeguards and bounded simple
+calibration are implemented and targeted-tested across native/JSON/CLI/Nanobind/
+Pyable and offline history. The new four-job affected-only synthetic owner batch is
+`v21-anatomical-auto-01`, pinned to `4e90280` with 24 verified frozen files. Run only
+under owner control: `/data/PROJECTS/mplus-regression/runs/handoffs/v21-anatomical-auto-01/run.sh`.
+It has not been executed. Existing successful batches/results are preserved.
+See `docs/anatomical_workflow_integration.md` for changed-path review, evidence,
+exact commands and limitations. Required implementation is ready for owner
+validation, not release acceptance: integrated recovery/resources, focused new
+real-image paths and final installed packaging/build checks remain owner gates.
+Do not restart completed audits, add experiments or merge/tag/publish.
+
+
 ### ROI-first automatic workflow — targeted integration pass
 
 Native finite fast/balanced/accurate profiles now share one deadline/RSS-controlled

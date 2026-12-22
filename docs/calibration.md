@@ -165,3 +165,19 @@ The tiny 8³ CPU workflow completed in 1.1085 seconds and matched a known transl
 to 8.9e-16 mm. This checks orchestration, not patient recovery, resource scaling or
 clinical quality. Real-image acceptance, installed packaging and final release
 remain owner gates. Automatic frozen anatomical sampling/stopping remain excluded.
+
+Native C++ uses the same profiles and coordinator:
+
+```cpp
+auto configuration = mplus::AutomaticCalibrationConfig("balanced");
+mplus::CalibrationOptions limits;
+limits.budgetSeconds = 60;
+auto report = mplus::CalibrateFiles("fixed.nii.gz", "moving.nii.gz",
+    configuration, "runs/anatomical-cpp-001", limits, "python3",
+    "fixed_roi.nii.gz", "moving_roi.nii.gz");
+```
+
+The Python executable must contain the matching installed Mplus package. Native
+`CalibrationPlan` is available without launching evaluations; `CalibrateFiles`
+launches the explicitly requested bounded workflow. See the
+[integration review and owner command](anatomical_workflow_integration.md).

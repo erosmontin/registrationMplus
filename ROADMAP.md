@@ -1,5 +1,20 @@
 # Mplus v2.1 development roadmap
 
+### Anatomical integration handoff — prepared for final owner review
+
+ROI-first selection, best-acceptable returned-state safeguards and bounded simple
+calibration are implemented and targeted-tested across native/JSON/CLI/Nanobind/
+Pyable and offline history. The new four-job affected-only synthetic owner batch is
+`v21-anatomical-auto-01`, pinned to `4e90280` with 24 verified frozen files. Run only
+under owner control: `/data/PROJECTS/mplus-regression/runs/handoffs/v21-anatomical-auto-01/run.sh`.
+It has not been executed. Existing successful batches/results are preserved.
+See `docs/anatomical_workflow_integration.md` for changed-path review, evidence,
+exact commands and limitations. Required implementation is ready for owner
+validation, not release acceptance: integrated recovery/resources, focused new
+real-image paths and final installed packaging/build checks remain owner gates.
+Do not restart completed audits, add experiments or merge/tag/publish.
+
+
 ### ROI-first automatic workflow — targeted integration pass
 
 Native finite fast/balanced/accurate profiles now share one deadline/RSS-controlled
@@ -184,9 +199,11 @@ and safeguards explicitly.
 Completed continuation evidence: offline history, sparse/shared support, optional
 frozen sampling, accepted-step monitoring and bounded expert calibration probes
 are preserved. Their owner synthetic batch has now completed; see
-`docs/computational_owner_review.md`. This does not complete the newly required
-ROI-first automatic workflow or final release validation. Reuse passing evidence
-and prioritize the required ROI/calibration work below.
+`docs/computational_owner_review.md`. The subsequent ROI-first, anatomical fallback
+and automatic workflow implementation now has targeted integration evidence; see
+`docs/anatomical_workflow_integration.md`. Reuse passing evidence. Remaining release
+work is owner recovery/resource and installed-package validation, not a repeat of
+completed implementation.
 
 
 This section defines current release scope and scheduling. Earlier milestone
@@ -213,11 +230,11 @@ Their separate limitations do not block independent release work if the supporte
 default and automatic paths exclude them. Do not declare unacceptable folding,
 failed line searches or an unsupported backend to be successful registration.
 
-### Next work — prioritize the autoconfigurator and ROI fallback
+### Required workflow scope — implemented; owner acceptance pending
 
-Finish the current small committed performance component if needed, preserve its
-evidence, then prioritize the following two user-facing capabilities. Audit existing
-implementation and saved results before coding. Reuse the shared registration
+The two capabilities below now share the implementation described in the opening
+integration evidence. Preserve their scope and existing results; address confirmed
+defects from owner review without reopening completed work. Reuse the shared registration
 library, calibration engine, label-distance metrics, physical transforms, ROI
 acceptance/rollback and offline history. Avoid creating another independent
 registration engine or tuning framework.

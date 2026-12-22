@@ -1,5 +1,5 @@
 {
-  "status": "targeted_native_pass_interfaces_and_owner_integration_pending",
+  "status": "targeted_native_and_interface_pass_owner_quality_pending",
   "checks": [
     "observed cap plus failed-user text accepted as capped, not convergence",
     "actual abnormal/line failure rejected",
@@ -11,5 +11,6 @@
   "existing_evidence": "prior tissue/symmetric rollback tests retained without rerun",
   "evidence": {
     "build-v21-validation/anatomical-safeguards-test.log": "572a856a6f6ac444764f464a29a8599823fb79a22bb738831cfc6737937e4d3e"
-  }
+  },
+  "subsequent_interface_integration": "v21_roi_autoconfiguration.json"
 }

@@ -1,0 +1,35 @@
+{
+  "status": "prepared_not_executed",
+  "directory": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-anatomical-auto-01",
+  "owner_command": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-anatomical-auto-01/run.sh",
+  "source_commit": "4e90280a5067599112683c0d24217915c85cfb26",
+  "plan_sha256": "cd992bf435ab65a3cb1109f25b135d125d1c44114b69303e86dacec998e1a6da",
+  "immutable_files_verified": 24,
+  "jobs": [
+    "roi_initialization_history",
+    "image_fallback_history",
+    "automatic_roi",
+    "automatic_image"
+  ],
+  "job_timeout_seconds": 100,
+  "calibration_seconds_per_job": 60,
+  "scope": "new integrated ROI/history and image/ROI automatic workflows on existing synthetic flow; no completed patient or corrective runs",
+  "outputs": [
+    "summary.json",
+    "summary.csv",
+    "comparison.json",
+    "report.md",
+    "jobs/*/result.json",
+    "jobs/*/run.log",
+    "jobs/*/calibration",
+    "jobs/*/frames",
+    "jobs/*/offline_frames",
+    "jobs/*/offline.gif"
+  ],
+  "limits": [
+    "not executed by agent",
+    "owner synthetic acceptance pending",
+    "Dixon/Oxford full-resolution quality not inferred",
+    "installed builds and packaging remain final owner gate"
+  ]
+}
