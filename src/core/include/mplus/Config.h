@@ -69,7 +69,6 @@ namespace detail
 inline const char * ReservedKey(const std::string & key)
 {
   static const std::map<std::string, const char *> reserved{
-    { "channels", "multichannel/multimodal channel pairs (milestone 13)" },
     { "fixed_mask", "fixed image masks (milestone 07 sampling)" },
     { "moving_mask", "moving image masks (milestone 07 sampling)" },
     { "spatial_weight", "spatial metric weighting (milestone 09)" },
@@ -670,6 +669,11 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
   if (schema != kConfigSchema || version != kConfigVersion)
     throw ConfigError("config: unsupported schema '" + schema + "' version " + std::to_string(version) +
                       " (expected '" + kConfigSchema + "' version " + std::to_string(kConfigVersion) + ")");
+  if(o.Has("channels"))
+  {
+    const auto & entries=o.At("channels");if(!entries.is_array())throw ConfigError("channels must be an array");config.registration.channels.clear();std::set<std::string> names;
+    for(const auto & item:entries){detail::Object c(item,"channels[]");ImageChannel channel;c.Get("name",channel.name);c.Get("weight",channel.weight);c.Get("fixed",channel.fixedPath);c.Get("moving",channel.movingPath);c.Get("fixed_mask",channel.fixedMaskPath);c.Get("moving_mask",channel.movingMaskPath);c.Get("spatial_weights",channel.weightsPath);c.Get("backward_weights",channel.backwardWeightsPath);c.Get("fixed_labels",channel.fixedLabelsPath);c.Get("moving_labels",channel.movingLabelsPath);detail::ReadMetric(c,channel.metric);c.Finish();if(channel.name.empty()||!names.insert(channel.name).second||!std::isfinite(channel.weight)||channel.weight<0)throw ConfigError("channel requires unique name and finite nonnegative weight");config.registration.channels.push_back(channel);}
+  }
   if(o.Has("registration"))
   {
     detail::Object r(o.At("registration"),o.Path("registration"));
@@ -834,6 +838,7 @@ inline void ResolveConfig(Config & config)
     s.metric.cudaAutomatic=config.backend=="auto";s.metric.cudaOptions=config.gpu;s.metric.cudaHybrid=config.backend=="hybrid";
     s.metric.ValidateExecution();
   }
+  for(auto & c:config.registration.channels){c.metric.threads=config.threads;c.metric.seed=config.seed;c.metric.cuda=config.backend=="cuda";c.metric.cudaAutomatic=config.backend=="auto";c.metric.cudaHybrid=config.backend=="hybrid";c.metric.cudaOptions=config.gpu;c.metric.ValidateExecution();}
   bool seenBSpline = false;
   for (std::size_t i = 0; i < config.stages.size(); ++i)
   {
@@ -849,7 +854,7 @@ inline void ResolveConfig(Config & config)
     s.metric.ValidateExecution();
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
-                     m.label.kappa || std::any_of(m.physical.begin(),m.physical.end(),[](const auto & s){return s.weight!=0;});
+                     !config.registration.channels.empty() || m.label.kappa || std::any_of(m.physical.begin(),m.physical.end(),[](const auto & s){return s.weight!=0;});
     if (!any)
       throw ConfigError("config.stages[" + std::to_string(i) + "].metric: all metric weights are zero");
     if (m.label.kappa && (config.inputs.fixedLabels.empty() || config.inputs.movingLabels.empty()))
@@ -901,13 +906,16 @@ inline Json QualityJson(const DeformationQualityReport & r)
 
 inline Json ConfigJson(const Config & c)
 {
+  Json channels=Json::array();for(const auto & s:c.registration.channels)channels.push_back({{"name",s.name},{"weight",s.weight},{"fixed",s.fixedPath},{"moving",s.movingPath},{"fixed_mask",s.fixedMaskPath},{"moving_mask",s.movingMaskPath},{"spatial_weights",s.weightsPath},{"backward_weights",s.backwardWeightsPath},{"fixed_labels",s.fixedLabelsPath},{"moving_labels",s.movingLabelsPath},{"metric",detail::MetricJson(s.metric)}});
+
   Json stages = Json::array();
   for (const auto & s : c.stages)
     stages.push_back(StageJson(s));
   const auto str = [](const std::string & s) { return s.empty() ? Json() : Json(s); };
   Json backward=Json::array();
   for(const auto & s:c.registration.backwardStages) backward.push_back(StageJson(s));
-  Json result{ { "schema", kConfigSchema },
+  Json result{ { "channels",channels },
+    { "schema", kConfigSchema },
                { "version", kConfigVersion },
                { "preset", c.preset },
                { "backend", c.backend },

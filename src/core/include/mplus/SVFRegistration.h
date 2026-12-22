@@ -60,6 +60,7 @@ template<class TImage>
 struct FlowDirection
 {
   using Metric=RegularizedMetric<TImage>;
+  std::vector<ImageChannel> channels;
   Stage stage;VelocityBasis velocity;FlowTrace trace;
   DenseFlowTransform::Pointer transform;
   typename Metric::Pointer metric;
@@ -86,7 +87,7 @@ struct FlowDirection
     ConfigureMetric(metric.GetPointer(),stage.metric,fi->GetLargestPossibleRegion().GetNumberOfPixels(),ngf);
     if(referenceLabels && sourceLabels){auto fl=MakeLevelLabels<itk::Image<short,3>>(referenceLabels,stage.levels[level]);auto ml=MakeLevelLabels<itk::Image<short,3>>(sourceLabels,stage.levels[level]);ConfigureLabelMetric(metric.GetPointer(),stage.metric.label,fi->GetLargestPossibleRegion().GetNumberOfPixels(),fl.GetPointer(),ml.GetPointer());}
     metric->SetFixedImage(fi);metric->SetMovingImage(mi);metric->SetFixedImageRegion(fi->GetBufferedRegion());metric->SetTransform(transform);
-    metric->SetInterpolator(itk::LinearInterpolateImageFunction<TImage,double>::New());metric->Initialize();
+    metric->SetInterpolator(itk::LinearInterpolateImageFunction<TImage,double>::New());ConfigureImageChannels(metric.GetPointer(),channels,stage.levels[level],transform);metric->Initialize();
   }
   void Integrate(const FieldParameters & p)
   {velocity.spline->SetParameters(p);trace.Integrate(velocity.grid,velocity.Sample(p),stage.svf.squaringSteps);transform->SetParameters(trace.Displacement());}
@@ -166,10 +167,10 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
   const itk::Image<short,3> * fl,const itk::Image<short,3> * ml,
   const BSplineRegularizer::WeightImage * fw,const BSplineRegularizer::LabelImage * ft,
   const BSplineRegularizer::WeightImage * bw,const BSplineRegularizer::LabelImage * bt,double weight,double spacing,
-  const TransformType * upstream=nullptr,const TransformType * inverseUpstream=nullptr,DebugObserver forwardDebug={},DebugObserver backwardDebug={})
+  const TransformType * upstream=nullptr,const TransformType * inverseUpstream=nullptr,DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={})
 {
   if(sb && (sf.levels.size()!=sb->levels.size() || sf.bspline.iterations!=sb->bspline.iterations || sf.bspline.evaluations!=sb->bspline.evaluations || sf.bspline.corrections!=sb->bspline.corrections || sf.bspline.costFunctionConvergenceFactor!=sb->bspline.costFunctionConvergenceFactor || sf.bspline.projectedGradientTolerance!=sb->bspline.projectedGradientTolerance))throw std::invalid_argument("symmetric SVF requires matching levels and shared optimizer settings");
-  FlowDirection<TImage> f,b;f.Initialize(fixed,moving,sf,fl,ml,fw,ft,upstream);if(sb)b.Initialize(moving,fixed,*sb,ml,fl,bw,bt,inverseUpstream);
+  FlowDirection<TImage> f,b;f.channels=forwardChannels;b.channels=backwardChannels;f.Initialize(fixed,moving,sf,fl,ml,fw,ft,upstream);if(sb)b.Initialize(moving,fixed,*sb,ml,fl,bw,bt,inverseUpstream);
   FlowRunResult<TImage> out;auto cost=FlowCost<TImage>::New();cost->forward=&f;cost->backward=sb?&b:nullptr;cost->weight=weight;
   cost->fixedPoints=PhysicalSamples(fixed,spacing);cost->movingPoints=PhysicalSamples(moving,spacing);
   const auto nf=f.velocity.spline->GetNumberOfParameters(),n=cost->GetNumberOfParameters();FieldParameters p(n);p.Fill(0);

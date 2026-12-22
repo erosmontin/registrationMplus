@@ -6,6 +6,7 @@
 #include "mplus/Pyramid.h"
 #include "mplus/Transforms.h"
 #include "mplus/DebugSnapshots.h"
+#include "mplus/ImageChannels.h"
 
 #include "itkMplus.h"
 
@@ -170,6 +171,7 @@ public:
   }
   void SetRegularizationWeights(const BSplineRegularizer::WeightImage * image) { m_RegularizationWeights = image; }
   void SetRegularizationLabels(const BSplineRegularizer::LabelImage * image) { m_RegularizationLabels = image; }
+  void SetChannels(const std::vector<ImageChannel> & channels){m_Channels=channels;}
   void SetDebugObserver(DebugObserver observer) { m_DebugObserver=std::move(observer); }
   DebugObserver GetDebugObserver() const {return m_DebugObserver;}
   void AddStage(const Stage & stage) { m_Stages.push_back(stage); }
@@ -353,6 +355,7 @@ private:
       metric->regularizer.Initialize(dynamic_cast<BSplineTransform *>(transform), m_Fixed,
                                     stage.regularization, m_RegularizationWeights, m_RegularizationLabels);
 
+    ConfigureImageChannels(metric.GetPointer(),m_Channels,level,transform,stage.kind==TransformKind::BSpline?Upstream(result,true).GetPointer():nullptr);
     auto registration = RegistrationType::New();
     registration->SetMetric(metric);
     registration->SetOptimizer(optimizer);
@@ -544,6 +547,7 @@ private:
   std::vector<PointType> m_FixedLandmarks, m_MovingLandmarks;
   std::vector<Stage> m_Stages;
   DebugObserver m_DebugObserver;
+  std::vector<ImageChannel> m_Channels;
   mutable std::map<LevelKey, typename ImageType::ConstPointer> m_FixedLevels;
   mutable std::map<LevelKey, typename LabelImageType::ConstPointer> m_FixedLevelLabels;
 };

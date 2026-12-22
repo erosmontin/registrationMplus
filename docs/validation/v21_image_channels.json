@@ -1,0 +1,12 @@
+{
+  "status": "targeted_pass",
+  "combined_fd_error": 3.86753e-11,
+  "native": "independent oblique channel geometry, masks, spatial contribution weights and scalar channel weights",
+  "interfaces_seconds": 2.044,
+  "interfaces": "native CLI/NB build, Pyable arrays, configuration round-trip, explicit unsupported-weight and backward-space checks",
+  "limits": [
+    "spatial weights only for physical metrics; weighted legacy estimators rejected",
+    "independent channel metric contexts can duplicate buffers",
+    "new cross-modality patient validation deferred"
+  ]
+}

@@ -50,7 +50,7 @@ void TestSchema()
   std::cout << "schema" << std::endl;
   Rejects(R"({"bogus": 1})", "bogus");
   Rejects(R"({"version": 2})", "unsupported schema");
-  Rejects(R"({"channels": []})", "milestone 13");
+  Rejects(R"({"channels": {}})", "array");
   Rejects(R"({"stages": [{"transform": "affine", "fixed_mask": "m.nii"}]})", "milestone 07");
   Rejects(R"({"stages": [{"transform": "bspline", "regularization": {"bending": -1}}]})", "nonnegative");
   Rejects(R"({"stages": [{"transform": "warp"}]})", "warp");

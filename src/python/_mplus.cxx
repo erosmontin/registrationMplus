@@ -280,11 +280,18 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
                    std::optional<InArray<float>> regularizationWeights, std::optional<Geometry> rwg,
                    std::optional<InArray<LabelPixel>> regularizationLabels, std::optional<Geometry> rlg,
                    bool returnPair, std::optional<InArray<float>> backwardWeights,std::optional<Geometry> bwg,
-                   std::optional<InArray<LabelPixel>> backwardLabels,std::optional<Geometry> blg)
+                   std::optional<InArray<LabelPixel>> backwardLabels,std::optional<Geometry> blg,nb::object channelArrays)
 {
   if (fixedLabels.has_value() != movingLabels.has_value())
     throw std::invalid_argument("fixed_labels and moving_labels must be given together");
-  const mplus::Config config = Resolve(json, fixedLabels.has_value());
+  mplus::Config config = Resolve(json, fixedLabels.has_value());
+  if(!channelArrays.is_none())for(auto item:nb::cast<nb::list>(channelArrays))
+  {
+    auto data=nb::cast<nb::dict>(item);auto name=nb::cast<std::string>(data["name"]);auto found=std::find_if(config.registration.channels.begin(),config.registration.channels.end(),[&](const auto & c){return c.name==name;});if(found==config.registration.channels.end())throw std::invalid_argument("channel array has no matching config name");
+    const auto load=[&](const char * key,mplus::ImageChannel::Image::ConstPointer & target){if(data.contains(key)){auto value=nb::cast<nb::tuple>(data[key]);target=ToItk<ImageType>(nb::cast<InArray<float>>(value[0]),nb::cast<Geometry>(value[1]));}};
+    load("fixed",found->fixed);load("moving",found->moving);load("fixed_mask",found->fixedMask);load("moving_mask",found->movingMask);load("spatial_weights",found->weights);load("backward_weights",found->backwardWeights);
+    const auto labels=[&](const char * key,mplus::ImageChannel::Labels::ConstPointer & target){if(data.contains(key)){auto value=nb::cast<nb::tuple>(data[key]);target=ToItk<LabelImageType>(nb::cast<InArray<LabelPixel>>(value[0]),nb::cast<Geometry>(value[1]));}};labels("fixed_labels",found->fixedLabels);labels("moving_labels",found->movingLabels);
+  }
 
   RegistrationType registration;
   registration.SetPairSettings(config.registration);
@@ -510,5 +517,5 @@ NB_MODULE(_mplus, m)
         "regularization_weights_geometry"_a = nb::none(), "regularization_labels"_a = nb::none(),
         "regularization_labels_geometry"_a = nb::none(), "return_pair"_a=false,
         "backward_regularization_weights"_a=nb::none(),"backward_regularization_weights_geometry"_a=nb::none(),
-        "backward_regularization_labels"_a=nb::none(),"backward_regularization_labels_geometry"_a=nb::none());
+        "backward_regularization_labels"_a=nb::none(),"backward_regularization_labels_geometry"_a=nb::none(),"channel_arrays"_a=nb::none());
 }

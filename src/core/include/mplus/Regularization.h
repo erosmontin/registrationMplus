@@ -314,29 +314,35 @@ public:
   using typename Superclass::DerivativeType;
   using typename Superclass::MeasureType;
   BSplineRegularizer regularizer;
+  void SetSpatialContributions(const itk::Image<float,3> * mask,const itk::Image<float,3> * weights,const itk::Image<float,3> * moving){physicalMask=mask;physicalWeights=weights;physicalMovingMask=moving;}
+  void AddChannel(const std::string & name,double weight,Self * child){channels.push_back({name,weight,child});}
   void SetPhysicalSettings(const std::vector<PhysicalMetricSettings> & settings){physicalSettings.clear();for(const auto & s:settings)if(s.Enabled())physicalSettings.push_back(s);}
   void SetLandmarkUpstream(const TransformType * t){landmarkUpstream=t;}
   void Initialize() override
   {
-    Superclass::Initialize();physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),this->GetMovingImage(),s);physical.back().SetLandmarkUpstream(landmarkUpstream);}
+    Superclass::Initialize();physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),this->GetMovingImage(),s,physicalMask,physicalWeights,physicalMovingMask);physical.back().SetLandmarkUpstream(landmarkUpstream);}
   }
   std::string GetExecutionDescription() const
-  {auto out=Superclass::GetExecutionDescription();for(const auto & s:physicalSettings)if(s.Enabled())out+="; CPU "+s.kind+" (physical sparse derivatives; CUDA unsupported)";return out;}
+  {auto out=Superclass::GetExecutionDescription();for(const auto & s:physicalSettings)if(s.Enabled())out+="; CPU "+s.kind+" (physical sparse derivatives; CUDA unsupported)";for(const auto & c:channels)out+="; channel "+c.name+": "+c.metric->GetExecutionDescription();return out;}
+  double ChannelValue(const ParametersType & p,DerivativeType * gradient=nullptr) const
+  {double value=0;for(const auto & c:channels){double term;if(gradient){DerivativeType g;c.metric->GetValueAndDerivative(p,term,g);double norm=0;for(unsigned i=0;i<g.Size();++i){(*gradient)[i]+=c.weight*g[i];norm+=g[i]*g[i];}if(this->GetMetricDiagnostics())this->AddMetricDiagnostic("channel/"+c.name,c.weight*term,std::sqrt(norm),c.weight*std::sqrt(norm));}else term=c.metric->GetValue(p);value+=c.weight*term;}return value;}
   double PhysicalValue(const ParametersType & p,DerivativeType * g=nullptr) const
   {if(physical.empty())return 0;this->m_Transform->SetParameters(p);double value=0;for(unsigned i=0;i<physical.size();++i){const auto before=(g&&this->GetMetricDiagnostics())?*g:DerivativeType{};double term=physical[i].Evaluate(this->m_Transform,g);value+=term;if(g&&this->GetMetricDiagnostics()){double norm=0;for(unsigned j=0;j<g->Size();++j)norm+=std::pow((*g)[j]-before[j],2);this->AddMetricDiagnostic(physicalSettings[i].kind,term,std::sqrt(norm),std::sqrt(norm));}}return value;}
   MeasureType GetValue(const ParametersType & p) const override
-  { return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p); }
+  { return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p)+ChannelValue(p); }
   void GetDerivative(const ParametersType & p, DerivativeType & g) const override
-  { Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g); }
+  { Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g);ChannelValue(p,&g); }
   void GetValueAndDerivative(const ParametersType & p, MeasureType & v, DerivativeType & g) const override
   {
-    Superclass::GetValueAndDerivative(p,v,g);v+=PhysicalValue(p,&g);
+    Superclass::GetValueAndDerivative(p,v,g);v+=PhysicalValue(p,&g)+ChannelValue(p,&g);
     if(!this->GetMetricDiagnostics()){v+=regularizer.Evaluate(p,&g);return;}
     const auto imageGradient=g;const double value=regularizer.Evaluate(p,&g);v+=value;
     double norm=0;for(unsigned int i=0;i<g.Size();++i){const double delta=g[i]-imageGradient[i];norm+=delta*delta;}
     this->AddMetricDiagnostic("regularization",value,std::sqrt(norm),std::sqrt(norm));
   }
 private:
+  struct Channel {std::string name;double weight;typename Self::Pointer metric;};std::vector<Channel> channels;
+  itk::Image<float,3>::ConstPointer physicalMask,physicalWeights,physicalMovingMask;
   std::vector<PhysicalMetricSettings> physicalSettings;std::vector<PhysicalMetric<TImage>> physical;TransformType::ConstPointer landmarkUpstream;
 protected:
   RegularizedMetric() = default;

@@ -1,0 +1,20 @@
+{
+  "status": "targeted_pass",
+  "finite_difference_final_step": 1e-05,
+  "errors": {
+    "huber": 3.68017e-14,
+    "charbonnier": 9.11316e-09,
+    "lncc": 8.66941e-12,
+    "mind": 2.77481e-14,
+    "landmark": 5.80896e-12,
+    "combined_with_mse_and_priors": 5.39727e-11
+  },
+  "interfaces_seconds": 2.442,
+  "precision": "MIND feature maps float, interpolation/accumulation double",
+  "limits": [
+    "new metrics CPU components in mixed objectives",
+    "new spatial samplers deterministic striding",
+    "piecewise interpolation/support boundaries",
+    "no patient or modality-specific validation"
+  ]
+}

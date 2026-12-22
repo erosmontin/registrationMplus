@@ -13,6 +13,7 @@ struct PairSettings
   InversionSettings inversion;
   DeformationQualitySettings quality;
   DebugSettings debug;
+  std::vector<ImageChannel> channels;
   std::vector<Stage> backwardStages;
 };
 // Existing Registration remains the unidirectional implementation and default.
@@ -34,7 +35,7 @@ public:
     std::vector<ConsistencyReport> consistency;
     std::string backwardKind="not_requested";
   };
-  void SetPairSettings(const PairSettings & s) { settings=s; }
+  void SetPairSettings(const PairSettings & s) { settings=s;for(auto & c:settings.channels)c.Load();Base::SetChannels(settings.channels); }
   void SetFixedImage(const TImage * x) { fixed=x; Base::SetFixedImage(x); }
   void SetMovingImage(const TImage * x) { moving=x; Base::SetMovingImage(x); }
   void SetFixedLabels(const LabelImageType * x) { fixedLabels=x; Base::SetFixedLabels(x); }
@@ -69,6 +70,7 @@ public:
     const auto & forwardStages=Base::GetStages();
     auto backwardStages=settings.backwardStages.empty() ? forwardStages:settings.backwardStages;
     if(settings.backwardStages.empty())for(auto & stage:backwardStages)for(auto & term:stage.metric.physical)if(term.kind=="landmark")std::swap(term.fixedPoints,term.movingPoints);
+    auto backwardChannels=settings.channels;for(auto & c:backwardChannels){if((settings.symmetric||settings.bidirectional)&&c.weights&&!c.backwardWeights)throw std::invalid_argument("bidirectional channel weights require separate moving-space backward_weights");c=c.Reverse();}
     if(settings.quality.rollback)return RunWithRollback();
     if((settings.bidirectional || settings.symmetric) && settings.backwardStages.empty())
       for(const auto & s:forwardStages)
@@ -87,7 +89,7 @@ public:
       if(first!=plan.begin())
       {
         Base registration;registration.SetFixedImage(ref);registration.SetMovingImage(src);registration.SetFixedLabels(rl);registration.SetMovingLabels(sl);
-        registration.SetDebugObserver(ref==fixed.GetPointer()?Base::GetDebugObserver():backwardDebug);
+        registration.SetChannels(ref==fixed.GetPointer()?settings.channels:backwardChannels);registration.SetDebugObserver(ref==fixed.GetPointer()?Base::GetDebugObserver():backwardDebug);
         registration.SetInitialTransform(init);registration.SetInitialLandmarks(landmarksRef,landmarksSrc);registration.SetRegularizationWeights(weights);registration.SetRegularizationLabels(labels);
         for(auto i=plan.begin();i!=first;++i)registration.AddStage(*i);prefix=registration.Run();upstream=prefix.transform;
       }
@@ -95,7 +97,7 @@ public:
       TransformType::Pointer reverse;
       if(upstream){auto inverse=InvertTransform(upstream,ref,FlowGrid::Padded(src,first->svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("SVF upstream inversion: "+inverse.report.status);reverse=inverse.transform;}
       auto result=RegisterFlow(ref,src,*first,static_cast<const Stage *>(nullptr),rl,sl,weights,labels,
-        static_cast<const BSplineRegularizer::WeightImage *>(nullptr),static_cast<const BSplineRegularizer::LabelImage *>(nullptr),0.,settings.consistencySpacingMM,upstream.GetPointer(),reverse.GetPointer(),ref==fixed.GetPointer()?Base::GetDebugObserver():backwardDebug,{});
+        static_cast<const BSplineRegularizer::WeightImage *>(nullptr),static_cast<const BSplineRegularizer::LabelImage *>(nullptr),0.,settings.consistencySpacingMM,upstream.GetPointer(),reverse.GetPointer(),ref==fixed.GetPointer()?Base::GetDebugObserver():backwardDebug,{},ref==fixed.GetPointer()?settings.channels:backwardChannels);
       result.forward.reports.insert(result.forward.reports.begin(),prefix.reports.begin(),prefix.reports.end());
       result.forward.fits=prefix.fits;return result;
     };
@@ -113,7 +115,7 @@ public:
       if(!fp.empty())throw std::invalid_argument("symmetric SVF landmarks require an explicit initial transform");
       TransformType::Pointer reverse;
       if(initial){auto inverse=InvertTransform(initial,fixed,FlowGrid::Padded(moving,backwardStages.front().svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("symmetric SVF upstream inversion: "+inverse.report.status);reverse=inverse.transform;}
-      auto result=RegisterFlow(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),&backwardStages.front(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),settings.inverseConsistencyWeight,settings.consistencySpacingMM,initial.GetPointer(),reverse.GetPointer(),Base::GetDebugObserver(),backwardDebug);
+      auto result=RegisterFlow(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),&backwardStages.front(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),settings.inverseConsistencyWeight,settings.consistencySpacingMM,initial.GetPointer(),reverse.GetPointer(),Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels);
       static_cast<typename Base::Result &>(out)=result.forward;out.backward=result.backward.transform;out.backwardReports=result.backward.reports;
       out.inverse=result.forwardFlow.inverse;out.velocity=result.forwardFlow.velocity;out.backwardVelocity=result.backwardFlow.velocity;
       out.flows={result.forwardFlow,result.backwardFlow};out.consistency=result.consistency;out.backwardKind="symmetric_jointly_optimized";
@@ -125,7 +127,7 @@ public:
       const auto result=RegisterSymmetric(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),backwardStages.front(),
         fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),
         backwardWeights.GetPointer(),backwardLabels.GetPointer(),settings.inverseConsistencyWeight,
-        settings.consistencySpacingMM,initial.GetPointer(),fp,mp,Base::GetDebugObserver(),backwardDebug);
+        settings.consistencySpacingMM,initial.GetPointer(),fp,mp,Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels);
       static_cast<typename Base::Result &>(out)=result.forward;
       out.backward=result.backward.transform;out.backwardReports=result.backward.reports;
       out.consistency=result.consistency;out.backwardKind="symmetric_jointly_optimized";
@@ -149,7 +151,7 @@ public:
         }
         else
         {
-        Base reverse;reverse.SetDebugObserver(backwardDebug); reverse.SetFixedImage(moving);reverse.SetMovingImage(fixed);
+        Base reverse;reverse.SetChannels(backwardChannels);reverse.SetDebugObserver(backwardDebug); reverse.SetFixedImage(moving);reverse.SetMovingImage(fixed);
         reverse.SetFixedLabels(movingLabels);reverse.SetMovingLabels(fixedLabels);
         reverse.SetRegularizationWeights(backwardWeights);reverse.SetRegularizationLabels(backwardLabels);
         if(initial)

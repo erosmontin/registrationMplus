@@ -50,7 +50,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
   const BSplineRegularizer::WeightImage * fw,const BSplineRegularizer::LabelImage * fl,
   const BSplineRegularizer::WeightImage * bw,const BSplineRegularizer::LabelImage * bl,
   double consistencyWeight,double sampleSpacing,const TransformType * initial=nullptr,
-  const std::vector<PointType> & fp={},const std::vector<PointType> & mp={},DebugObserver forwardDebug={},DebugObserver backwardDebug={})
+  const std::vector<PointType> & fp={},const std::vector<PointType> & mp={},DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={})
 {
   if(!fixed || !moving || sf.kind!=TransformKind::BSpline || sb.kind!=TransformKind::BSpline || sf.levels.empty() || sf.levels.size()!=sb.levels.size())
     throw std::invalid_argument("symmetric registration requires one B-spline stage per direction with matching level counts");
@@ -102,6 +102,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     cost->fixedPoints=fixedSamples;cost->movingPoints=movingSamples;
     cost->forwardMetric=metric(sf,fixed,moving,fixedLabels,movingLabels,f,fw,fl,level);
     cost->backwardMetric=metric(sb,moving,fixed,movingLabels,fixedLabels,b,bw,bl,level);
+    ConfigureImageChannels(cost->forwardMetric.GetPointer(),forwardChannels,sf.levels[level],f.GetPointer());ConfigureImageChannels(cost->backwardMetric.GetPointer(),backwardChannels,sb.levels[level],b.GetPointer());
     const unsigned int nf=f->GetNumberOfParameters(),nb=b->GetNumberOfParameters(),n=nf+nb;
     typename SymmetricCost<TImage>::ParametersType parameters(n);for(unsigned int i=0;i<nf;++i)parameters[i]=f->GetParameters()[i];for(unsigned int i=0;i<nb;++i)parameters[nf+i]=b->GetParameters()[i];
     auto optimizer=itk::LBFGSBOptimizer::New();optimizer->SetCostFunction(cost);optimizer->MinimizeOn();

@@ -184,7 +184,7 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
              seed: Optional[int] = None, fixed_labels=None, moving_labels=None,
              initial: Optional[Transform] = None, landmarks=None,
              regularization_weights=None, regularization_labels=None,
-             backward_regularization_weights=None, backward_regularization_labels=None) -> Result:
+             backward_regularization_weights=None, backward_regularization_labels=None, channels=None) -> Result:
     """Register ``moving`` to ``fixed``; the returned transform maps fixed to moving points.
 
     ``config`` is an ``mplus.config`` v1 dict or JSON file (as used by ``mplus register -c``);
@@ -211,6 +211,33 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
     if inputs:
         c["inputs"] = inputs
     kwargs = {}
+    channel_provenance = []
+    if channels is not None:
+        import hashlib
+        specs = {entry['name']: entry for entry in c.pop('channels', [])}
+        arrays = []
+        fields = ('fixed', 'moving', 'fixed_mask', 'moving_mask', 'spatial_weights', 'backward_weights', 'fixed_labels', 'moving_labels')
+        for source in channels:
+            source = dict(source)
+            name = source['name']
+            spec = dict(specs.get(name, {}))
+            data = {'name': name}
+            for key, value in source.items():
+                if key not in fields or value is None or isinstance(value, (str, os.PathLike)):
+                    if value is not None: spec[key] = str(value) if isinstance(value, os.PathLike) else value
+                    continue
+                if spec.get(key): raise ValueError(f'channel {name}: {key} supplied as both path and array')
+                image = _image(value)
+                array = _labels(image) if key.endswith('labels') else _intensity(image)
+                data[key] = (array, image.geometry)
+                channel_provenance.append({'channel': name, 'input': key, 'shape': list(array.shape),
+                    'spacing': list(image.spacing), 'origin': list(image.origin), 'direction': list(image.direction),
+                    'sha256': hashlib.sha256(array.tobytes()).hexdigest()})
+                spec[key] = ''
+            specs[name] = spec
+            arrays.append(data)
+        c['channels'] = list(specs.values())
+        kwargs['channel_arrays'] = arrays
     if fixed_labels is not None:
         fl, ml = _image(fixed_labels), _image(moving_labels)
         kwargs = dict(fixed_labels=_labels(fl), fixed_labels_geometry=fl.geometry,
@@ -236,6 +263,7 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
         artifact = pair_report.pop(name, None)
         return None if artifact is None else VectorField(artifact[0], *artifact[1])
     velocity, backward_velocity = vector("_velocity"), vector("_backward_velocity")
+    if channel_provenance: pair_report["channel_provenance"] = channel_provenance
     return Result(transform, reports, json.loads(resolved), fits, backward, inverse, pair_report, velocity, backward_velocity)
 
 
