@@ -1,0 +1,24 @@
+{
+  "label_seconds_before": 0.031188139,
+  "label_seconds_after": 0.017376817,
+  "registration_seconds_before": 0.254451745,
+  "registration_seconds_after": 0.169836218,
+  "total_native_seconds": 0.308766723,
+  "peak_rss_kib": 29404,
+  "label_value_error": 0.0,
+  "label_gradient_max_error": 0.0,
+  "mapping_probe_max_error_mm": 0.0,
+  "mapping_rms_mm": 0.7100427156326528,
+  "jacobian_min": 0.9833476239648525,
+  "fold_fraction": 0.0,
+  "evaluations": 4,
+  "stop": "LBFGSBOptimizer: Too many iterations. Iterations = 3",
+  "profile_executions_total": 3,
+  "status": "targeted_evaluation_local_reuse_pass",
+  "scope": "One baseline, one sparse and one shared-support execution; three total. No further local timing repetitions.",
+  "reuse_lifetime": "one sample in one objective evaluation; no cross-call/trial/level cache",
+  "evidence": {
+    "build-v21-validation/phase-profile-shared.json": "cd4cd61b811b179b2a0cf2a4fff8f5922ba6053ec1cefdd884e00b4b2dc356db",
+    "build-v21-validation/shared-point-test.log": "f03225f8978119811e4df345a04847ee42c867a0681730588567ea1f801dac7a"
+  }
+}

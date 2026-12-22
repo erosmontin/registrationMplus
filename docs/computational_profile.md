@@ -58,3 +58,21 @@ not be shared indiscriminately across MI, MSE and dynamic NGF. Subsequent work r
 only equivalent calculations and invalidates state at trial/level/rollback changes.
 Further speed, adaptive sampling/stopping and real-image resource acceptance remain
 separate tasks. Larger validation belongs to owner-run scripts, not local sweeps.
+
+## Shared point evaluation, without persistent evaluation caches
+
+The third and final local timing execution reused the native mapped point's cubic
+support for that sample's label derivative. Previously those weights/indices were
+computed again immediately for the same point and transformation. The temporary
+support object lives only inside one sample evaluation, so trial steps, rollback,
+parameter changes, separate calls and multiresolution transitions cannot reuse stale
+state. No dense sample-by-parameter arrays or persistent per-sample support cache is
+introduced. General and sparse dense-flow transforms retain their existing paths.
+
+Label evaluation then fell from 31.2 to 17.4 ms, capped registration from 0.254 to
+0.170 s, and complete native work to 0.309 s (baseline 0.987 s). Values, all label
+gradients and mapping probes still match baseline exactly; quality, evaluations and
+termination also match. Peak RSS was 29,404 KiB versus 29,276 KiB: no measured RAM
+reduction is claimed. Across the two changes the one-workload registration ratio is
+4.20×. All three permitted short timing executions are now used. Further performance
+validation belongs to an owner-run handoff, not another local timing campaign.

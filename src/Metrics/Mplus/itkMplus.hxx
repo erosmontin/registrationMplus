@@ -2274,7 +2274,10 @@ namespace itk
 	                    if ((++outsideCount % outsideStride) != 0) { continue; }
 	                }
 	            }
-	            const auto movingPt = this->m_Transform->TransformPoint(fixedPt);
+                typename TransformType::OutputPointType movingPt;
+                itk::MplusCubicPointSupport pointSupport;bool mappedWithSupport=false;
+                if constexpr(TFixedImage::ImageDimension==3 && TMovingImage::ImageDimension==3)if(output)mappedWithSupport=pointSupport.Evaluate(this->m_Transform.GetPointer(),fixedPt,movingPt);
+                if(!mappedWithSupport)movingPt=this->m_Transform->TransformPoint(fixedPt);
 
 	            if (!movingDistInterp->IsInsideBuffer(movingPt)) continue;
 
@@ -2307,9 +2310,9 @@ namespace itk
                     };
                     bool localSupport=false;
                     if constexpr(TFixedImage::ImageDimension==3 && TMovingImage::ImageDimension==3){
-                        localSupport=itk::VisitBSplineJacobian(this->m_Transform.GetPointer(),fixedPt,[&](unsigned int j,unsigned int component,double weight){
+                        if(mappedWithSupport){pointSupport.Visit([&](unsigned int j,unsigned int component,double weight){
                             double dot=0;for(unsigned int d=0;d<3;++d)dot+=static_cast<double>(gradVec[d])*(d==component?weight:0.0);add(j,dot);
-                        });
+                        });localSupport=true;}
                         if(!localSupport)if(const auto * sparse=dynamic_cast<const itk::SparseTransformJacobian *>(this->m_Transform.GetPointer())){
                             std::vector<itk::SparseTransformJacobian::Column> columns;sparse->SparseJacobian(fixedPt,columns);
                             for(const auto & column:columns){double dot=0;for(unsigned int d=0;d<3;++d)dot+=static_cast<double>(gradVec[d])*column.value[d];add(column.index,dot);}localSupport=true;

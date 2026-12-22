@@ -36,6 +36,16 @@ Do not generalize this speedup or claim measured RAM/VRAM reduction. See
 Continue equivalent shared evaluation work from measurements; no RC-O re-audit,
 patient run or optimizer tuning is authorized by this performance result.
 
+### Shared evaluation-local B-spline support
+
+Label map evaluation and its sparse derivative now reuse the same native cubic
+support within one sample; there is no cross-evaluation cache to invalidate. Dense
+reference/FD checks pass. The third/final local profile measured 17.4 ms label work,
+0.170 s capped registration and 0.309 s complete native work, with baseline-exact
+values, label gradients and mapping probes. Peak RSS 29,404 KiB does not establish
+RAM improvement. Three short profile executions total; prepare owner-run timing for
+further changes. Evidence: `docs/validation/v21_shared_support.json`.
+
 ## Final sequence for v2.1 and the longitudinal pilot
 
 This section sets the working order. Earlier status entries below preserve evidence and historical decisions. The immediate priority is milestone 0 below. Preserve completed RC-O work and resume any outstanding numerical validation after the visualization separation. Preserve v2.0, current defaults, CLI/JSON, Nanobind and Pyable behavior. Keep the simple two-image path.
