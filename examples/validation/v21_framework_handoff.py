@@ -53,7 +53,7 @@ def configurations(cuda=False):
     c=copy.deepcopy(base);c['registration'].update(bidirectional=True,compute_inverse=True);jobs['bspline_bidirectional_inverse']=c
     c=copy.deepcopy(base);c['channels']=[{'name':'contrast','fixed':'fixed.nii.gz','moving':'moving.nii.gz','weight':.5,'metric':{'mi':{'weight':0},'lncc':{'weight':1,'sampling':.125}}}];jobs['multi_image']=c
     c=copy.deepcopy(base);c['registration']['debug']={'enabled':True,'directory':'DEBUG_DIRECTORY','maximum_frames':8,'every_iterations':5};jobs['debug_snapshots']=c
-    c=copy.deepcopy(base);c['registration']['deformation_quality'].update(rollback=True,reject=True,tissues={'1':{'minimum_dice':.5},'2':{'minimum_dice':.5}});good=copy.deepcopy(c['stages'][0]);good['optimizer']['bounds_mm']=[0,1e-12];bad=copy.deepcopy(good);bad['optimizer']['bounds_mm']=[5,5.000001];c['stages']=[good,bad];jobs['roi_rollback']=c
+    c=copy.deepcopy(base);c['registration']['deformation_quality'].update(rollback=True,reject=True,tissues={'1':{'minimum_dice':.5},'2':{'minimum_dice':.5}});good=copy.deepcopy(c['stages'][0]);good['optimizer']['bounds_mm']=[0,1e-12];bad=copy.deepcopy(good);bad['initializer']='refine';bad['optimizer']['bounds_mm']=[5,5.000001];c['stages']=[good,bad];jobs['roi_rollback']=c
     calibration_config=copy.deepcopy(base);calibration_config['registration']['deformation_quality'].pop('tissues');jobs['calibration']={'workflow':'calibration','budget_seconds':60,'registration_config':calibration_config}
     if cuda:
         for device in ('cpu','cuda'):
