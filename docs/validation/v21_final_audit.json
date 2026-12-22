@@ -69,5 +69,6 @@
   ],
   "evidence_directory": "build-v21-validation",
   "no_patient_registrations": true,
-  "v2_frozen": true
+  "v2_frozen": true,
+  "owner_followup": "docs/validation/v21_owner_rc_review.json"
 }

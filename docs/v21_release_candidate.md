@@ -1,7 +1,11 @@
 # v2.1 framework candidate: audit and owner validation
 
-Status: feature implementation complete; targeted source audit complete; final
-owner regression, packaging and framework benchmark pending. Version2.1.0.dev0
+Status (owner review2026-12-22): full CPU/GPU builds, CTest and installed wheel
+PASS; framework PARTIAL PASS.33/34 original processes succeeded; corrected failed
+rollback fixture passed its short targeted check. GD deformation quality and
+new-metric optimization recovery remain unacceptable/unvalidated. See the
+[completed owner review](v21_owner_validation_review.md) for release disposition.
+The original preparation record below is historical where it says pending. Version2.1.0.dev0
 is unpublished. Frozen v2.0 (`v2-integration`,58a998be1d7bfb02e74af469c0c4e5b0cf42e963)
 is preserved. No merge/tag/publication without owner approval.
 
@@ -66,9 +70,10 @@ reports and the frozen NGF/spatial review. It demonstrates workload-specific CUD
 acceleration but does not accept folding/compression or NGF trajectory parity.
 Both labels are bone:1 acetabulum,2 femur. No patient configurations were rerun.
 
-## Final owner commands — prepared, not launched
+## Final owner commands — completed, retained for provenance
 
-Run serially; rerunning the same command resumes completed jobs without repetition:
+Both owner batches completed. Preserve their results; do not rerun completed jobs.
+The original commands are retained for provenance:
 
 ```sh
 /data/PROJECTS/mplus-regression/runs/handoffs/v21-regression-rc-01/run.sh

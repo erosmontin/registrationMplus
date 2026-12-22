@@ -27,8 +27,8 @@ mplus register fixed.nii.gz moving.nii.gz --config settings.json
 
 C++ consumers use `find_package(Mplus 2 CONFIG REQUIRED)` and `Mplus::core`, with
 `CMAKE_PREFIX_PATH` pointing to the prefix and a compatible `ITK_DIR`. Installed
-headers and CMake exports were staged locally; the final separate-consumer/full
-legacy build is in the owner regression handoff. A partial build cannot install
+headers and CMake exports were staged locally; the owner all-target CPU/CUDA regression handoff also passed its separate-consumer
+and legacy installation checks. A partial build cannot install
 unbuilt historical executables: build all targets before a full legacy installation.
 
 ## Python and Pyable
@@ -91,5 +91,5 @@ SVF integration/adjoints and inverse consistency remain CPU components. Per-cont
 caps do not reserve whole-process RAM/VRAM. See [hybrid execution](hybrid_execution.md).
 
 Development tests may set `-DMPLUS_PYABLE_SOURCE=/path/to/current/pyable` to test this
-checkout rather than an unrelated installed Pyable version. Final full builds,
-CTest and wheel installation are owner-run via the release-candidate handoff.
+checkout rather than an unrelated installed Pyable version. Owner full builds, CTest and isolated wheel installation passed for the recorded
+Linux environment; see the completed candidate owner review.

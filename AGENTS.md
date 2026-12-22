@@ -274,3 +274,24 @@ confirmed blocking defects; fix those with short reproducers. CUDA NGF remains
 experimental; SVF/new physical terms remain CPU; no global topology guarantee.
 Do not merge, tag or publish before final owner approval. Earlier pending-feature
 and routine milestone-wait text is historical and superseded by this status.
+
+
+## Completed owner RC review — 2026-12-22
+
+Owner all-target CPU/GPU builds, CTest36/36 and38/38, isolated wheel build/install/
+import PASS. Frozen framework33/34 original process successes, artifact hashes
+verified; no successful registration repeated. Failed rollback fixture omitted
+refine on its second regularized B-spline stage; generator corrected,0.452s
+targeted phantom check PASS with explicit audited fallback. Legacy GD quality
+FAIL (42.33% folds,19.776mm RMS,2251.7s); report-only QC correctly flags rejection.
+Huber/Charbonnier/MIND line-search failure at iteration0 leaves recovery unvalidated;
+passing derivatives and process exit must not be presented as quality acceptance.
+Small-phantom CUDA mapping parity PASS; MI slower and host RAM higher. NGF remains
+experimental due prior real-image failures. Debug maps bitwise invariant,8 frames;
+calibration real workflow completed but selected coarse result is not clinical
+accuracy validation. See core docs/v21_owner_validation_review.md and structured
+review under runs/reviews/v21-framework-rc-01. No new tuning campaign, GD reruns or
+patient experiments. New-metric recovery is an unresolved release-scope/quality
+gate: diagnose confirmed defects with short tests or retain as explicitly
+experimental by owner decision. No unrestricted release approval or publication.
+This completed review supersedes older owner-run-pending status.

@@ -28,5 +28,6 @@ Dixon process execution does not accept its known compression/folding.
 
 See [candidate audit and owner commands](v21_release_candidate.md),
 [installation](installation_v21.md), [license/attribution](../THIRD_PARTY_NOTICES.md)
-and component documents. Full regression/wheel/framework validation is prepared,
-not executed by the agent. Do not merge, tag or publish before owner approval.
+and component documents. Owner full regression/wheel checks passed. Framework review is a partial pass: the
+legacy GD quality failure and stationary new-metric line-search failures remain
+explicit acceptance gaps; see [owner review](v21_owner_validation_review.md). Do not merge, tag or publish before owner approval.

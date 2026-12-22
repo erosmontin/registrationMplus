@@ -1,0 +1,107 @@
+{
+  "date": "2026-12-22",
+  "status": "partial_pass_release_quality_review_open",
+  "frozen_source_commit": "e2d3b6f4718ddd67a3ef1e917f9a31a419f7588a",
+  "frozen_artifact_hashes": "verified",
+  "regression": {
+    "status": "completed",
+    "cpu_ctest": {
+      "passed": 36,
+      "total": 36,
+      "seconds": 79.38
+    },
+    "cuda_ctest": {
+      "passed": 38,
+      "total": 38,
+      "seconds": 102.45
+    },
+    "all_targets_cpu_cuda": "pass",
+    "wheel_build_install_import": "pass",
+    "wheel_sha256": "d4203c4a2a2eac03095f86bdd147dc8d8b751fefa25983df96db87df27c466f3"
+  },
+  "cpu_cuda_pairs": {
+    "mse": {
+      "cpu_registration_and_qc_seconds": 0.6197719740011962,
+      "cuda_registration_and_qc_seconds": 0.2757386619996396,
+      "ratio_cpu_over_cuda": 2.247678905477558,
+      "outer_wall_ratio_cpu_over_cuda": 1.5008995737452475,
+      "cpu_peak_rss_mb": 153.1875,
+      "cuda_peak_rss_mb": 219.27734375,
+      "mapping_max_mm": 4.513135115726819e-14
+    },
+    "mi": {
+      "cpu_registration_and_qc_seconds": 0.4317431329982355,
+      "cuda_registration_and_qc_seconds": 0.590795119998802,
+      "ratio_cpu_over_cuda": 0.7307831740368996,
+      "outer_wall_ratio_cpu_over_cuda": 0.8900342832761596,
+      "cpu_peak_rss_mb": 149.55078125,
+      "cuda_peak_rss_mb": 212.13671875,
+      "mapping_max_mm": 3.8248039158142014e-11
+    },
+    "nmi": {
+      "cpu_registration_and_qc_seconds": 1.7748828580006375,
+      "cuda_registration_and_qc_seconds": 1.0464896320045227,
+      "ratio_cpu_over_cuda": 1.696034823203071,
+      "outer_wall_ratio_cpu_over_cuda": 1.563291113542209,
+      "cpu_peak_rss_mb": 197.7734375,
+      "cuda_peak_rss_mb": 211.94140625,
+      "mapping_max_mm": 8.591472478985659e-13
+    },
+    "ngf": {
+      "cpu_registration_and_qc_seconds": 0.34154112699616235,
+      "cuda_registration_and_qc_seconds": 0.24338864099991042,
+      "ratio_cpu_over_cuda": 1.4032747197774444,
+      "outer_wall_ratio_cpu_over_cuda": 1.202880286624432,
+      "cpu_peak_rss_mb": 150.0234375,
+      "cuda_peak_rss_mb": 212.25390625,
+      "mapping_max_mm": 1.5423647252788437e-13
+    }
+  },
+  "rollback_fixture_correction": {
+    "original_failure": "second regularized B-spline stage omitted refine/approximate initializer",
+    "source_fix": "initializer=refine on same-grid second stage",
+    "status": "pass",
+    "targeted_seconds": 0.43499476100259926,
+    "fallbacks": [
+      "rollback from stage_1:test to last acceptable checkpoint: anatomical criteria rejected stage_1:test"
+    ],
+    "evidence": "build-v21-validation/owner-rc-rollback-correction.json"
+  },
+  "blockers_or_acceptance_gaps": [
+    "Huber/Charbonnier/MIND fixture line-search failures with essentially identity maps: successful registration recovery not validated; no new derivative defect established",
+    "Legacy GD configuration unacceptable (42.33% folds,19.78mm RMS,2251.7s); no matched historical run to establish a new regression",
+    "Unrestricted release quality approval withheld; owner scope/results decision required"
+  ],
+  "limits": [
+    "single-run timings are exploratory",
+    "CUDA RAM higher; MI slower",
+    "small-phantom NGF parity does not waive real-image NGF failure",
+    "calibration selected acceptable coarse profile but unchanged coarse label Dice does not establish accuracy improvement",
+    "report-only QC correctly reports GD rejection while returning the map",
+    "no completed owner registration repeated; only corrected failed rollback fixture rerun,0.45s",
+    "no merge/tag/publication"
+  ],
+  "saved_map_additional_checks": {
+    "bspline_mse_cpu / debug_snapshots": {
+      "exact": true,
+      "maximum_mm": 0.0
+    },
+    "hybrid_multi_image_cpu / hybrid_multi_image_cuda": {
+      "exact": false,
+      "maximum_mm": 7.799425398954417e-14
+    },
+    "tissue_rigidity_cpu / tissue_rigidity_hybrid": {
+      "exact": false,
+      "maximum_mm": 8.89287949701369e-15
+    },
+    "bspline_ngf_precomputed_cpu / bspline_ngf_precomputed_cuda": {
+      "exact": false,
+      "maximum_mm": 2.5219419200973697e-15
+    },
+    "debug_frames": {
+      "frames": 8,
+      "termination": "termination",
+      "warnings": []
+    }
+  }
+}
