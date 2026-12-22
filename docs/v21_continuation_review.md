@@ -85,3 +85,12 @@ be unsuitable for unmatched intensities. Its budget is auxiliary, not total RAM.
 The Python-only wheel does not bundle `mplus-debug`; install the native visualization
 component separately. Final full build/package review and owner gates precede release.
 Nothing has been merged, tagged or published.
+
+
+The scoped implementation is locally committed, and the six-job
+`v21-compute-history-01` handoff is prepared and hash-verified without execution.
+Run its `run.sh` independently when ready; see
+[owner commands and pinned provenance](computational_owner_validation.md).
+Both earlier frozen protocols remain unchanged. Current-source full packaging/suites
+and changed-policy recovery remain pending; optional transformation experiments are
+deferred. This is the owner review boundary, not release approval.

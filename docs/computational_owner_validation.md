@@ -1,5 +1,15 @@
 # Affected computational validation handoff
 
+Prepared and hash-verified, not executed: `v21-compute-history-01` (six synthetic jobs,
+26 immutable files). Source commit `30e2156`; the pinned plan fingerprint is in
+[the structured handoff record](validation/v21_compute_history_handoff.json).
+Owner command (resumable; completed jobs retained):
+
+```sh
+/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/run.sh
+```
+
+
 The two existing frozen protocols remain unchanged and ready for independent owner
 execution: `v21-corrective-rc-02` and `v21-metric-optimizer-01`. Neither was rebuilt,
 run or polled during this work.
@@ -36,3 +46,20 @@ Equivalent monitoring/history maps must match the reference. Changed sampling an
 stopping require independent recovery/anatomical acceptance; a faster bad deformation
 fails. Existing CPU/CUDA NGF trajectory limitations are unaffected. No completed
 Dixon/Oxford job or previous numerical audit belongs to this protocol.
+
+
+Current-source full suites and packaging remain a separate final owner release gate.
+The existing preparation utility can pin that gate when the owner is ready; preparation
+itself runs no builds/tests. Use a fresh output directory and keep the pinned checkout
+unchanged until it finishes:
+
+```sh
+/data/softwares/installations/miniconda/envs/able/bin/python \
+  examples/validation/v21_regression_handoff.py prepare \
+  --output /data/PROJECTS/mplus-regression/runs/handoffs/v21-final-package-02 \
+  --cpu "$PWD/build-v21-cpu-gate" --gpu "$PWD/build-v21-gpu" \
+  --pyable /data/PERSONALPROJECTS/myPackages/pyable
+```
+
+This command is supplied for later owner use; no additional full suite or package
+batch was launched or prepared over the already completed historical gate.

@@ -1,0 +1,24 @@
+{
+  "status": "prepared_hash_verified_not_executed",
+  "source_commit": "30e21564f804ebe792cad9f76d3590863ebf06aa",
+  "protocol": "computational_efficiency",
+  "directory": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01",
+  "owner_command": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/run.sh",
+  "plan_sha256": "03f8b40055911319b606af38f400c14089603edb68f67011e49356bcb334f4e1",
+  "immutable_files_verified": 26,
+  "jobs": [
+    "compute_reference",
+    "compute_monitor",
+    "compute_motion_stop",
+    "compute_anatomical",
+    "compute_history",
+    "compute_anatomical_hybrid"
+  ],
+  "job_timeout_seconds": 120.0,
+  "registrations_executed_by_agent": 0,
+  "preserved_existing_protocols": [
+    "v21-corrective-rc-02",
+    "v21-metric-optimizer-01"
+  ],
+  "scope": "new affected-only synthetic sampling/stopping/history validation; independent recovery and GPU integration pending"
+}

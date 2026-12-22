@@ -1,5 +1,22 @@
 # Mplus v2.1 development roadmap
 
+### Frozen computational owner handoff — prepared, not executed
+
+`v21-compute-history-01` contains six affected-only synthetic profiles and 26
+verified immutable files, pinned to implementation commit `30e2156`. It compares
+reference, report-only motion, optional stopping, anatomical sampling, optional
+hybrid sampling and history/offline rendering. Completed jobs resume without a
+registration subprocess; comparison JSON/CSV/Markdown preserve caps and failures.
+Owner command: `/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/run.sh`.
+Both earlier frozen protocols remain untouched. No owner batch, patient registration
+or full suite was executed. Changed-policy quality/GPU integration and final
+current-source packaging remain owner release gates; do not merge/tag/publish.
+See `docs/computational_owner_validation.md` and
+`docs/validation/v21_compute_history_handoff.json`. Independent scoped implementation
+is complete; retain optional transformation experiments as deferred and do not
+restart accepted numerical work or performance repetitions while owner gates pend.
+
+
 ### Offline/efficiency integration — targeted interfaces pass; owner gates pending
 
 Affected CUDA-enabled module, modern CLI and native renderer builds pass. Tiny
@@ -99,7 +116,7 @@ This section sets the working order. Earlier status entries below preserve evide
 
 **Current continuation** — Milestone 0 and scoped measured efficiency, optional frozen
 sampling, accepted-step monitoring/stopping and explicit bounded calibration probes
-are implemented. Reuse their targeted evidence. Finish the affected-only handoff and
+are implemented. Reuse their targeted evidence. The affected-only handoff is prepared; proceed to
 final owner release review; do not restart accepted RC-O work or local timing.
 Changed-policy recovery/GPU integration and current-source full packaging/suites
 remain owner validation. Optional transformation experiments are deferred. The
