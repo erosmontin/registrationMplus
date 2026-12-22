@@ -1,6 +1,48 @@
 # Mplus v2.1 development roadmap
 
-## Final milestone RC-O — metric composition and optimizer interoperability
+## Final sequence for v2.1 and the longitudinal pilot
+
+This section sets the working order. Earlier status entries below preserve evidence and historical decisions. Keep the existing RC-O scope and agent rules for the current iteration. Later implementation proposals are planning items. Preserve v2.0, current defaults, CLI/JSON, Nanobind and Pyable behavior. Keep the simple two-image path.
+
+**Next agent iteration** — Finish the outstanding RC-O work below and establish where time goes. Read saved corrective results first. Mark missing owner evidence pending. Use one small deterministic known-warp phantom with a supported mixed objective (MI + MSE, add NGF and labels where compatible). Record resolved settings, seed, actual backend, accepted steps, total evaluations including rejected trials, stop reason, mapping error in mm and sampled folding. Time transform evaluation, interpolation, metric and derivative work, transfers, QC and snapshot I/O separately where possible. Record total wall time including final warp, peak RSS and GPU memory with measurement scope. Report the largest measured cost and optimize that first. Do not start another optimizer catalogue or rerun patients.
+
+### 1. Numerical reliability and stage composition
+
+- Reconcile GD runtime/folding, Huber, Charbonnier and MIND line-search failures with saved boundary fixes. Separate targeted derivative passes from recovery and topology evidence. Keep unresolved configurations experimental and out of automatic selection.
+- Finish the RC-O compatibility matrix. Distinguish weighted sum, normalized gradient, adaptive reference and fixed per-level balancing. Freeze scales for value and gradient calls. Keep independent derivative overrides explicitly approximate. Prefer native ITK where compatible.
+- Use the common stage pipeline for repeated rigid, similarity, affine and residual B-spline or SVF steps. Treat symmetry as a strategy on supported stages. Verify transform order with noncommuting transforms, fixed-to-moving physical coordinates, inverse behavior and rollback. Resample original data for output. Consolidate multilevel affine only after matching its initialization, pyramid, optimizer settings and outputs. Keep a thin compatibility entry point if needed.
+
+### 2. Four speed improvements, measured separately
+
+1. **Shared evaluation.** Reuse transformed points, basis weights, interpolation and gradients only for equivalent geometry, image, samples, transform state, interpolation, derivative and boundary rules. Preserve warp-then-gradient NGF. Invalidate on trial changes, rollback and level transitions. Reuse device buffers and measure transfer overhead.
+2. **Sparse derivatives.** Prefer local B-spline support and implicit histogram accumulation where validated. Estimate allocations before work, including thread copies and concurrent GPU contexts. Keep the selected MI estimator unchanged when comparing implementations.
+3. **Adaptive sampling.** Extend existing stratified and gradient sampling with optional ROI boundaries and residuals from the previous accepted stage. Retain whole-domain coverage. Separate pyramid spacing, knot spacing and sample count. Freeze seeded points during each optimization phase. Document objective changes or apply appropriate sampling corrections. Compare on a common independent evaluation grid. Check dense metrics separately for actual savings.
+4. **Adaptive stopping.** Track per-term progress, gradient norms and conflicts, physical motion and repeated reversals on accepted steps. Start in report-only mode. Test opt-in early stopping against the same quality criteria. Change weights or samples only at explicit checkpoints with fresh optimizer history and comparable validation scores. Preserve anatomical safeguards. Defer Lyapunov experiments.
+
+For equivalent optimizations require value, derivative and mapping parity within established tolerances. For changed objectives require independent recovery and anatomy checks. Compare time to matched quality including setup and retries. Keep gains specific to the measured hardware. CUDA NGF remains experimental until trajectory parity passes.
+
+### 3. Make debug images a deliverable
+
+Extend the existing adaptive snapshots, index.json, NIfTI fields and GIF utility (docs/adaptive_debug.md). Verify historical BMP layout and provide numbered BMP export from saved snapshots where missing. Use consistent planes, intensity windows, geometry and grid across levels. Keep clean frames and optional annotated copies. Support fixed cadence and adaptive capture with start, level changes, meaningful motion, stalls, rejected stages, rollback and final accepted transform. Label rejected previews separately. Record trigger, timing, backend and available per-term diagnostics. Respect frame and memory budgets. Retain level-only capture where accepted iterations are unavailable. Verify identical optimizer trajectory with capture on/off and report overhead. Use a synthetic animation for review.
+
+### 4. Bounded transformation experiments
+
+- **Automatic stage choice.** At coarse resolution compare stopping with short translation, rotation about a defined center, rigid and similarity probes. Allow scale only when appropriate. Use the same validation points, physical scales, quality guards and total budget. Prefer the simplest meaningful gain. Escalate to affine or nonrigid only with supporting evidence. Log rejected candidates and return a replayable plan.
+- **ROI-driven polyrigid initialization.** First test two synthetic structures with different known rigid motions. Fit independent residual poses using matched masks after global alignment. Compare with global-only initialization. Evaluate smooth velocity blending with the existing SVF pathway, checking interior rigidity, joint clearance, interface folding and inverse error. Reject unsafe blends. Handle missing labels explicitly. For Dixon C-5/C-6, 1 is acetabulum and 2 femur. Allow intersubject shape differences. Report guidance-label overlap separately from independent accuracy.
+- Keep both experiments opt-in and outside the required v2.1 release gates. Promote only after evidence of benefit. Avoid delaying the longitudinal pilot.
+
+### 5. Calibration, owner validation and release
+
+Reuse the bounded calibrator. Compare only validated optimizer, metric, sampling, stage and backend combinations under explicit time and memory limits. Include probing cost. Save resolved JSON, actual execution, quality, rejected attempts and the best accepted checkpoint. Report failure if none qualifies.
+
+- Agent uses only affected short native tests and tiny synthetic fixtures. Reuse compatible evidence. No patient runs, polling or routine full builds by the agent.
+- Prepare one resumable owner handoff with immutable inputs and configuration hashes, per-job status, logs, JSON/CSV and a concise report. Run affected comparisons separately and together. Include one Dixon C-5/C-6 multilevel example with a water-only control, water/fat channels, rollback and BMP review. Limit final Oxford checks to FT1025 and FT1054. Skip unchanged completed jobs. Identify unavailable historical comparisons explicitly.
+- Review full builds, CPU/GPU tests, wheel, Pyable, transform replay, documentation, attribution and known limitations once at release. Distinguish completion, convergence, accuracy and topology. No automatic merge, tag or publication.
+- Next scientific milestone is longitudinal interpolation with a known intermediate phantom and a held-out real time point where available. Separate anatomical motion from appearance change.
+
+---
+
+## RC-O — metric composition and optimizer interoperability
 
 Owner-authorized final scope (2026-12-22). This supersedes earlier feature-freeze
 restrictions only for the work below; no unrelated algorithms/features are authorized.
