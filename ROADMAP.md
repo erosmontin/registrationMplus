@@ -52,8 +52,8 @@ further changes. Evidence: `docs/validation/v21_shared_support.json`.
 
 Deliver a reliable, fast and easy-to-use medical image registration package that a
 new researcher can install and use with two images, without expert parameter tuning.
-The autoconfigurator and anatomical ROI-guided registration/fallback are central
-release capabilities. Preserve frozen v2.0, existing explicit configurations and
+The autoconfigurator, ROI-first anatomical initialization and anatomical
+registration/fallback are central release capabilities. Preserve frozen v2.0, existing explicit configurations and
 scientific defaults. Expose one shared implementation through CLI/JSON, Nanobind
 and Pyable. The new automatic workflow may select documented, validated presets
 and safeguards explicitly.
@@ -69,7 +69,7 @@ automatic selection.
 | Priority | Capability | Acceptance for v2.1 |
 | --- | --- | --- |
 | P0 | Autoconfigurator | Simple image-only and optional ROI-guided workflow; bounded time/memory; useful compatible configuration and replayable JSON; explain outcome and failures |
-| P0 | Anatomical registration and fallback | Corresponding ROI-to-ROI alignment using current label/distance objectives; explicit anatomy and deformation checks; return the best acceptable checkpoint or clear failure |
+| P0 | ROI-first initialization, anatomical registration and fallback | Prefer validated paired-ROI initialization in automatic mode; use current label/distance objectives, explicit anatomical and deformation checks, and return the best acceptable checkpoint or clear failure |
 | P0 | Numerical and execution reliability | Correct physical composition, compatible metrics/derivatives/optimizers, repeatable sampling, trustworthy status; validated CPU and selected CUDA/hybrid paths |
 | P1 | Speed and memory | Reuse shared computations where measured benefit warrants it; sparse local-support and implicit derivatives where needed; conservative automatic backend placement |
 | P1 | Usable visualization | Installed offline mplus-debug, complete composed history, historical BMP export and animation, no debug rendering in optimization |
@@ -98,10 +98,30 @@ registration engine or tuning framework.
   physical geometry and image/mask association. Do not infer anatomical identities
   from integer labels. Handle missing labels explicitly. For the known Dixon pair,
   label 1 is acetabulum and label 2 femur.
-- Expose ROI-only alignment using the existing signed-distance/label objective and
-  native rigid/similarity/affine stages where appropriate. Reuse this as an optional
-  anatomical initialization or a candidate/reference for the autoconfigurator.
-  Allow combined image and label refinement and existing tissue-aware priors.
+- **ROI-first initialization is required in automatic mode.** If valid corresponding
+  fixed/moving ROIs are available, prefer an anatomical initializer over image-only
+  initialization. Respect an explicitly supplied initial transform or initialization
+  strategy; retain existing explicit configuration defaults. With no usable paired
+  ROIs, or if the anatomical candidate fails its checks, use the documented
+  image-based geometry/intensity initializer and report why. Do not silently trust
+  inconsistent masks or confusing anatomical orientations.
+- Start cheaply in physical coordinates: use corresponding per-label centroids and
+  suitably weighted moments to propose translation and, only when sufficiently
+  constrained, proper rigid orientation. Avoid treating ambiguous or degenerate
+  principal axes as reliable rotations, reflections or unsupported scaling; use
+  conservative candidates and compare their anatomical quality. Use the existing
+  signed-distance/label objective for a bounded coarse ROI-only rigid refinement
+  (similarity/affine only where justified). Keep label correspondence explicit;
+  avoid unintentional dominance by large labels. Reuse native geometry and transform
+  APIs rather than implementing a second registration engine.
+- Validate the proposed initializer against an appropriate simpler/image-based
+  reference using overlap, surface distances and plausible physical motion. Compose
+  the accepted initializer before image or image-plus-label refinement in the
+  correct fixed-to-moving physical mapping convention; do not repeatedly resample
+  the original moving image. Retain the evaluated anatomical state as a possible
+  fallback checkpoint if it passes the acceptance policy. Allow existing tissue-aware
+  priors during subsequent refinement. An initialization score is not proof of
+  registration accuracy.
 - Establish an explicitly evaluated acceptable checkpoint before risky refinement
   where feasible. Compare accepted and proposed stages with consistent quality
   criteria, including per-ROI Dice and surface distances in mm (ASSD/HD95), shape,
@@ -119,9 +139,11 @@ registration engine or tuning framework.
   shape differences and absent or unreliable ROIs must not imply exact rigidity.
   Sampled positive Jacobians do not establish global topology.
 - Verify the existing native rollback evidence first. Add only missing small
-  tests for ROI-only recovery, mixed guidance, missing/empty labels and rejection
-  returning the accepted composed map. Use a small image-only example without ROIs
-  as the corresponding ordinary workflow test.
+  tests for ROI-first initialization with known physical motion and differing image
+  grids, ambiguous or invalid ROI fallback, explicit initial-transform precedence,
+  ROI-only recovery, mixed guidance and rejection returning the accepted composed
+  map. Reuse existing checks and combine cases in a tiny phantom rather than
+  creating a large matrix. Include the ordinary image-only workflow.
 
 #### 2. Autoconfigurator as the main user entry point
 
@@ -133,7 +155,9 @@ registration engine or tuning framework.
   wherever possible. Avoid exposing many new flags.
 - Use finite seeded low-resolution probes and progressive refinement within a
   stated total calibration budget, including candidate setup, evaluation and
-  failed attempts. Preserve bounded candidate counts and conservative memory
+  failed attempts. Include ROI-first initialization and any fallback probe in
+  the same budget; reuse an accepted initializer across calibration candidates
+  with matching inputs and settings. Preserve bounded candidate counts and conservative memory
   accounting. Clearly distinguish the calibration budget from the subsequent
   full registration runtime; do not promise an unmeasured execution time or
   global optimum.
@@ -151,7 +175,9 @@ registration engine or tuning framework.
   before ranking. Use the robust accepted simpler/ROI-guided state if a refinement
   fails. Keep CUDA NGF and unvalidated optimizer/metric combinations out of auto.
 - Return a reusable resolved JSON configuration, original input geometry and
-  provenance, selected and rejected candidates, actual backend, quality, stop
+  provenance, selected initialization strategy and actual initial transform (or
+  reproducible transform reference), reasons for any initialization fallback,
+  selected and rejected candidates, actual backend, quality, stop
   reasons, time/memory evidence and fallback outcome. Record failure explicitly
   if no candidate passes the documented criteria. Keep normal registration
   and direct expert configuration available without calibration.

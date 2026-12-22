@@ -60,14 +60,26 @@ researchers, with automatic configuration and anatomical fallback at its center.
    completed RC-O, offline history and sparse-support work. Finish a small
    in-progress change safely, then investigate the current calibration, ROI
    label-distance, quality and rollback implementations. Enable a simple image-only
-   workflow and optional paired-ROI guidance. Reuse existing label-distance
-   objectives for ROI-only alignment, anatomical initialization and image-plus-ROI
-   refinement. Validate paired labels and geometry. Evaluate candidate quality
+   workflow and optional paired-ROI guidance. Make ROI-first initialization the
+   preferred automatic strategy whenever valid corresponding fixed/moving ROIs
+   exist. Explicit initial transforms and strategy overrides take precedence;
+   unchanged explicit configurations retain their defaults. Validate paired
+   labels, support, physical geometry and correspondence. Propose cheap physical
+   centroid/moment alignment, constrain orientation to proper reliable rotations,
+   and use bounded coarse ROI-only rigid refinement through existing label-distance
+   metrics. Do not trust ambiguous axes or allow large labels to dominate by
+   accident. Compare with a simpler/image-based reference and use the validated
+   ROI candidate if acceptable; otherwise fall back to documented image-based
+   initialization with a reason. Compose the chosen initializer before subsequent
+   image or image-plus-ROI refinement without repeatedly resampling the original
+   moving image. Keep an accepted ROI state as a rollback candidate. Evaluate candidate quality
    using documented ROI/anatomical and deformation criteria when available.
    Restore the exact last/best accepted composed map after rejection, including
    both directions for symmetric registration. If no state is acceptable, report
    failure, never a silent success. Keep guidance-label scores distinct from
-   independent accuracy.
+   independent accuracy. Add only missing targeted tiny-phantom checks for known
+   physical alignment and different grids, missing/ambiguous ROI fallback, and
+   explicit override precedence. Reuse prior rollback tests.
 2. **Consolidate the existing bounded calibrator as the main user workflow.**
    Expose a small number of understandable speed/quality presets or a time budget,
    optional ROIs, and expert overrides. Select from validated metric/weight,
@@ -75,8 +87,11 @@ researchers, with automatic configuration and anatomical fallback at its center.
    profiles within finite time, candidate and memory budgets. Avoid exhaustive
    searches. Screen acceptance before ranking. Report unavailable ROI measures,
    rejected candidates, actual backend, stop reasons and fallback. Return reusable
-   resolved JSON and quality/resource evidence. Include probe overhead and
-   distinguish calibration from full registration time. Do not claim the global
+   resolved JSON and quality/resource evidence, including initializer selection,
+   actual transform or reproducible reference, QC and reasons for fallback. Charge
+   initialization to the calibration budget and reuse valid initializers across
+   compatible candidates. Include probe overhead and distinguish calibration from
+   full registration time. Do not claim the global
    optimum. Keep explicit registration defaults unchanged and experimental
    configurations out of automatic selection.
 3. **Measured computational efficiency.** Preserve existing profile evidence,
