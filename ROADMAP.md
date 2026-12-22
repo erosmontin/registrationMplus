@@ -1,5 +1,19 @@
 # Mplus v2.1 development roadmap
 
+### Optional continuation after a rejected stage — targeted native check
+
+Owner requested that a rejected stage be skipped so subsequent independent stages
+can try the last acceptable map. `continue_after_rejection` is opt-in and leaves
+the default stop policy intact. Every later stage is checked against the same
+quality criteria; rejection/rollback reports and attempted-stage diagnostics remain
+visible. Joint symmetric/bidirectional runs remain atomic. The tiny native test
+verifies rejection, exact restoration, later acceptance and report retention; no
+patient registration was run. `real_simple.json` explicitly enables the option.
+The GPU-enabled CLI was rebuilt and the updated JSON passed a dry run. The
+Python extension requires a rebuild to use this option. No GPU/patient run was
+performed. See `docs/anatomical_safeguards.md`.
+
+
 ### Full-resolution Dixon owner review — rollback pass, deformable quality pending
 
 All four jobs completed and 21 frozen fingerprints match. Every returned map was

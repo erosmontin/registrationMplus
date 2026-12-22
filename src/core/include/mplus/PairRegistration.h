@@ -246,7 +246,7 @@ private:
     const auto & stages=Base::GetStages();const std::size_t count=atomic?1:stages.size();
     for(std::size_t i=0;i<count;++i)
     {
-      PairRegistration child;auto configuration=settings;configuration.quality.enabled=false;configuration.quality.rollback=false;configuration.quality.preserveROIQuality=false;configuration.quality.rejectOptimizerFailures=false;configuration.computeInverse=false;
+      PairRegistration child;auto configuration=settings;configuration.quality.enabled=false;configuration.quality.rollback=false;configuration.quality.preserveROIQuality=false;configuration.quality.continueAfterRejection=false;configuration.quality.rejectOptimizerFailures=false;configuration.computeInverse=false;
       child.SetDebugObserver(Base::GetDebugObserver());child.backwardDebug=backwardDebug;
       child.SetPairSettings(configuration);child.SetFixedImage(fixed);child.SetMovingImage(moving);child.SetFixedLabels(fixedLabels);child.SetMovingLabels(movingLabels);
       child.SetRegularizationWeights(forwardWeights);child.SetRegularizationLabels(forwardLabels);child.SetBackwardRegularizationWeights(backwardWeights);child.SetBackwardRegularizationLabels(backwardLabels);
@@ -263,9 +263,11 @@ private:
         for(auto & r:candidate.backwardReports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.backwardReports.push_back(r);}
         if(Base::GetDebugObserver()){if(candidate.transform)Base::GetDebugObserver()(candidate.transform,checkpoint,0,0,NAN,"rejected_stage",{{"rejected",true},{"reason",failure}});Base::GetDebugObserver()(accepted.transform,checkpoint,0,0,NAN,"rollback",{{"reason",failure}});}
         if(backwardDebug&&accepted.backward){if(candidate.backward)backwardDebug(candidate.backward,checkpoint,0,0,NAN,"rejected_stage",{{"rejected",true},{"reason",failure}});backwardDebug(accepted.backward,checkpoint,0,0,NAN,"rollback",{{"reason",failure}});}
-        accepted.fallbacks.push_back("rollback from "+checkpoint+" to last acceptable checkpoint: "+failure);break;
+        accepted.fallbacks.push_back("rollback from "+checkpoint+" to last acceptable checkpoint: "+failure);
+        if(settings.quality.continueAfterRejection && !atomic && i+1<count)continue;
+        break;
       }
-      if(i && !atomic){candidate.reports.insert(candidate.reports.begin(),accepted.reports.begin(),accepted.reports.end());candidate.fits.insert(candidate.fits.begin(),accepted.fits.begin(),accepted.fits.end());}
+      if(i && !atomic){candidate.reports.insert(candidate.reports.begin(),accepted.reports.begin(),accepted.reports.end());candidate.fits.insert(candidate.fits.begin(),accepted.fits.begin(),accepted.fits.end());candidate.fallbacks.insert(candidate.fallbacks.begin(),accepted.fallbacks.begin(),accepted.fallbacks.end());}
       accepted=std::move(candidate);haveAccepted=true;
     }
     if(!haveAccepted)throw std::runtime_error("quality rollback: no acceptable transformation");

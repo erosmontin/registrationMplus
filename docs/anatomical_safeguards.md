@@ -30,3 +30,14 @@ exact recovery of the accepted map, preserved returned-state provenance and reta
 rejected attempts. Existing strict rollback/joint tests are reused as prior evidence.
 The actual cap text from the owner batch is checked against real failure text; no
 optimizer parameters or quality thresholds are tuned to make it pass.
+
+`continue_after_rejection` is an optional setting (default `false`) under
+`registration.deformation_quality`. When true in independent staged registration,
+a rejected stage is recorded and discarded; the next stage starts from the last
+accepted complete transformation. Later stages still undergo the same quality
+checks and may also be rejected. No rejected transformation is used as input.
+Symmetric/bidirectional registration is assessed as one atomic joint operation and
+cannot skip individual stages. Initialization must pass or the run still fails.
+Unexpected exceptions remain errors; this option only covers existing quality or
+optimizer rejection and guarded SVF failures. The option does not retry an
+optimizer or guarantee a B-spline result.

@@ -9,7 +9,7 @@ namespace mplus
 // Optional post-optimization acceptance gate. Never alters the objective or a step.
 struct DeformationQualitySettings
 {
-  bool enabled=false,reject=true,rollback=false,rejectOptimizerFailures=false,preserveROIQuality=false;
+  bool enabled=false,reject=true,rollback=false,rejectOptimizerFailures=false,preserveROIQuality=false,continueAfterRejection=false;
   std::map<short,TissueQualityCriteria> tissues;
   double minimumJacobian=-1e30,maximumMeanStrain=1e30,minimumMappedFraction=0;
   double spacingMM=4,jacobianStepMM=.01,maximumFoldFraction=0;
@@ -19,6 +19,7 @@ struct DeformationQualitySettings
   {
     for(const auto & [label,t]:tissues){if(label==0)throw std::invalid_argument("quality tissue label must be nonzero");t.Validate();}
     if(preserveROIQuality&&(!rollback||tissues.empty()))throw std::invalid_argument("preserve_roi_quality requires rollback and explicit tissue criteria");
+    if(continueAfterRejection && !rollback)throw std::invalid_argument("continue_after_rejection requires quality rollback");
     if(rollback && (!enabled || !reject))throw std::invalid_argument("quality rollback requires enabled/reject true");
     if(!std::isfinite(minimumJacobian)||!std::isfinite(maximumMeanStrain)||maximumMeanStrain<0)throw std::invalid_argument("invalid global Jacobian/strain criterion");
     const auto fraction=[](double x){return std::isfinite(x)&&x>=0&&x<=1;};

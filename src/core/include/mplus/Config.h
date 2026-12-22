@@ -717,7 +717,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     {
       detail::Object q(r.At("deformation_quality"),r.Path("deformation_quality"));
       auto & s=config.registration.quality;
-      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("rollback",s.rollback);q.Get("reject_optimizer_failures",s.rejectOptimizerFailures);q.Get("preserve_roi_quality",s.preserveROIQuality);q.Get("spacing_mm",s.spacingMM);
+      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("rollback",s.rollback);q.Get("reject_optimizer_failures",s.rejectOptimizerFailures);q.Get("preserve_roi_quality",s.preserveROIQuality);q.Get("continue_after_rejection",s.continueAfterRejection);q.Get("spacing_mm",s.spacingMM);
       if(q.Has("tissues"))
       {
         const auto & entries=q.At("tissues");if(!entries.is_object())throw ConfigError("quality tissues must be an object");s.tissues.clear();
@@ -916,7 +916,7 @@ inline Json QualityJson(const DeformationQualitySettings & s)
     {"minimum_dice",c.minimumDice},{"maximum_hd95_mm",c.maximumHD95MM},{"maximum_assd_mm",c.maximumASSDMM},
     {"minimum_volume_ratio",c.minimumVolumeRatio},{"maximum_volume_ratio",c.maximumVolumeRatio},{"maximum_shape_change",c.maximumShapeChange},
     {"minimum_jacobian",c.minimumJacobian},{"maximum_fold_fraction",c.maximumFoldFraction},{"maximum_mean_strain",c.maximumMeanStrain}};
-  return {{"minimum_mapped_fraction",s.minimumMappedFraction},{"minimum_jacobian",s.minimumJacobian},{"maximum_mean_strain",s.maximumMeanStrain},{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"reject_optimizer_failures",s.rejectOptimizerFailures},{"preserve_roi_quality",s.preserveROIQuality},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
+  return {{"minimum_mapped_fraction",s.minimumMappedFraction},{"minimum_jacobian",s.minimumJacobian},{"maximum_mean_strain",s.maximumMeanStrain},{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"reject_optimizer_failures",s.rejectOptimizerFailures},{"preserve_roi_quality",s.preserveROIQuality},{"continue_after_rejection",s.continueAfterRejection},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
     {"maximum_fold_fraction",s.maximumFoldFraction},{"bone_jacobian_floor",s.boneJacobianFloor},
     {"maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction},{"maximum_bone_mean_strain",s.maximumBoneMeanStrain},{"bone_labels",s.boneLabels}};
 }
