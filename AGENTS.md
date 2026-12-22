@@ -1,9 +1,101 @@
 # Mplus v2.1 development instructions
 
-## Final milestone RC-O — metric composition and optimizer interoperability
+## Current instructions — final v2.1 development sequence
 
-Owner-authorized final scope (2026-12-22). This supersedes earlier feature-freeze
-restrictions only for the work below; no unrelated algorithms/features are authorized.
+Follow the opening "Final sequence for v2.1 and the longitudinal pilot" in
+`ROADMAP.md`. This section is authoritative for scheduling, implementation scope,
+test budgets and continuation. The RC-O details and historical records below
+retain their value as evidence and technical guidance. When an earlier instruction
+conflicts with this sequence, use this section and the opening roadmap.
+
+### Work in this order
+
+1. **Numerical reliability and stage composition.** Finish RC-O, using existing
+   corrective results. Verify individual and composed gradients and named balancing
+   modes, native ITK optimizer compatibility, and common stage/pyramid composition.
+   Consolidate redundant multilevel affine code only after checking equivalent
+   geometry, initialization, settings and output. Keep the simple two-image API.
+2. **Computational efficiency.** Profile one existing small known-warp phantom
+   before adding optimizations. Implement in measured priority order: shared
+   equivalent transformation/interpolation calculations, sparse derivatives and
+   implicit histogram derivatives, adaptive sampling, and adaptive stopping.
+   Reuse existing implementations. Keep cached data keyed to the exact evaluation
+   state. Compare value/gradient/mapping parity for equivalent computations and
+   independent recovery/quality for changed objectives. Report end-to-end time,
+   memory and actual backend, including setup, transfers and final warp.
+3. **Convergence monitoring and debug images.** Reuse accepted-iteration histories
+   for per-metric progress, gradient norms/conflicts, motion and oscillation.
+   Start with report-only diagnostics and test optional early stopping. Change
+   samples, weights or optimizer settings only at compatible checkpoints, resetting
+   optimizer history when the objective changes. Preserve ROI safeguards.
+   Extend existing snapshots with historical BMP export, fixed/adaptive cadence,
+   consistent planes and display settings, meaningful events, rollback and final
+   accepted state. Export numbered clean frames and optional annotations. Bound
+   storage and measure trajectory invariance and overhead. Use existing NIfTI and
+   animation functionality. Level-only capture remains acceptable where native
+   optimizer events do not expose accepted iterations.
+4. **Transformation experiments.** Use common stages for bounded automatic
+   transformation selection. Investigate ROI-driven polyrigid initialization using
+   independent local rigid motions, smooth velocity blending and existing SVF
+   integration. Start with a two-structure synthetic phantom; check rigidity,
+   clearance, inverse error and interface Jacobians. These features are opt-in
+   experiments, not required release gates. Defer them or Lyapunov-based analysis
+   if they threaten completion of the reliable release.
+5. **Calibration and release.** Integrate validated options into the existing
+   budgeted calibrator. Persist the resolved replayable configuration, rejected
+   attempts and best acceptable checkpoint. Complete the final owner-run validation
+   and package/documentation review. Preserve frozen v2.0 and current defaults.
+
+Continue automatically through independent scoped work after each targeted check.
+Fix confirmed defects when they affect the current task. Prepare owner handoffs
+for expensive checks and mark those validations pending; continue independent
+work without waiting or polling. A pending gate does not authorize describing
+an unvalidated feature as accepted. Stop only for a genuine blocker or the
+final release decision. Commit small completed components locally and record
+the evidence and limitations in the roadmap. Do not merge, tag or publish.
+Keep experimental CUDA NGF and other insufficiently validated paths out of
+automatic preference. Do not introduce unrelated metrics or optimization campaigns.
+
+### Minimal testing and owner handoffs
+
+- Inspect saved manifests, logs, result files and existing native tests before
+  running anything. Reuse successful evidence whenever the tested implementation
+  and relevant configuration are unchanged. Do not repeat successful patient runs.
+- After a code change, build only the affected targets if practical and select
+  only the tests exercising that change. Use the existing tiny deterministic
+  synthetic phantom and relevant directional finite differences, transform
+  replay or interface checks. A roughly 30-second local test budget is the
+  normal target, not a reason to remove essential numerical assertions.
+- One short paired timing experiment is sufficient to screen an optimization.
+  Use at most three short repeats when variability warrants them. Record
+  evaluation counts, elapsed time and memory alongside recovery and Jacobians.
+  Do not claim a general speedup from a single workload.
+- No routine full CTest/Pyable suites, full rebuilds, exhaustive sweeps,
+  long stress tests, patient registrations or repeated Oxford validation.
+  If a necessary build or test is expensive, prepare it for owner execution
+  and continue independent work. Use existing builds and fixtures when valid.
+- Expensive validation belongs in resumable owner-run batches containing only
+  affected jobs, immutable resolved configurations and input fingerprints,
+  per-job deadlines/status, structured results and logs. Supply one copyable
+  command. Completed jobs resume/skip only when provenance matches. Do not
+  launch those batches, wait for them or poll them.
+- Final release validation runs the full CPU/GPU builds, relevant test suites,
+  wheel and installed Pyable checks once under owner control. Reuse prior
+  compatible results. Prepare one comprehensive Dixon C-5/C-6 multilevel
+  comparison including water/fat channels, adaptive options and BMP review.
+  Limit final Oxford checks to FT1025 and FT1054. No cohort-wide registration.
+  Report actual quality, performance, convergence and limitations separately.
+  Unresolved experimental configurations cannot count as release passes.
+- Keep regression-workspace and Pyable instructions aligned with these rules
+  when working in those checkouts. Preserve patient privacy and do not commit
+  data or generated patient images.
+
+---
+
+## RC-O details — metric composition and optimizer interoperability
+
+Owner directive (2026-12-22) for the first phase of the final sequence.
+The scope of subsequent phases is defined in the opening instructions.
 Preserve frozen v2.0, existing defaults, accepted implementations and saved results.
 Continue sequentially through independent components, commit locally, and do not
 merge, tag or publish. A preparation/documentation step is not a completion gate.
@@ -40,11 +132,10 @@ remain owner-run; do not launch/poll them. Existing corrective handoffs/results 
 preserved and not silently replaced or assumed completed.
 
 
-## Current owner strategy — feature completion before final audit
+## Historical owner strategy — feature completion before final audit
 
-This section is authoritative for v2.1 and supersedes conflicting historical
-milestone order, routine approval stops, v2.0 feature-freeze carryovers and earlier
-v2.2 deferrals below. Preserve the validated v2.0 branch and accepted work. Complete
+This section records the earlier feature-completion strategy. The opening
+instructions now govern sequencing and testing. Preserve the validated v2.0 branch and accepted work. Complete
 features before comprehensive optimization/validation. Do not reopen a completed
 development milestone unless a confirmed defect affects subsequent implementation.
 Keep unresolved limitations explicit; successful process exit is not anatomical,
