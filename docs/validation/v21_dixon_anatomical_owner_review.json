@@ -1,0 +1,279 @@
+{
+  "status": "reviewed_partial_pass_release_quality_pending",
+  "source_commit": "75ce82bec1074eaa16cb7957082f8e2cad68d6fb",
+  "frozen_fingerprints_verified": 21,
+  "batch": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-dixon-anatomical-final-01",
+  "cases": {
+    "image_init": {
+      "execution": {
+        "status": "completed",
+        "returncode": 0,
+        "wall_seconds": 660.2455016750027,
+        "sampled_process_vram_mib": null,
+        "vram_scope": "sampled process lower bound; null means unavailable or no GPU context"
+      },
+      "status": "completed",
+      "registration_seconds": 581.0974191839923,
+      "total_seconds": 654.9833019769867,
+      "peak_rss_mib": 5083.26953125,
+      "roi": {
+        "acetabulum": {
+          "dice": 0.4617992526021481,
+          "fixed_voxels": 447993,
+          "warped_voxels": 359609,
+          "hd95_mm": 15.68438720703125,
+          "assd_mm": 5.982453346252441
+        },
+        "femur": {
+          "dice": 0.2335978858103418,
+          "fixed_voxels": 311534,
+          "warped_voxels": 286331,
+          "hd95_mm": 35.735137939453125,
+          "assd_mm": 13.050483703613281
+        }
+      },
+      "jacobians": {
+        "all": {
+          "samples": 16384000,
+          "nonfinite": 0,
+          "min": 0.6935589037617104,
+          "p01": 0.6935589037636525,
+          "median": 0.6935589037654031,
+          "max": 0.6935589037682375,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        },
+        "acetabulum": {
+          "samples": 447993,
+          "nonfinite": 0,
+          "min": 0.6935589037639931,
+          "p01": 0.6935589037645682,
+          "median": 0.6935589037654214,
+          "max": 0.6935589037670903,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        },
+        "femur": {
+          "samples": 311534,
+          "nonfinite": 0,
+          "min": 0.6935589037634281,
+          "p01": 0.6935589037639843,
+          "median": 0.693558903765532,
+          "max": 0.6935589037665636,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        }
+      },
+      "fallbacks": [
+        "rollback from stage_1:bspline to last acceptable checkpoint: anatomical criteria rejected stage_1:bspline"
+      ]
+    },
+    "roi_init": {
+      "execution": {
+        "status": "completed",
+        "returncode": 0,
+        "wall_seconds": 706.3203754050046,
+        "sampled_process_vram_mib": null,
+        "vram_scope": "sampled process lower bound; null means unavailable or no GPU context"
+      },
+      "status": "completed",
+      "registration_seconds": 636.3902695180004,
+      "total_seconds": 701.5007134070038,
+      "peak_rss_mib": 5277.17578125,
+      "roi": {
+        "acetabulum": {
+          "dice": 0.463111439670955,
+          "fixed_voxels": 447993,
+          "warped_voxels": 358219,
+          "hd95_mm": 15.68438720703125,
+          "assd_mm": 5.971277236938477
+        },
+        "femur": {
+          "dice": 0.23235556804383387,
+          "fixed_voxels": 311534,
+          "warped_voxels": 286360,
+          "hd95_mm": 35.75543212890625,
+          "assd_mm": 13.043963432312012
+        }
+      },
+      "jacobians": {
+        "all": {
+          "samples": 16384000,
+          "nonfinite": 0,
+          "min": 0.6947883727668046,
+          "p01": 0.6947883727693384,
+          "median": 0.6947883727712657,
+          "max": 0.6947883727737645,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        },
+        "acetabulum": {
+          "samples": 447993,
+          "nonfinite": 0,
+          "min": 0.694788372769615,
+          "p01": 0.6947883727701745,
+          "median": 0.6947883727712821,
+          "max": 0.6947883727726872,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        },
+        "femur": {
+          "samples": 311534,
+          "nonfinite": 0,
+          "min": 0.6947883727687854,
+          "p01": 0.6947883727701046,
+          "median": 0.6947883727714137,
+          "max": 0.6947883727723924,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        }
+      },
+      "fallbacks": [
+        "rollback from stage_1:bspline to last acceptable checkpoint: anatomical criteria rejected stage_1:bspline"
+      ]
+    },
+    "roi_guided": {
+      "execution": {
+        "status": "completed",
+        "returncode": 0,
+        "wall_seconds": 181.5136806849914,
+        "sampled_process_vram_mib": null,
+        "vram_scope": "sampled process lower bound; null means unavailable or no GPU context"
+      },
+      "status": "completed",
+      "registration_seconds": 120.32360782899195,
+      "total_seconds": 177.02255096299632,
+      "peak_rss_mib": 2376.7109375,
+      "roi": {
+        "acetabulum": {
+          "dice": 0.4976808446230458,
+          "fixed_voxels": 447993,
+          "warped_voxels": 249028,
+          "hd95_mm": 17.916473388671875,
+          "assd_mm": 6.0035400390625
+        },
+        "femur": {
+          "dice": 0.5394957138382898,
+          "fixed_voxels": 311534,
+          "warped_voxels": 205712,
+          "hd95_mm": 23.0,
+          "assd_mm": 7.158304691314697
+        }
+      },
+      "jacobians": {
+        "all": {
+          "samples": 16384000,
+          "nonfinite": 0,
+          "min": 0.9999999999950901,
+          "p01": 0.9999999999975869,
+          "median": 1.0000000000000817,
+          "max": 1.000000000005065,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        },
+        "acetabulum": {
+          "samples": 447993,
+          "nonfinite": 0,
+          "min": 0.9999999999979426,
+          "p01": 0.9999999999990057,
+          "median": 1.0000000000002631,
+          "max": 1.000000000002584,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        },
+        "femur": {
+          "samples": 311534,
+          "nonfinite": 0,
+          "min": 0.9999999999961661,
+          "p01": 0.9999999999977636,
+          "median": 1.0000000000004259,
+          "max": 1.000000000001937,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        }
+      },
+      "fallbacks": [
+        "rollback from stage_0:similarity to last acceptable checkpoint: anatomical criteria rejected stage_0:similarity"
+      ]
+    },
+    "automatic_roi": {
+      "execution": {
+        "status": "completed",
+        "returncode": 0,
+        "wall_seconds": 148.667442312013,
+        "sampled_process_vram_mib": 27,
+        "vram_scope": "sampled process lower bound; null means unavailable or no GPU context"
+      },
+      "status": "completed",
+      "registration_seconds": 92.09977396899194,
+      "total_seconds": 145.5963348679943,
+      "peak_rss_mib": 845.18359375,
+      "roi": {
+        "acetabulum": {
+          "dice": 0.4976808446230458,
+          "fixed_voxels": 447993,
+          "warped_voxels": 249028,
+          "hd95_mm": 17.916473388671875,
+          "assd_mm": 6.0035400390625
+        },
+        "femur": {
+          "dice": 0.5394957138382898,
+          "fixed_voxels": 311534,
+          "warped_voxels": 205712,
+          "hd95_mm": 23.0,
+          "assd_mm": 7.158304691314697
+        }
+      },
+      "jacobians": {
+        "all": {
+          "samples": 16384000,
+          "nonfinite": 0,
+          "min": 0.9999999999950901,
+          "p01": 0.9999999999975869,
+          "median": 1.0000000000000817,
+          "max": 1.000000000005065,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        },
+        "acetabulum": {
+          "samples": 447993,
+          "nonfinite": 0,
+          "min": 0.9999999999979426,
+          "p01": 0.9999999999990057,
+          "median": 1.0000000000002631,
+          "max": 1.000000000002584,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        },
+        "femur": {
+          "samples": 311534,
+          "nonfinite": 0,
+          "min": 0.9999999999961661,
+          "p01": 0.9999999999977636,
+          "median": 1.0000000000004259,
+          "max": 1.000000000001937,
+          "fold_fraction": 0.0,
+          "below_0_3_fraction": 0.0
+        }
+      },
+      "fallbacks": [
+        "rollback from stage_0:similarity to last acceptable checkpoint: anatomical criteria rejected stage_0:similarity"
+      ]
+    }
+  },
+  "findings": [
+    "all maps are fallback states; no accepted B-spline registration",
+    "image_init and roi_init B-splines rejected sampled fold fractions .016855 and .016484",
+    "roi_guided and automatic returned same rigid initializer, four physical probes agree exactly",
+    "automatic 3 candidates successful but all returned initialization after rejected similarity",
+    "automatic max sampled worker RSS 1391.3945 MiB; reported parent RSS 845.18 MiB excludes workers",
+    "actual CPU metric placement; 27 MiB GPU sample is not evidence of GPU metric acceleration",
+    "automatic initializer fix was not exercised on real accepted B-spline path"
+  ],
+  "release_gates": [
+    "demonstrate acceptable useful real-image deformable result or explicitly restrict release claims",
+    "review ROI thresholds and initializer dependence",
+    "final installed CPU/GPU builds and packaging/interfaces under owner control",
+    "previous frozen protocols independently pending"
+  ]
+}

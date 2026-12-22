@@ -1,5 +1,19 @@
 # Mplus v2.1 development instructions
 
+### Full-resolution Dixon owner review — rollback pass, deformable quality pending
+
+All four jobs completed and 21 frozen fingerprints match. Every returned map was
+an earlier checkpoint: image/ROI-init B-splines were rejected for 1.6855%/1.6484%
+sampled folding; ROI-guided and automatic stages rolled back to the same rigid
+initializer after ROI regression. Thus reported zero folding is for fallback maps,
+not a deformable-registration pass. Automatic three probes selected equivalent
+initializers; the fixed scaled-similarity/B-spline path was not reached on this
+pair. Real-image useful deformable output/release scope and installed packaging
+remain owner gates. No tests or registrations were repeated. See
+`docs/dixon_anatomical_final_review.md` and
+`docs/validation/v21_dixon_anatomical_owner_review.json`.
+
+
 ### Owner anatomical results reviewed — corrective profile fix; Dixon prepared
 
 The four-job synthetic batch is complete with frozen hashes verified. The 0.536/
