@@ -116,3 +116,8 @@ add_executable(offline_history_regression offline_history_regression.cxx)
 target_link_libraries(offline_history_regression PRIVATE Mplus::core)
 set_target_properties(offline_history_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME offline_history_regression COMMAND offline_history_regression ${CMAKE_CURRENT_BINARY_DIR}/offline_history)
+
+add_executable(sparse_label_regression sparse_label_regression.cxx)
+target_link_libraries(sparse_label_regression PRIVATE Mplus::core)
+set_target_properties(sparse_label_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME sparse_label_regression COMMAND sparse_label_regression)

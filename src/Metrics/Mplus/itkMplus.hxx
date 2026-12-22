@@ -2301,17 +2301,25 @@ namespace itk
 	                if (clampMovingFactor == 0.0) continue;
 
 	                const auto gradVec = this->LabelSpatialGradient(L,movingPt);
-	                TransformJacobianType jac(TFixedImage::ImageDimension, nParams);
-	                this->m_Transform->ComputeJacobianWithRespectToParameters(fixedPt, jac);
-	                for (unsigned int j = 0; j < nParams; ++j) {
-	                    double dot = 0.0;
-	                    for (unsigned int d = 0; d < TFixedImage::ImageDimension; ++d)
-	                        dot += static_cast<double>(gradVec[d]) * jac(d, j);
-	                    const double contrib = -(dLossdResidualNorm / distNorm)
-	                                         * clampMovingFactor * dot;
-	                    if (std::isfinite(contrib))
-	                        localDeriv[j] += contrib;
-	                }
+                    const auto add=[&](unsigned int j,double dot){
+                        const double contrib=-(dLossdResidualNorm/distNorm)*clampMovingFactor*dot;
+                        if(std::isfinite(contrib))localDeriv[j]+=contrib;
+                    };
+                    bool localSupport=false;
+                    if constexpr(TFixedImage::ImageDimension==3 && TMovingImage::ImageDimension==3){
+                        localSupport=itk::VisitBSplineJacobian(this->m_Transform.GetPointer(),fixedPt,[&](unsigned int j,unsigned int component,double weight){
+                            double dot=0;for(unsigned int d=0;d<3;++d)dot+=static_cast<double>(gradVec[d])*(d==component?weight:0.0);add(j,dot);
+                        });
+                        if(!localSupport)if(const auto * sparse=dynamic_cast<const itk::SparseTransformJacobian *>(this->m_Transform.GetPointer())){
+                            std::vector<itk::SparseTransformJacobian::Column> columns;sparse->SparseJacobian(fixedPt,columns);
+                            for(const auto & column:columns){double dot=0;for(unsigned int d=0;d<3;++d)dot+=static_cast<double>(gradVec[d])*column.value[d];add(column.index,dot);}localSupport=true;
+                        }
+                    }
+                    if(!localSupport){
+                        TransformJacobianType jac(TFixedImage::ImageDimension,nParams);
+                        this->m_Transform->ComputeJacobianWithRespectToParameters(fixedPt,jac);
+                        for(unsigned int j=0;j<nParams;++j){double dot=0;for(unsigned int d=0;d<TFixedImage::ImageDimension;++d)dot+=static_cast<double>(gradVec[d])*jac(d,j);add(j,dot);}
+                    }
 	            }
 
 	            ++n;

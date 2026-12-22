@@ -52,8 +52,7 @@ inline bool MaskInside(const itk::Image<float,3> * mask,const itk::Point<double,
 {if(!mask)return true;itk::Index<3> i;mask->TransformPhysicalPointToIndex(p,i);return mask->GetBufferedRegion().IsInside(i)&&std::isfinite(mask->GetPixel(i))&&mask->GetPixel(i)>0;}
 inline void Scatter(const TransformType * transform,const itk::Point<double,3> & point,const itk::Vector<double,3> & force,itk::Array<double> & derivative)
 {
-  if(auto * spline=dynamic_cast<const BSplineTransform *>(transform))
-  {BSplineTransform::WeightsType w;BSplineTransform::ParameterIndexArrayType indices;itk::Point<double,3> out;bool inside;spline->TransformPoint(point,out,w,indices,inside);if(inside){const auto n=spline->GetNumberOfParametersPerDimension();for(int k=0;k<64;++k)for(int a=0;a<3;++a)derivative[a*n+indices[k]]+=w[k]*force[a];}return;}
+  if(itk::VisitBSplineJacobian(transform,point,[&](unsigned j,unsigned component,double weight){derivative[j]+=weight*force[component];}))return;
   if(auto * sparse=dynamic_cast<const itk::SparseTransformJacobian *>(transform)){std::vector<itk::SparseTransformJacobian::Column> columns;sparse->SparseJacobian(point,columns);for(const auto & c:columns)derivative[c.index]+=c.value*force;return;}
   if(transform->GetNumberOfParameters()>32)throw std::invalid_argument("physical metrics require sparse Jacobian for high-dimensional transform");
   TransformType::JacobianType jacobian;transform->ComputeJacobianWithRespectToParameters(point,jacobian);for(unsigned j=0;j<derivative.Size();++j)for(int a=0;a<3;++a)derivative[j]+=force[a]*jacobian(a,j);

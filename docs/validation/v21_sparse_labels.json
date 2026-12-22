@@ -1,0 +1,146 @@
+{
+  "label_joint_before_seconds": 0.152511566,
+  "label_joint_after_seconds": 0.031188139,
+  "label_speedup": 4.890050220694476,
+  "registration_before_seconds": 0.712769638,
+  "registration_after_seconds": 0.254451745,
+  "registration_speedup": 2.8011976809198145,
+  "complete_native_before_seconds": 0.986804865,
+  "complete_native_after_seconds": 0.412523557,
+  "peak_rss_before_kib": 29276,
+  "peak_rss_after_kib": 29276,
+  "label_value_error": 0.0,
+  "label_gradient_max_error": 0.0,
+  "final_mapping_max_error_mm": 0.0,
+  "mapping_rms_before_mm": 0.7100427156326528,
+  "mapping_rms_after_mm": 0.7100427156326528,
+  "jacobian_min_before": 0.9833476239648525,
+  "jacobian_min_after": 0.9833476239648525,
+  "fold_fraction": 0.0,
+  "evaluations_before": 4,
+  "evaluations_after": 4,
+  "termination_before": "LBFGSBOptimizer: Too many iterations. Iterations = 3",
+  "termination_after": "LBFGSBOptimizer: Too many iterations. Iterations = 3",
+  "scope": "one before and one after, same settings and known warp; no general speedup claim; native work excludes executable startup/JSON flush",
+  "status": "targeted_cpu_numerical_and_short_profile_pass",
+  "tests": {
+    "bspline_and_dense_flow_dense_sparse_value_and_gradient_max_error": 0,
+    "bspline_directional_fd_error": 9.09466e-16,
+    "dense_flow_directional_fd_error": 5.1193e-15,
+    "shared_huber_support_fd_error": 2.2036e-11
+  },
+  "settings": {
+    "name": "profile",
+    "transform": "bspline",
+    "initializer": "residual",
+    "levels": [
+      {
+        "shrink": 1,
+        "smoothing_mm": 0.0
+      }
+    ],
+    "grid": {
+      "spacing_mm": 12.0,
+      "border_knots": 1,
+      "margin_mm": 0.0,
+      "geometry": "exact_spacing"
+    },
+    "regularization": {
+      "bending": 0.0,
+      "rigidity": 0.0,
+      "sample_spacing_mm": 4.0,
+      "weight_image": "",
+      "label_image": "",
+      "label_weights": {}
+    },
+    "metric": {
+      "mi": {
+        "weight": 0.25,
+        "derivative": 0.25,
+        "sampling": 0.25
+      },
+      "ngf": {
+        "weight": 0.25,
+        "derivative": 0.25,
+        "sampling": 0.25
+      },
+      "mse": {
+        "weight": 0.25,
+        "derivative": 0.25,
+        "sampling": 1.0
+      },
+      "gd": {
+        "weight": 0.0,
+        "derivative": 0.0,
+        "sampling": 0.1
+      },
+      "nc": {
+        "weight": 0.0,
+        "derivative": 0.0,
+        "sampling": 0.1
+      },
+      "nmi": {
+        "weight": 0.0,
+        "derivative": 0.0,
+        "sampling": 0.1
+      },
+      "label": {
+        "weight": 0.25,
+        "derivative": 0.25,
+        "sampling": 1.0,
+        "distance_max_mm": 20.0,
+        "narrow_band": false,
+        "band_width_mm": 5.0,
+        "huber": false,
+        "huber_delta": 0.25
+      },
+      "sampler": "random",
+      "sampler_gradient_fraction": 0.5,
+      "mi_bins": 64,
+      "mi_implementation": "legacy",
+      "nmi_bins": 64,
+      "explicit_pdf_derivatives": false,
+      "fixed_eta": -1.0,
+      "moving_eta": -1.0,
+      "ngf_eta_estimator": "legacy",
+      "ngf_spacing_mm": [
+        4.0,
+        4.0,
+        4.0
+      ],
+      "ngf_precompute": false,
+      "ngf_reference_adjoint": false,
+      "ngf_bspline_cache": true,
+      "normalize_mse": false,
+      "normalize_gd": false,
+      "derivative_mode": "weighted_sum",
+      "spatial_derivatives": "consistent",
+      "balancing": {
+        "enabled": false,
+        "minimum_factor": 0.01,
+        "maximum_factor": 100.0,
+        "norm_floor": 1e-10
+      },
+      "backends": {},
+      "diagnostics": false,
+      "weight_mode": "consistent",
+      "overlap_padding_voxels": 0,
+      "overlap_padding_mm": 2.0
+    },
+    "optimizer": {
+      "type": "lbfgsb",
+      "iterations": 1,
+      "evaluations": 3,
+      "corrections": 5,
+      "cost_convergence_factor": 10000000.0,
+      "projected_gradient_tolerance": 1e-05,
+      "bounds_mm": null
+    },
+    "default_pixel_value": 0.0
+  },
+  "evidence": {
+    "build-v21-validation/phase-profile-baseline.json": "c9a93fc54ad63e0971f3e11737ca4006a66ba1c99769a449c64aef46ab1abe3e",
+    "build-v21-validation/phase-profile-sparse.json": "b34a06d049b07b665cb0e3649bd9f53e5b858c32837b9d39eb74a7a243d3e450",
+    "build-v21-validation/sparse-label-test.log": "827453c75aa4e0ec26ba7bad4dfcdaec8a8b6b01237ad86e8eeae80d79b98984"
+  }
+}

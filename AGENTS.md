@@ -22,6 +22,20 @@ Both existing owner handoffs are available and their frozen hashes validate:
 executed or polled. RC-O is complete; do not repeat its successful tests/audit.
 Continue with measured computational bottlenecks; retain all prior evidence.
 
+### First measured efficiency component — sparse label Jacobians
+
+The tiny fixed MI/MSE/NGF/label profile found label derivative evaluation dominant
+(152.5 ms). Native local cubic support and the existing sparse-transform interface
+replace per-sample dense Jacobians; general transforms retain their dense fallback.
+Rotated/anisotropic B-spline and dense-flow gradients agree exactly with that fallback;
+nonzero directional checks pass. Physical terms reuse the same support primitive.
+One before/after registration improved 0.713 s to 0.254 s with identical mapping,
+quality, evaluation counts and capped termination. Peak RSS stayed 29,276 KiB.
+Do not generalize this speedup or claim measured RAM/VRAM reduction. See
+`docs/computational_profile.md` and `docs/validation/v21_sparse_labels.json`.
+Continue equivalent shared evaluation work from measurements; no RC-O re-audit,
+patient run or optimizer tuning is authorized by this performance result.
+
 ## Current instructions — final v2.1 development sequence
 
 Follow the opening "Final sequence for v2.1 and the longitudinal pilot" in

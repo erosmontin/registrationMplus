@@ -5,6 +5,7 @@ Eta is defined as the Habe rdefinition of NGF, different by the itk implemntatio
 #define __itkMplus_h
 
 #include "itkImageToImageMetric.h"
+#include "itkSparseTransformJacobian.h"
 #include "itkMattesMutualInformationImageToImageMetric.h"
 #include "itkMplusMattesMetric.h"
 #include "NGFNoiseEstimate.h"
