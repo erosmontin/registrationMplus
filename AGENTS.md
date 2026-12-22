@@ -1,5 +1,18 @@
 # Mplus v2.1 development instructions
 
+### Optional frozen anatomical sampling — targeted CPU check
+
+MI/NMI accept `sampler: "anatomical"` with gradient, fixed-label boundary, residual
+and >=5% uniform quotas, frozen at each resolution initialization. Defaults and
+legacy mask semantics remain unchanged. This new mode uses hard fixed-mask
+eligibility and an explicitly biased objective; no recovery/speedup acceptance.
+Native fixed-list MI value/gradient parity passes (1e-12); its inherited directional
+derivative error is 0.0318004 on this fixture, not an exactness pass. Negative and
+insufficient auxiliary memory budgets reject clearly. CUDA/new-policy recovery
+remain pending; exclude this sampler from automatic preference. See
+`docs/anatomical_sampling.md` and `docs/validation/v21_anatomical_sampling.json`.
+
+
 ### Milestone 0 implementation — 2026-12-22
 
 Native lightweight history and the separately installed `mplus-debug` renderer are

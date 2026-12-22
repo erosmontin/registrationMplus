@@ -224,6 +224,16 @@ namespace itk
 		samples.reserve(nSamples);
 		const auto size = region.GetSize();
 
+        if(m_FixedSampler==3){
+            if(m_AnatomicalIndexCache.empty()){
+                std::map<unsigned,std::pair<unsigned,unsigned>> requests;
+                if(m_Alpha!=0||m_AlphaDerivative!=0)requests[0]={m_MANumberOfSamples,static_cast<unsigned>(GetMetricSamplingSeed(0))};
+                if(m_Sigma!=0||m_SigmaDerivative!=0)requests[5]={m_NMINumberOfSamples,static_cast<unsigned>(GetMetricSamplingSeed(5))};
+                MplusSamplingFractions fractions;fractions.gradient=m_SamplerGradientFraction;fractions.boundary=m_SamplerBoundaryFraction;fractions.residual=m_SamplerResidualFraction;fractions.memoryLimit=m_SamplerMemoryLimit;
+                m_AnatomicalIndexCache=MplusAnatomicalIndexes(this->m_FixedImage.GetPointer(),this->m_MovingImage.GetPointer(),m_FixedLabelMap.GetPointer(),this->m_Transform.GetPointer(),this->GetFixedImageMask(),this->GetMovingImageMask(),region,requests,fractions,m_UseFixedImageThreshold,m_FixedImageThreshold,m_NumberOfThreads,m_FixedSamplingDescription);
+            }
+            subMetric->SetFixedImageIndexes(m_AnatomicalIndexCache.at(stream));subMetric->SetUseFixedImageIndexes(true);return;
+        }
 		if (m_FixedSampler == 1)
 		{
 			const double cell = std::pow(static_cast<double>(region.GetNumberOfPixels()) /
@@ -313,6 +323,7 @@ namespace itk
 
 		Superclass::Initialize();
 		m_NumberOfEvaluations = 0;
+        m_AnatomicalIndexCache.clear();m_FixedSamplingDescription.clear();
     m_NCDegenerate=false;
 
 
@@ -412,7 +423,8 @@ namespace itk
 
 		if (this->m_UseFixedImageThreshold)
 			m_MA->SetFixedImageSamplesIntensityThreshold(this->m_FixedImageThreshold);
-		if (this->GetFixedImageMask())
+		if(m_FixedSampler==3)this->BuildSamplerIndexes(m_MA.GetPointer(),this->m_MANumberOfSamples,overlap,0);
+        else if (this->GetFixedImageMask())
 		{
 			if (m_FocusROISamplingBoost >= 1.0 - 1e-6)
 				m_MA->SetFixedImageMask(this->GetFixedImageMask());  // hard exclude
@@ -567,7 +579,8 @@ namespace itk
 			m_NMI->SetNumberOfHistogramBins(this->m_NMIBinNumbers);
 			m_NMI->SetNumberOfSpatialSamples(this->m_NMINumberOfSamples);
 			m_NMI->UseAllPixelsOff();
-			if (this->GetFixedImageMask())
+			if(m_FixedSampler==3)this->BuildSamplerIndexes(m_NMI.GetPointer(),this->m_NMINumberOfSamples,overlap,5);
+            else if (this->GetFixedImageMask())
 			{
 				if (m_FocusROISamplingBoost >= 1.0 - 1e-6)
 					m_NMI->SetFixedImageMask(this->GetFixedImageMask());  // hard exclude
@@ -746,6 +759,7 @@ namespace itk
 			m_NGF->Initialize();
 		}
 
+        m_AnatomicalIndexCache.clear(); // histogram submetrics own their frozen indexes
 		// Initialize label metric (distance maps) if label maps have been set
 		this->InitializeLabelMetric();
     // Calibrate mode 2 once per registration level. Subsequent line

@@ -6,6 +6,7 @@ Eta is defined as the Habe rdefinition of NGF, different by the itk implemntatio
 
 #include "itkImageToImageMetric.h"
 #include "itkSparseTransformJacobian.h"
+#include "itkMplusAnatomicalSampling.h"
 #include "itkMattesMutualInformationImageToImageMetric.h"
 #include "itkMplusMattesMetric.h"
 #include "NGFNoiseEstimate.h"
@@ -230,6 +231,11 @@ public:
 	itkSetMacro( FixedSampler, int);
 	itkGetMacro( SamplerGradientFraction, double);
 	itkSetMacro( SamplerGradientFraction, double);
+    itkSetMacro(SamplerBoundaryFraction,double);
+    itkSetMacro(SamplerResidualFraction,double);
+    itkSetMacro(SamplerMemoryLimit,std::size_t);
+    const std::string & GetFixedSamplingDescription() const {return m_FixedSamplingDescription;}
+
 
 	/** Compute label distance maps on the GPU (requires MPLUS_WITH_CUDA). */
 	itkGetMacro( UseCUDA, bool);
@@ -553,6 +559,11 @@ protected:
 	int          m_FixedSampler;
 	mutable SizeValueType m_NumberOfEvaluations;
 	double       m_SamplerGradientFraction;
+    double m_SamplerBoundaryFraction=0,m_SamplerResidualFraction=0;
+    std::size_t m_SamplerMemoryLimit=256*1024*1024;
+    std::map<unsigned,std::vector<typename TFixedImage::IndexType>> m_AnatomicalIndexCache;
+    std::string m_FixedSamplingDescription;
+
 	bool         m_UseCUDA;
     bool m_CudaAutomatic=false;
     bool m_MetricDiagnosticsEnabled=false;

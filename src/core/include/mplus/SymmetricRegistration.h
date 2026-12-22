@@ -130,7 +130,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
       r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.value=value;r.seconds=seconds;
       r.stopCondition=optimizer->GetStopConditionDescription();r.meshSize=t->GetTransformDomainMeshSize();
       r.execution=m->GetExecutionDescription()+"; CPU inverse consistency and regularization";if(s.metric.diagnostics)r.execution+="; per-direction diagnostics before joint half-weight and consistency";
-      r.cudaStatistics=m->GetCudaStatistics();r.metricDiagnostics=m->GetMetricDiagnosticTerms();r.composition=m->GetCompositionReport();
+      r.cudaStatistics=m->GetCudaStatistics();r.metricDiagnostics=m->GetMetricDiagnosticTerms();r.sampling=m->GetFixedSamplingDescription();r.composition=m->GetCompositionReport();
       r.diagnosticsAtReturnedParameters=m->GetMetricDiagnosticParameters()==t->GetParameters();
       r.regularizerCachedBytes=m->regularizer.CachedBytes();
       r.coefficientSize=t->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();

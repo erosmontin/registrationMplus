@@ -194,7 +194,7 @@ inline const std::vector<std::pair<std::string, MetricSettings::Sampler>> & Samp
   static const std::vector<std::pair<std::string, MetricSettings::Sampler>> v{
     { "random", MetricSettings::Sampler::Random },
     { "stratified", MetricSettings::Sampler::Stratified },
-    { "gradient", MetricSettings::Sampler::Gradient }
+    { "gradient", MetricSettings::Sampler::Gradient }, {"anatomical",MetricSettings::Sampler::Anatomical}
   };
   return v;
 }
@@ -297,7 +297,7 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   std::string sampler = NameOf(m.sampler, SamplerNames());
   o.Get("sampler", sampler);
   m.sampler = OneOf(o.Path("sampler"), sampler, SamplerNames());
-  o.Get("sampler_gradient_fraction", m.samplerGradientFraction);
+  o.Get("sampler_gradient_fraction", m.samplerGradientFraction);o.Get("sampler_boundary_fraction",m.samplerBoundaryFraction);o.Get("sampler_residual_fraction",m.samplerResidualFraction);if(o.Has("sampler_memory_limit_bytes")){const auto & budget=o.At("sampler_memory_limit_bytes");if(!budget.is_number_integer()||(budget.is_number_integer()&&!budget.is_number_unsigned()&&budget.get<std::int64_t>()<16384))throw ConfigError(o.Path("sampler_memory_limit_bytes")+": expected integer bytes >= 16384");}o.Get("sampler_memory_limit_bytes",m.samplerMemoryLimit);
   RequireFraction(o.Path("sampler_gradient_fraction"), m.samplerGradientFraction);
   o.Get("mi_bins", m.miBins);
   std::string mattes = m.mattesV4 ? "v4" : "legacy";
@@ -366,7 +366,7 @@ inline Json MetricJson(const MetricSettings & m)
                { "nmi", TermJson(m.nmi) },
                { "label", label },
                { "sampler", NameOf(m.sampler, SamplerNames()) },
-               { "sampler_gradient_fraction", m.samplerGradientFraction },
+               { "sampler_gradient_fraction", m.samplerGradientFraction },{"sampler_boundary_fraction",m.samplerBoundaryFraction},{"sampler_residual_fraction",m.samplerResidualFraction},{"sampler_memory_limit_bytes",m.samplerMemoryLimit},
                { "mi_bins", m.miBins },
                { "mi_implementation", m.mattesV4 ? "v4" : "legacy" },
                { "nmi_bins", m.nmiBins },

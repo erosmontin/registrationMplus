@@ -386,7 +386,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     cuda["compute_capability"]=std::array<int,2>{cs.computeMajor,cs.computeMinor};
     cuda["total_device_bytes"]=cs.totalDeviceBytes;cuda["free_device_bytes_at_initialization"]=cs.freeDeviceBytesAtInitialization;
     cuda["runtime_version"]=cs.runtimeVersion;cuda["driver_version"]=cs.driverVersion;
-    d["cuda"]=cuda;
+    d["cuda"]=cuda;d["sampling"]=r.sampling;
     if(!r.composition.weights.empty())d["composition"]=nb::module_::import_("json").attr("loads")(mplus::CompositionJson(r.composition).dump());
     if(!r.metricDiagnostics.empty())
     {
@@ -436,7 +436,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     cuda["compute_capability"]=std::array<int,2>{cs.computeMajor,cs.computeMinor};
     cuda["total_device_bytes"]=cs.totalDeviceBytes;cuda["free_device_bytes_at_initialization"]=cs.freeDeviceBytesAtInitialization;
     cuda["runtime_version"]=cs.runtimeVersion;cuda["driver_version"]=cs.driverVersion;
-    d["cuda"]=cuda;
+    d["cuda"]=cuda;d["sampling"]=r.sampling;
     if(!r.composition.weights.empty())d["composition"]=nb::module_::import_("json").attr("loads")(mplus::CompositionJson(r.composition).dump());
     if(!r.metricDiagnostics.empty())
     {

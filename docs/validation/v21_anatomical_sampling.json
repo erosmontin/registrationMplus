@@ -1,0 +1,19 @@
+{
+  "status": "targeted_cpu_fixed_sample_parity_pass_owner_recovery_cuda_pending",
+  "policy": "experimental_opt_in_biased_frozen_per_level_histogram_sampling",
+  "native_fixed_list_value_gradient_tolerance": 1e-12,
+  "inherited_directional_derivative_error": 0.0318004,
+  "directional_fd_difference_from_native_reference": 0,
+  "checks": [
+    "seeded quotas",
+    "independent streams",
+    "split calls and rejected trials",
+    "uniform coverage",
+    "negative and insufficient budget rejection",
+    "named JSON"
+  ],
+  "performance": "not measured; three local timing repetitions already consumed",
+  "evidence": {
+    "build-v21-validation/anatomical-sampling-final-test-03.log": "bcbefee4e958629bcd5128befe74f323ebb6381264a781c85a5b4276b79c2207"
+  }
+}

@@ -138,6 +138,7 @@ struct LevelReport
   bool checkpointRejected=false;
   double seconds = 0.0;
   std::string execution;
+  std::string sampling;
   cuda::Statistics cudaStatistics,regularizationCudaStatistics;
   std::map<std::string,std::array<double,3>> metricDiagnostics;
   CompositionReport composition;
@@ -433,7 +434,7 @@ private:
     report.value = optimizer->GetValue();
     report.stopCondition = optimizer->GetStopConditionDescription();
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    report.execution=metric->GetExecutionDescription();
+    report.execution=metric->GetExecutionDescription();report.sampling=metric->GetFixedSamplingDescription();
     if(stage.regularization.Enabled()) report.execution+="; "+metric->regularizer.ExecutionDescription();
     report.cudaStatistics=metric->GetCudaStatistics();
     report.regularizationCudaStatistics=metric->regularizer.CudaStatistics();

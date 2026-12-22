@@ -83,7 +83,7 @@ When a count/byte budget cannot preserve a new state, its event explicitly says
 `replayable:false`; playback skips it with a warning, never substitutes the final
 map. Increase budgets before a future run when a complete history is essential.
 Artifact bytes exclude the JSON manifest and filesystem allocation overhead.
-Recorder active timing excludes the final manifest flush; on/off registration wall
+Recorder active timing excludes manifest flushing; on/off registration wall
 time captures total recorder overhead. Source-volume copies occur only at setup.
 
 Full-volume field checkpoints can still cost significant I/O. Input hashing and

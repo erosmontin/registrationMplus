@@ -52,9 +52,10 @@ struct MetricSettings
   std::vector<PhysicalMetricSettings> physical;
 
   // Fixed sampler of the MI/NMI terms: random (legacy), stratified or gradient.
-  enum class Sampler { Random = 0, Stratified = 1, Gradient = 2 };
+  enum class Sampler { Random = 0, Stratified = 1, Gradient = 2, Anatomical = 3 };
   Sampler sampler = Sampler::Random;
-  double samplerGradientFraction = 0.5;
+  double samplerGradientFraction = 0.5,samplerBoundaryFraction=0,samplerResidualFraction=0;
+  std::size_t samplerMemoryLimit=256*1024*1024;
   // Label distance maps on the GPU (set from Config::backend == "cuda").
   bool cuda = false;
   bool cudaAutomatic = false;
@@ -67,7 +68,8 @@ struct MetricSettings
   bool consistentWeights = false; // opt in; historical independent weights retained
   void ValidateExecution() const
   {
-    if(sampler!=Sampler::Random&&sampler!=Sampler::Stratified&&sampler!=Sampler::Gradient)throw std::invalid_argument("unknown fixed sampling policy");
+    if(sampler!=Sampler::Random&&sampler!=Sampler::Stratified&&sampler!=Sampler::Gradient&&sampler!=Sampler::Anatomical)throw std::invalid_argument("unknown fixed sampling policy");
+    if(sampler==Sampler::Anatomical){if(!(mi.weight||mi.derivative||nmi.weight||nmi.derivative))throw std::invalid_argument("anatomical sampler requires an active MI/NMI term; other metric policies are unchanged");for(double f:{samplerGradientFraction,samplerBoundaryFraction,samplerResidualFraction})if(!std::isfinite(f)||f<0)throw std::invalid_argument("invalid anatomical sampling fraction");if(samplerGradientFraction+samplerBoundaryFraction+samplerResidualFraction>.95+1e-12||samplerMemoryLimit<16384)throw std::invalid_argument("anatomical sampler needs >=5% uniform fraction and memory budget >=16384 bytes");}
     balancing.Validate();if(balancing.enabled&&derivativeMode!=0)throw std::invalid_argument("fixed balancing requires weighted_sum composition");
     for(const auto & s:physical){s.Validate();if(s.Enabled()&&derivativeMode!=0)throw std::invalid_argument("physical metrics require derivative_mode 0");if((consistentWeights||balancing.enabled)&&s.weight!=s.derivative)throw std::invalid_argument("consistent weight_mode requires matching physical metric weights");}
     for(const auto & item:backends)
@@ -168,7 +170,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   metric->SetNumberOfThreads(s.threads);
   metric->SetSamplingSeed(s.seed);
   metric->SetFixedSampler(static_cast<int>(s.sampler));
-  metric->SetSamplerGradientFraction(s.samplerGradientFraction);
+  metric->SetSamplerGradientFraction(s.samplerGradientFraction);metric->SetSamplerBoundaryFraction(s.samplerBoundaryFraction);metric->SetSamplerResidualFraction(s.samplerResidualFraction);metric->SetSamplerMemoryLimit(s.samplerMemoryLimit);
   metric->SetUseCUDA(s.cuda);
   metric->SetCudaExecutionOptions(s.cudaAutomatic,s.cudaOptions);
   metric->SetDerivativeMode(s.derivativeMode);
