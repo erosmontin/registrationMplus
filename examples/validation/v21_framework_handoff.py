@@ -1,0 +1,186 @@
+"""Prepare/run a frozen, resumable v2.1 framework benchmark. Prepare never registers.
+
+Default is the existing small synthetic flow. No Oxford or Dixon registration is
+launched. Cached owner patient results remain separate validation evidence.
+"""
+import argparse
+import copy
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+
+
+def sha(path):
+    h=hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda:stream.read(1048576),b''):h.update(block)
+    return h.hexdigest()
+
+
+def write(path,value):
+    temp=path.with_suffix('.tmp');temp.write_text(json.dumps(value,indent=2,allow_nan=False)+'\n');temp.replace(path)
+
+
+def configurations(cuda=False):
+    base={'threads':1,'seed':42,'backend':'cpu','registration':{'deformation_quality':{
+          'enabled':True,'reject':False,'spacing_mm':2,'maximum_fold_fraction':0,'tissues':{'1':{},'2':{}}}},
+          'stages':[{'name':'test','transform':'bspline','grid':{'geometry':'exact_spacing','spacing_mm':12,'border_knots':1},
+          'metric':{'mi':{'weight':0},'mse':{'weight':1,'sampling':1},'overlap_padding_mm':2},
+          'regularization':{'bending':.05,'rigidity':.01,'sample_spacing_mm':4},
+          'optimizer':{'iterations':10,'evaluations':30}}]}
+    jobs={}
+    for metric in ('mse','mi','nmi','ngf','nc','gd','huber','charbonnier','lncc','mind','landmark','label'):
+        c=copy.deepcopy(base);m={'mi':{'weight':0},'mse':{'weight':0},'overlap_padding_mm':2}
+        if metric=='landmark':m[metric]={'weight':1,'fixed_points_mm':[[-4,0,0],[4,0,0]],'moving_points_mm':[[sign*2/(math.pi/15)*math.atan(math.exp(.8*math.pi/15)*math.tan((math.pi/15)*4/2)),0,0] for sign in (-1,1)]}
+        elif metric=='label':m[metric]={'weight':1,'sampling':1}
+        else:m[metric]={'weight':1,'sampling':1 if metric in ('mse','huber','charbonnier') else .125}
+        c['stages'][0]['metric']=m;jobs['bspline_'+metric+'_cpu']=c
+    c=copy.deepcopy(jobs['bspline_ngf_cpu']);c['stages'][0]['metric']['ngf_precompute']=True;jobs['bspline_ngf_precomputed_cpu']=c
+    c=copy.deepcopy(jobs['bspline_mi_cpu']);c['stages'][0]['metric']['mi_implementation']='v4';jobs['bspline_mi_v4_cpu']=c
+    c=copy.deepcopy(base);c['stages'][0]['initializer']='approximate';c['stages'][0]['regularization'].update(label_image='fixed_labels.nii.gz',label_weights={'1':{'bending':1,'rigidity':10},'2':{'bending':1,'rigidity':10}});c['stages'].insert(0,{'name':'initial_similarity','transform':'similarity','initializer':'geometry','metric':{'mi':{'weight':0},'mse':{'weight':1,'sampling':1}},'optimizer':{'iterations':5}});jobs['tissue_rigidity_cpu']=c
+    for family in ('rigid','similarity','affine'):
+        c=copy.deepcopy(base);c['stages']=[{'transform':family,'initializer':'geometry','metric':{'mi':{'weight':0},'mse':{'weight':1,'sampling':1}},'optimizer':{'iterations':15},'levels':[{'shrink':1,'smoothing_mm':0}]}];jobs[family+'_mse_cpu']=c
+    for symmetric in (False,True):
+        c=copy.deepcopy(base);c['stages'][0]['transform']='svf';c['registration']['symmetric']=symmetric;c['registration']['inverse_consistency_weight']=.1 if symmetric else 0;jobs['svf_'+('symmetric' if symmetric else 'direct')]=c
+    c=copy.deepcopy(base);c['registration'].update(symmetric=True,inverse_consistency_weight=.1);jobs['bspline_symmetric']=c
+    c=copy.deepcopy(base);c['registration'].update(bidirectional=True,compute_inverse=True);jobs['bspline_bidirectional_inverse']=c
+    c=copy.deepcopy(base);c['channels']=[{'name':'contrast','fixed':'fixed.nii.gz','moving':'moving.nii.gz','weight':.5,'metric':{'mi':{'weight':0},'lncc':{'weight':1,'sampling':.125}}}];jobs['multi_image']=c
+    c=copy.deepcopy(base);c['registration']['debug']={'enabled':True,'directory':'DEBUG_DIRECTORY','maximum_frames':8,'every_iterations':5};jobs['debug_snapshots']=c
+    c=copy.deepcopy(base);c['registration']['deformation_quality'].update(rollback=True,reject=True,tissues={'1':{'minimum_dice':.5},'2':{'minimum_dice':.5}});good=copy.deepcopy(c['stages'][0]);good['optimizer']['bounds_mm']=[0,1e-12];bad=copy.deepcopy(good);bad['optimizer']['bounds_mm']=[5,5.000001];c['stages']=[good,bad];jobs['roi_rollback']=c
+    calibration_config=copy.deepcopy(base);calibration_config['registration']['deformation_quality'].pop('tissues');jobs['calibration']={'workflow':'calibration','budget_seconds':60,'registration_config':calibration_config}
+    if cuda:
+        for device in ('cpu','cuda'):
+            c=copy.deepcopy(base);c['backend']='hybrid';c['stages'][0]['metric']={'mi':{'weight':0},'huber':{'weight':1,'sampling':1}};c['channels']=[{'name':'mse','fixed':'fixed.nii.gz','moving':'moving.nii.gz','weight':.5,'metric':{'mi':{'weight':0},'mse':{'weight':1,'sampling':1},'backends':{'mse':device}}}];jobs['hybrid_multi_image_'+device]=c
+        c=copy.deepcopy(jobs['bspline_ngf_precomputed_cpu']);c['backend']='cuda';c['gpu']={'memory_limit_mb':256};jobs['bspline_ngf_precomputed_cuda']=c
+        c=copy.deepcopy(jobs['tissue_rigidity_cpu']);c['backend']='hybrid';c['stages'][-1]['metric']['backends']={'mse':'cpu','regularization':'cuda'};jobs['tissue_rigidity_hybrid']=c
+        for metric in ('mse','mi','nmi','ngf'):
+            c=copy.deepcopy(jobs['bspline_'+metric+'_cpu']);c['backend']='cuda';c['gpu']={'memory_limit_mb':256};jobs['bspline_'+metric+'_cuda']=c
+    return jobs
+
+
+def prepare(args):
+    import SimpleITK as sitk
+    import numpy as np
+    from flow_phantom import fixture,flow
+    out=args.output.resolve()
+    if out.exists():raise ValueError('choose a new handoff directory')
+    out.mkdir(parents=True);(out/'python/mplus').mkdir(parents=True);(out/'lib').mkdir()
+    for source in args.package.glob('*'):
+        if source.is_file():shutil.copy2(source,out/'python/mplus'/source.name)
+    shutil.copy2(__file__,out/'runner.py');shutil.copy2(Path(__file__).with_name('flow_phantom.py'),out/'flow_phantom.py');shutil.copy2(Path(__file__).with_name('cuda_ngf_benchmark.py'),out/'cuda_ngf_benchmark.py')
+    shutil.copy2(args.cli,out/'mplus')
+    binaries=[out/'mplus']+list((out/'python/mplus').glob('_mplus*.so'))
+    for binary in binaries:
+        for line in subprocess.check_output(['ldd',str(binary)],text=True).splitlines():
+            parts=line.split('=>')
+            candidate=parts[1].strip().split()[0] if len(parts)==2 else line.strip().split()[0] if line.strip() else ''
+            path=Path(candidate)
+            if path.is_absolute() and path.is_file() and not (out/'lib'/path.name).exists():shutil.copy2(path,out/'lib'/path.name)
+    fixed,moving=fixture()
+    for name,image in [('fixed',fixed),('moving',moving)]:sitk.WriteImage(image.to_sitk(),str(out/(name+'.nii.gz')))
+    z,y,x=np.meshgrid(*[np.linspace(-15,15,16)]*3,indexing='ij');points=np.stack([x,y,z],-1)
+    def label(p):return np.where((p[...,0]+5)**2+p[...,1]**2+p[...,2]**2<36,1,np.where((p[...,0]-5)**2+(p[...,1]-2)**2+p[...,2]**2<25,2,0)).astype('int16')
+    for name,p in [('fixed',flow(points)),('moving',points)]:
+        image=sitk.GetImageFromArray(label(p));image.SetSpacing((2,)*3);image.SetOrigin((-15,)*3);sitk.WriteImage(image,str(out/(name+'_labels.nii.gz')))
+    jobs=[]
+    for name,c in configurations(args.cuda).items():
+        for channel in c.get('channels',[]):
+            for key in ('fixed','moving','fixed_mask','moving_mask','spatial_weights','backward_weights','fixed_labels','moving_labels'):
+                if channel.get(key):channel[key]=str(out/channel[key])
+        for stage in c.get('stages',[]):
+            for key in ('weight_image','label_image'):
+                if stage.get('regularization',{}).get(key):stage['regularization'][key]=str(out/stage['regularization'][key])
+        directory=out/'jobs'/name;directory.mkdir(parents=True);
+        if name=='debug_snapshots':c['registration']['debug']['directory']=str(directory/'frames')
+        write(directory/'config.json',c);jobs.append({'name':name,'config':str(directory/'config.json')})
+    launch=f'#!/bin/sh\nset -eu\nexport PYTHONPATH={shlex.quote(str(out/"python"))}\nexport LD_LIBRARY_PATH={shlex.quote(str(out/"lib"))}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}\nexport OMP_NUM_THREADS=1 ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=1\nexec {shlex.quote(str(args.python.absolute()))} {shlex.quote(str(out/"runner.py"))} run --output {shlex.quote(str(out))}\n'
+    (out/'run.sh').write_text(launch);(out/'run.sh').chmod(0o755)
+    files={str(p.relative_to(out)):sha(p) for p in out.rglob('*') if p.is_file()}
+    revision=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+    write(out/'plan.json',{'schema':'mplus.framework-owner.v1','source_commit':revision,'files':files,'jobs':jobs,'cuda_requested':args.cuda,
+          'domain':'existing 16^3 analytic smooth flow; identical evaluation cube [-11.5,11.5]^3 at 1mm',
+          'runtime':'one execution/config; wall includes startup; native registration includes quality checks',
+          'limits':['not a tuning matrix','cached patient results not repeated','new modalities/advanced patient trajectories unvalidated','sampled VRAM owned counters are not process VRAM peak']})
+    write(out/'status.json',{'status':'WAITING_FOR_OWNER_RUN','jobs':[]})
+    print('Prepared only. Owner command: '+shlex.quote(str(out/'run.sh')))
+
+
+def worker(out,name):
+    import resource
+    import numpy as np
+    import SimpleITK as sitk
+    import mplus
+    from flow_phantom import flow
+    directory=out/'jobs'/name;c=json.loads((directory/'config.json').read_text())
+    f=sitk.ReadImage(str(out/'fixed.nii.gz'));m=sitk.ReadImage(str(out/'moving.nii.gz'))
+    fl=sitk.ReadImage(str(out/'fixed_labels.nii.gz'));ml=sitk.ReadImage(str(out/'moving_labels.nii.gz'))
+    if c.get('workflow')=='calibration':
+        report=mplus.calibrate(f,m,dict(c['registration_config'],backend='auto',calibration={'maximum_candidates':3}),output=directory/'calibration',seconds=c['budget_seconds'],fixed_labels=fl,moving_labels=ml,resume=(directory/'calibration/plan.json').exists());write(directory/'result.json',report);return
+    start=time.monotonic();r=mplus.register(f,m,c,fixed_labels=fl,moving_labels=ml);seconds=time.monotonic()-start
+    z,y,x=np.meshgrid(*[np.arange(-11.5,12,1.)]*3,indexing='ij');p=np.stack([x,y,z],-1).reshape(-1,3)
+    mapped=r.transform.transform_points(p);error=np.linalg.norm(mapped-flow(p),axis=1)
+    determinants=mplus.jacobian_determinants(r.transform,f).array
+    report={'name':name,'registration_and_qc_seconds':seconds,'peak_rss_mb':resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
+            'mapping_mean_mm':float(error.mean()),'mapping_rms_mm':float(np.sqrt(np.mean(error**2))),
+            'jacobian_min':float(np.nanmin(determinants)),'jacobian_max':float(np.nanmax(determinants)),
+            'fold_fraction':float(np.mean(determinants<=0)),'nonfinite_jacobian_fraction':float(np.mean(~np.isfinite(determinants))),'reports':r.reports,'pair_report':r.pair_report,'config':r.config}
+    reverse=r.inverse_transform or r.backward_transform
+    if reverse is not None:
+        rt=np.linalg.norm(reverse.transform_points(mapped)-p,axis=1);report['round_trip_rms_mm']=float(np.sqrt(np.mean(rt**2)));report['round_trip_max_mm']=float(rt.max());report['round_trip_reverse_kind']='inverse' if r.inverse_transform is not None else 'independently optimized backward'
+    np.save(directory/'mapped.npy',mapped);r.transform.write(str(directory/'forward.h5'));write(directory/'result.json',report)
+
+
+def run(out):
+    plan=json.loads((out/'plan.json').read_text())
+    for path,digest in plan['files'].items():
+        if sha(out/path)!=digest:raise ValueError('immutable artifact changed: '+path)
+    rows=[]
+    for job in plan['jobs']:
+        directory=out/'jobs'/job['name'];status=directory/'status.json'
+        if status.exists() and json.loads(status.read_text()).get('status')=='finished':
+            rows.append(json.loads(status.read_text()));continue
+        if (directory/'result.json').exists() or (directory/'forward.h5').exists():
+            complete=(directory/'result.json').exists()
+            row={'name':job['name'],'status':'finished','returncode':0 if complete else None,'wall_seconds':None,'recovered_completed_result':complete,'retained_transform_without_report':not complete}
+            write(status,row);rows.append(row);continue
+        start=time.monotonic()
+        peak=None;vram_warning=None
+        with (directory/'run.log').open('ab') as log:
+            process=subprocess.Popen([sys.executable,str(out/'runner.py'),'worker','--output',str(out),'--name',job['name']],stdout=log,stderr=subprocess.STDOUT)
+            while process.poll() is None:
+                if plan.get('cuda_requested') and vram_warning is None:
+                    try:
+                        from cuda_ngf_benchmark import sample_vram
+                        measured=sample_vram(process.pid);peak=max(peak or 0,measured)
+                    except Exception as e:vram_warning=str(e)
+                try:process.wait(timeout=.1)
+                except subprocess.TimeoutExpired:pass
+        row={'name':job['name'],'status':'finished','returncode':process.returncode,'wall_seconds':time.monotonic()-start,'sampled_process_vram_bytes':peak,'vram_scope':'sampled lower bound, not exact peak','vram_warning':vram_warning}
+        write(status,row);rows.append(row);write(out/'status.json',{'status':'running','jobs':rows})
+    import numpy as np
+    summary=[]
+    for row in rows:
+        result=out/'jobs'/row['name']/'result.json'
+        summary.append(dict(row,results=json.loads(result.read_text()) if result.exists() else None))
+    parity={}
+    for metric in ('mse','mi','nmi','ngf'):
+        paths=[out/'jobs'/('bspline_'+metric+'_'+backend)/'mapped.npy' for backend in ('cpu','cuda')]
+        if all(p.exists() for p in paths):parity[metric]={'mapping_max_mm':float(np.linalg.norm(np.load(paths[0])-np.load(paths[1]),axis=1).max())}
+    write(out/'summary.json',{'jobs':summary,'cpu_cuda_mapping':parity,'interpretation':'process success, numerical parity and anatomical quality are separate gates; caps are not convergence'})
+    write(out/'status.json',{'status':'completed','jobs':rows})
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('command',choices=['prepare','run','worker']);p.add_argument('--output',type=Path,required=True);p.add_argument('--package',type=Path);p.add_argument('--cli',type=Path);p.add_argument('--python',type=Path,default=Path(sys.executable));p.add_argument('--cuda',action='store_true');p.add_argument('--name');a=p.parse_args()
+    if a.command=='prepare':prepare(a)
+    elif a.command=='worker':worker(a.output,a.name)
+    else:run(a.output)
+
+if __name__=='__main__':main()

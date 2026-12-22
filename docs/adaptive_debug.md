@@ -24,8 +24,8 @@ python -m mplus.animate debug/run-001 --output debug/run-001.gif --fps 4
 ```
 
 The GIF shows orthogonal index planes, grid lines and labels1/2. The NIfTI artifacts
-retain physical geometry; GIF panels are qualitative and have square display panels,
-so inspect native images for quantitative geometry or other labels.
+retain physical geometry; GIF planes preserve spacing-based aspect ratios within
+letterboxed panels. Inspect native images for quantitative geometry or other labels.
 
 Triggers cover initialization/termination, multiresolution boundaries and accepted
 optimizer iterations. Motion uses at most approximately512 deterministic physical

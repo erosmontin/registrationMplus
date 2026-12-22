@@ -63,3 +63,11 @@ voxel support matrices. MIND retains twelve scalar feature maps across both doma
 large-image preprocessing/memory/performance remains owner validation. Short tests
 use the existing phantom and check all five directional derivatives at three step
 sizes. Agreement is not a patient-quality or modality-validation claim.
+
+Residual B-spline image terms use the original moving level image and the total
+map `U(T(x))`, with `J_U(T(x))` included in the parameter derivative. MIND features
+are computed before upstream warping. This avoids changing the feature objective
+between residual B-spline and integrated SVF stages. Legacy metric prewarping is
+preserved for compatibility. Moving masks are tested at mapped source points;
+landmark masks filter fixed and corresponding target landmarks once, rather than
+changing landmark membership as parameters move.

@@ -1,4 +1,4 @@
-# Image Registration Based on mPlus (v2 development candidate)
+# Image Registration Based on mPlus (v2.1 development candidate)
 ![GitHub last commit](https://img.shields.io/github/last-commit/erosmontin/registrationMplus)
 ![GitHub issues](https://img.shields.io/github/issues/erosmontin/registrationMplus)
 
@@ -21,6 +21,16 @@ For a detailed description of the method, please refer to our article:
 
 
 ![Bsplines registration example](img/registration.gif)
+## v2.1 framework candidate
+
+The approved feature sequence is implemented; final owner validation is pending.
+Start with [installation and Pyable usage](docs/installation_v21.md),
+[release notes](docs/release_notes_v21.md) and the
+[audit / resumable owner commands](docs/v21_release_candidate.md).
+Optional physical metrics, shared multimodal channels, anatomical rollback,
+adaptive visualization and calibration preserve existing defaults. Partial CUDA
+coverage and unresolved patient-quality limitations are documented explicitly.
+
 ## v2 integration documentation
 
 The ITK 5.4.8 integration branch preserves the historical B-spline defaults and

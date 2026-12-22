@@ -110,3 +110,12 @@ accepted/rejected stages, explicit fallback and no-acceptable-checkpoint failure
 Shared-interface checks cover configuration round-trip, Pyable passthrough and
 unchanged enabled/report-only trajectories. Patient-level QC thresholds and
 rollback behavior remain owner-validation work; no patient registrations repeated.
+
+Optional global criteria `minimum_jacobian` and `maximum_mean_strain` apply to the
+sampled total map; defaults impose no additional bound. `minimum_mapped_fraction`
+(default0) requires a fraction of sampled fixed foreground (or the domain without
+labels) to map inside the moving image bounds. Reports include mapping sample and
+inside counts. A large rigid translation can have Jacobian1 and zero strain while
+failing this coverage test. These are sampled acceptance criteria, not barriers,
+dense guarantees or accuracy proofs. Pyable emits a warning for every fallback,
+including when the caller requests only its historical two-value return.

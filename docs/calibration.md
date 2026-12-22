@@ -2,7 +2,9 @@
 
 Calibration is an explicit owner-initiated workflow, never enabled by registration
 defaults. Its bounded native planner is available as `mplus::CalibrationPlan` and
-Nanobind `_mplus.calibration_plan`. Python coordinates isolated evaluations of the
+Nanobind `_mplus.calibration_plan`. File-based C++ applications can call
+`mplus::CalibrateFiles(fixed, moving, config, output, options, python, fixedROI, movingROI, resume)`
+to reuse the same coordinator and return its structured report. Python coordinates isolated evaluations of the
 same native `PairRegistration` objective/QC; it contains no second registration
 algorithm. Install optional SimpleITK (`pip install '.[calibration]'`).
 
@@ -57,7 +59,8 @@ VRAM reservations; owner hardware remains responsible for aggregate feasibility.
 Every candidate must pass native quality control before ranking. Failed SVF guards,
 folding, compression/strain thresholds, missing tissues and fallbacks are rejected,
 even if Dice is high. Global calibration gates use minimum sampled Jacobian≥0.1 and
-mean Green strain≤1, retaining stricter supplied criteria. Existing per-tissue owner
+mean Green strain≤1 and mapped foreground/domain coverage≥0.5, retaining stricter
+supplied criteria. A failed CPU reference skips the CUDA probe entirely. Existing per-tissue owner
 criteria are preserved. With ROIs but no supplied criteria, the saved permissive
 screening policy uses Dice≥0.1, HD95≤30mm, ASSD≤10mm, warped/native volume0.5..2,
 normalized shape change≤0.5, min Jacobian0.1, zero sampled folds and mean strain≤1.
@@ -67,7 +70,8 @@ Empty/absent configured tissues fail. Users should supply tissue-appropriate pol
 Acceptable candidates are ranked using equal-tissue mean overlap, surface error,
 shape/volume change, strain, time and memory fractions. Without ROIs, a squared NCC
 proxy on a common anti-aliased ~4mm grid supplements deformation plausibility;
-ROI measures are explicitly unavailable. This proxy may be misleading across
+ROI measures are explicitly unavailable. Undefined/constant-image proxies without
+ROIs are rejected. This proxy may be misleading across
 modalities and provides no clinical accuracy guarantee. Calibration may return
 `no_acceptable_configuration`; it never fabricates a successful setting or relaxes
 criteria until a result passes. A selected coarse configuration remains coarse in
@@ -90,3 +94,10 @@ No patient data are written into the source repository. Preserve the run directo
 Short tests cover planner bounds, stricter owner criteria, rejection-first ranking,
 CPU/GPU probe rejection, provenance/resumption and actual deadline/RSS watchdogs.
 Registration quality/performance of calibration is reserved for the owner handoff.
+
+Recovered completed workers are reused after coordinator interruption. An orphaned
+transformation without its complete evaluation report is retained and rejected;
+it is never silently registered again. Selected JSON contains actual staged input/ROI
+paths and cleared output paths, so it can be reused by the CLI without placeholder
+array names or accidental overwrite of earlier outputs. Keep staged inputs together
+with that JSON.

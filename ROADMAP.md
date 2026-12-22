@@ -336,3 +336,27 @@ RC-D: adaptive native snapshots and Python GIF utility implemented. Original1.3 
 RC-M/RC-X targeted gates pass: Huber/Charbonnier, full-patch LNCC, native six-neighbor MIND and physical landmark terms implemented; finite-difference final-step errors ≤9.12e-9, combined with MSE/priors5.40e-11. Multi-image shared transform with independent oblique geometry, masks and spatial weights FD3.87e-11; NB/Pyable configuration/provenance tests pass2.044s. Spatial weighting of legacy estimators explicitly unsupported; new terms CPU. No patient runs or tuning. Continue bounded calibration, then final audit. See core docs/physical_metrics.md and docs/image_channels.md.
 
 RC-C implemented: native bounded hardware-aware plan and shared native evaluations, rejection-first multi-criterion ranking, optional ROI policy, hard worker deadline/RSS watchdog, reusable settings and immutable/resumable artifacts. Auto GPU screening requires measured speed and CPU trajectory parity; NGF/SVF excluded, fine refinement CPU. Four short workflow tests0.769s and native planner checks PASS; calibration registrations are owner-run, not mocked evidence of quality. Additional global sampled min-J/mean-strain acceptance criteria preserve disabled defaults. Next dedicated final audit/integration; no routine approval pause.
+
+
+## v2.1 final implementation/audit status — owner review pending
+
+All approved feature components implemented and independently committed: compact
+SVF/prior caches; tissue-aware acceptance/rollback; adaptive snapshots/GIF; robust
+SSD, LNCC, MIND and landmarks; shared physical multimodal channels; bounded
+hardware-aware calibration. Final source audit corrected composed new-metric
+sources/chain rules, joint typed channels/diagnostics, coverage rejection, explicit
+fallback/IO reporting and calibration recovery/reusable paths. Defaults and v2.0
+remain unchanged. Targeted finite differences, actual mixed CPU/CUDA objective,
+QC/debug/API checks pass; calibration registrations are owner validation, not
+claimed by mocked orchestration tests. See core docs/v21_release_candidate.md.
+
+Remaining release gate: owner all-target CPU/GPU CTest/wheel and frozen34-case
+framework handoffs, then owner review. Scripts prepared at
+runs/handoffs/v21-regression-rc-01/run.sh and v21-framework-rc-01/run.sh. Do not
+execute/poll patient registrations, repeat successful cases or tune parameters.
+Open declared limitations: NGF trajectory parity, inherited MI/NMI approximation,
+folding/compression in old Dixon outputs, dense CPU SVF tape, partial CUDA,
+per-context resource caps, finite primary domains, weighted legacy-estimator
+restriction and deferred advanced patient/multimodal/calibration validation.
+Successful process exits are not anatomy/topology acceptance. No merge/tag/publish
+until final owner approval; feature completion is not an unconditional release.

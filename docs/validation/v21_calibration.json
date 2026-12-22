@@ -2,15 +2,18 @@
   "status": "targeted_workflow_pass_owner_registration_validation_pending",
   "native": "bounded resource-aware plan, stricter owner criteria and rejection-first ranking",
   "python_tests": {
-    "passed": 4,
-    "seconds": 0.769,
+    "passed": 5,
+    "seconds": 1.122,
     "coverage": [
       "resumption",
       "changed-input rejection",
       "recovery of completed worker without rerun",
       "automatic GPU probe trajectory rejection",
       "actual subprocess deadline watchdog",
-      "actual subprocess RSS watchdog"
+      "actual subprocess RSS watchdog",
+      "orphan transformation retained without repeated registration",
+      "failed CPU reference skips CUDA probe",
+      "actual staged ROI paths in reusable selected JSON"
     ]
   },
   "registration": "mocked in workflow tests; all scientific registration components tested separately; real calibration registration delegated to owner",

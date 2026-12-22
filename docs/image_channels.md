@@ -52,9 +52,16 @@ report actual component CPU/CUDA placement. A GPU request does not imply every
 channel is accelerated. CPU-only builds retain the same scientific path.
 
 Pyramid filtering is performed independently in each channel's geometry. Residual
-B-spline stages prewarp each moving channel and moving mask/labels by the upstream
-transform into its own fixed grid, retaining the established composition convention.
-SVF evaluates the already-composed total map directly. Channels reuse maintained
+B-spline stages retain historical prewarping for legacy metrics. New physical image
+metrics evaluate the original level source through the total composed map, including
+the upstream spatial chain rule; MIND descriptors are built in the original native
+source. SVF likewise evaluates the integrated total map. Moving masks use the same
+source space as their metric. Empty upstream composites do not resample channels.
+
+The primary image defines the B-spline/SVF transformation domain; channels do not
+automatically expand it. B-splines continue as identity outside local support. SVF
+requires its finite integration domain/padding to cover all evaluated channel points.
+Independent channel geometry does not imply unlimited transformation coverage. Channels reuse maintained
 ITK metrics, interpolation, masks and the common sparse physical metric adapter.
 No dense parameter-Jacobian images are stored. Multiple channel metric contexts may
 retain separate image copies/GPU buffers; per-context GPU limits are not a global

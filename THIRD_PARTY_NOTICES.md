@@ -35,3 +35,11 @@ asserts copyright ownership of third-party code or relicenses it.
 The CPU candidate does not bundle the NVIDIA SDK or CUDA runtime. A future CUDA
 binary distribution would also require the applicable NVIDIA notices/terms and
 its own device/linkage validation; this inventory does not certify such an artifact.
+
+The optional v2.1 animation utility uses separately installed Pillow (its own
+HPND/Pillow notices apply). LNCC, native MIND and robust/landmark terms are original
+implementations of the explicitly documented objectives, with methodological
+citations in `docs/physical_metrics.md`; no third-party metric source was copied.
+Shared channels and calibration reuse existing ITK/Mplus paths rather than adding
+another registration library. The CUDA development build may link NVIDIA runtime
+libraries; its private owner-run snapshot is not an approved binary distribution.

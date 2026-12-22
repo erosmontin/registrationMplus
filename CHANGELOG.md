@@ -1,6 +1,17 @@
 # Changelog
 
-## 2.1.0.dev0 — CUDA development, unpublished
+## 2.1.0.dev0 — framework candidate, unpublished
+
+- Complete optional Huber/Charbonnier, full-patch LNCC, native MIND and physical
+  landmark metrics with sparse physical derivatives and composed-map chain rules.
+- Shared-transform multi-image/multimodal channels, independent geometry, masks,
+  matching value/gradient channel weights and physical-term spatial contributions.
+- Tissue-aware acceptance/last-passing rollback, explicit fallback reports/warnings,
+  adaptive debug artifacts/animation and bounded resumable resource-aware calibration.
+- Compact SVF/prior caches; integrated derivative/topology safeguards retained.
+- Final targeted audit corrections and owner-only full regression/framework handoffs;
+  see [v2.1 release notes](docs/release_notes_v21.md). No publication authorized.
+
 
 - Per-metric CUDA device/stream context, bounded resident allocations, explicit
   initialization fallback for `auto`, and operation/device/transfer reports.
@@ -20,8 +31,8 @@
   See [MI/NMI CUDA gate](docs/cuda_mattes.md) for numerical/performance evidence
   and inherited derivative approximation. This gate fails speed/RAM goals on
   the small M1200 case (6.6% slower, 12.7% more RAM); it is experimental.
-  NGF and later GPU components remain
-  pending; no patient registrations or GPU release publication.
+  Later NGF/hybrid/spatial components have separate parity evidence and limitations;
+  NGF trajectory parity remains experimental. No GPU release publication.
 
 ## 2.0.0.dev0 — frozen, unpublished candidate
 

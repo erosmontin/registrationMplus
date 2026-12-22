@@ -260,3 +260,17 @@ rejected optimizer audit, explicit quiet-mode fallbacks and no-acceptable-checkp
 failure. These are acceptance checks, not topology guarantees or optimizer barriers.
 Patient thresholds/behavior remain owner validation. Continue sequential RC-S work;
 full GPU acceleration is optional for release. Do not repeat owner registrations.
+
+
+## v2.1 feature completion / final owner review
+
+RC-S/Q/D/M/X/C implementation and dedicated source audit are complete on v2.1-dev.
+Preserve accepted commits, frozen v2.0 and patient results. No new feature or tuning
+cycle is authorized by this completion status. Final full CTest/wheel/framework
+validation is owner-run via v21-regression-rc-01 and v21-framework-rc-01 under
+runs/handoffs; do not launch or poll them. Numerical targeted evidence and open
+limitations are in core docs/v21_release_candidate.md. Owner results may reveal
+confirmed blocking defects; fix those with short reproducers. CUDA NGF remains
+experimental; SVF/new physical terms remain CPU; no global topology guarantee.
+Do not merge, tag or publish before final owner approval. Earlier pending-feature
+and routine milestone-wait text is historical and superseded by this status.

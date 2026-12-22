@@ -1,0 +1,73 @@
+{
+  "status": "targeted_audit_pass_owner_gate_pending",
+  "builds": [
+    "native CPU modern CLI",
+    "CUDA modern CLI",
+    "CUDA-enabled Nanobind"
+  ],
+  "physical_upstream_finest_fd_errors": {
+    "huber": 2.4404e-11,
+    "charbonnier": 5.12383e-10,
+    "lncc": 1.25418e-11,
+    "mind": 2.73977e-11,
+    "landmark": 5.396e-12
+  },
+  "integrated_new_metrics_priors_inverse_consistency_fd": {
+    "steps": [
+      0.001,
+      0.0001,
+      1e-05
+    ],
+    "absolute_errors": [
+      4.46467e-10,
+      4.73718e-12,
+      1.12895e-12
+    ]
+  },
+  "actual_m1200_mixed_channels": {
+    "metric_value_absolute_error": 3.55271e-15,
+    "gradient_max_absolute_error": 1.19904e-14,
+    "owned_bytes": 1962520,
+    "performance_claim": false
+  },
+  "final_python": {
+    "calibration": {
+      "tests": 5,
+      "seconds": 1.122,
+      "registration": "mocked; actual subprocess watchdogs"
+    },
+    "quality": {
+      "tests": 3,
+      "seconds": 1.033
+    },
+    "channels": {
+      "tests": 1,
+      "seconds": 0.212
+    },
+    "debug": {
+      "tests": 1,
+      "seconds": 6.496
+    },
+    "physical_metrics": {
+      "tests": 1,
+      "seconds": 0.791
+    },
+    "pyable": "matching local checkout; no integration skips"
+  },
+  "installation": "Python package+calibration/animation exports staged; modern native CLI/core staged; full legacy install and wheel pending owner",
+  "guards": [
+    "out-of-domain rigid map rejected by optional mapped coverage",
+    "SVF discrete Jacobian rejection retained",
+    "no acceptable ROI checkpoint raises",
+    "debug IO failure reported without objective change"
+  ],
+  "owner_pending": [
+    "full CPU/GPU CTest and all targets",
+    "isolated wheel installation",
+    "34-case frozen small framework benchmark",
+    "advanced calibration/patient/multimodal quality review"
+  ],
+  "evidence_directory": "build-v21-validation",
+  "no_patient_registrations": true,
+  "v2_frozen": true
+}
