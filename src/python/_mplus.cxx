@@ -419,7 +419,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
   nb::dict extra;
   nb::list quality;for(const auto & r:result.quality)quality.append(nb::module_::import_("json").attr("loads")(mplus::QualityJson(r).dump()));
   extra["deformation_quality"]=quality;
-  extra["fallbacks"]=result.fallbacks;
+  extra["fallbacks"]=result.fallbacks;extra["initialization"]=nb::module_::import_("json").attr("loads")(result.initialization.dump());
   extra["backward_kind"]=result.backwardKind;
   nb::list backwardReports;
   for(const auto & r:result.backwardReports)

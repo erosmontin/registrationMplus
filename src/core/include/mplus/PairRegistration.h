@@ -4,6 +4,7 @@
 #include "mplus/TransformOps.h"
 #include "mplus/SymmetricRegistration.h"
 #include "mplus/SVFRegistration.h"
+#include "mplus/AnatomicalInitialization.h"
 namespace mplus
 {
 struct PairSettings
@@ -13,6 +14,7 @@ struct PairSettings
   InversionSettings inversion;
   DeformationQualitySettings quality;
   DebugSettings debug;
+  AnatomicalInitializationSettings initialization;
   std::vector<ImageChannel> channels;
   std::vector<Stage> backwardStages;
 };
@@ -34,6 +36,7 @@ public:
     InversionReport inversion;
     std::vector<ConsistencyReport> consistency;
     std::string backwardKind="not_requested";
+    HistoryJson initialization=HistoryJson::object();
   };
   void SetChannels(const std::vector<ImageChannel> & channels){Base::SetChannels(channels);settings.channels=Base::GetChannels();}
   void SetPairSettings(const PairSettings & s) { settings=s;SetChannels(settings.channels); }
@@ -65,6 +68,24 @@ public:
       Result result;try{result=copy.Run();}catch(const std::exception & e){sink->Fail(e.what());throw;}const auto finishDirection=[&](const std::string & direction,const TransformType * t,const auto & reports){HistoryJson metadata={{"objective_source","last nonrejected level report; no extra evaluation"}};double value=NAN;for(auto r=reports.rbegin();r!=reports.rend();++r)if(!r->checkpointRejected){value=r->objectiveAtReturnedParameters?r->value:NAN;metadata["objective_matches_returned_state"]=r->objectiveAtReturnedParameters;metadata["backend"]=r->execution;metadata["stop"]=r->stopCondition;metadata["diagnostics_match_returned_state"]=r->diagnosticsAtReturnedParameters;if(r->diagnosticsAtReturnedParameters)metadata["metric_diagnostics"]=r->metricDiagnostics;break;}sink->Emit(direction,t,"returned",0,0,value,"termination",metadata);};finishDirection("forward",result.transform,result.reports);
       if(result.backward)finishDirection("backward",result.backward,result.backwardReports);
       sink->Finish();return result;
+    }
+    settings.initialization.Validate();
+    if(settings.initialization.strategy!="legacy"){
+      auto copy=*this;copy.settings.initialization.strategy="legacy";HistoryJson report;
+      if(initial||!fp.empty())report={{"requested",settings.initialization.strategy},{"selected",initial?"explicit_transform":"explicit_landmarks"},{"reason","explicit initial state takes precedence"}};
+      else{
+        const auto selected=SelectAnatomicalInitializer(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),settings.initialization);report=selected.report;
+        if(!selected.guidanceUsable){
+          const auto needsLabels=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return s.metric.label.kappa||s.metric.label.kappaDerivative||(s.metric.sampler==MetricSettings::Sampler::Anatomical&&s.metric.samplerBoundaryFraction>0);});};
+          bool required=!settings.quality.tissues.empty()||settings.quality.maximumBoneCompressedFraction<1||settings.quality.maximumBoneMeanStrain<1e30||needsLabels(Base::GetStages())||needsLabels(settings.backwardStages);
+          for(const auto & c:settings.channels)required=required||c.metric.label.kappa||c.metric.label.kappaDerivative;
+          if(required)throw std::invalid_argument("unusable paired ROIs are required by explicit metric/quality settings: "+report.value("fallback_reason",std::string()));
+          copy.SetFixedLabels(nullptr);copy.SetMovingLabels(nullptr);report["guidance_fallback"]="unusable paired labels omitted from image-only path";
+        }else{copy.SetFixedLabels(selected.fixedLabels);copy.SetMovingLabels(selected.movingLabels);}
+        copy.SetInitialTransform(selected.transform);
+        if(Base::GetDebugObserver())Base::GetDebugObserver()(selected.transform,"initializer",0,0,NAN,"initialization_selected",report);
+      }
+      auto result=copy.Run();result.initialization=std::move(report);return result;
     }
     if(!std::isfinite(settings.inverseConsistencyWeight) || settings.inverseConsistencyWeight<0 ||
        !std::isfinite(settings.consistencySpacingMM) || settings.consistencySpacingMM<=0 ||

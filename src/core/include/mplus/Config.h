@@ -703,6 +703,10 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
   if(o.Has("registration"))
   {
     detail::Object r(o.At("registration"),o.Path("registration"));
+    if(r.Has("initialization")){
+      const auto & value=r.At("initialization");auto & v=config.registration.initialization;
+      if(value.is_string())v.strategy=value.get<std::string>();else{detail::Object q(value,r.Path("initialization"));q.Get("strategy",v.strategy);q.Get("iterations",v.iterations);q.Get("maximum_side",v.maximumSide);q.Get("minimum_dice",v.minimumDice);q.Get("maximum_assd_mm",v.maximumASSDMM);q.Get("maximum_hd95_mm",v.maximumHD95MM);q.Get("maximum_motion_mm",v.maximumMotionMM);q.Get("maximum_rotation_degrees",v.maximumRotationDegrees);q.Finish();}v.Validate();
+    }
     if(r.Has("debug"))
     {
       detail::Object d(r.At("debug"),r.Path("debug"));auto & s=config.registration.debug;
@@ -971,7 +975,8 @@ inline Json ConfigJson(const Config & c)
                    { "round_trip_fixed",str(c.outputs.roundTripFixed) },
                    { "round_trip_moving",str(c.outputs.roundTripMoving) } } },
                { "stages", stages } };
-  result["registration"]={{"symmetric",c.registration.symmetric},{"inverse_consistency_weight",c.registration.inverseConsistencyWeight},
+  const auto & init=c.registration.initialization;
+  result["registration"]={{"initialization",{{"strategy",init.strategy},{"iterations",init.iterations},{"maximum_side",init.maximumSide},{"minimum_dice",init.minimumDice},{"maximum_assd_mm",init.maximumASSDMM},{"maximum_hd95_mm",init.maximumHD95MM},{"maximum_motion_mm",init.maximumMotionMM},{"maximum_rotation_degrees",init.maximumRotationDegrees}}},{"symmetric",c.registration.symmetric},{"inverse_consistency_weight",c.registration.inverseConsistencyWeight},
      {"debug",{{"enabled",c.registration.debug.enabled},{"snapshot_inputs",c.registration.debug.snapshotInputs},{"maximum_bytes",c.registration.debug.maximumBytes},{"inputs",c.registration.debug.inputPaths},{"directory",c.registration.debug.directory},{"maximum_frames",c.registration.debug.maximumFrames},{"every_iterations",c.registration.debug.everyIterations},{"spacing_mm",c.registration.debug.spacingMM},{"motion_mm",c.registration.debug.motionMM},{"objective_improvement",c.registration.debug.improvement},{"maximum_seconds",c.registration.debug.maximumSeconds},{"grid_mm",c.registration.debug.gridMM}}},
      {"deformation_quality",QualityJson(c.registration.quality)},{"consistency_spacing_mm",c.registration.consistencySpacingMM},{"bidirectional",c.registration.bidirectional},{"compute_inverse",c.registration.computeInverse},
      {"inverse_tolerance_mm",c.registration.inversion.toleranceMM},{"inverse_iterations",c.registration.inversion.iterations},{"inverse_refinement",c.registration.inversion.refinement},

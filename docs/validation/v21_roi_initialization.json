@@ -1,0 +1,24 @@
+{
+  "status": "targeted_native_pass_interface_build_and_owner_quality_pending",
+  "fixture": "existing tiny intensity phantom; three ROI labels on a different resolution grid; known proper rotation .3 radians and translation [4,-2,2] mm",
+  "mapping_error_upper_bound_mm": 1e-08,
+  "checks": [
+    "equal-label physical centroid alignment",
+    "bounded native signed-distance rigid refinement",
+    "different image and ROI grids normalized once",
+    "ambiguous centroid orientation avoids guessed rotation",
+    "missing/mismatched labels produce explicit image fallback",
+    "explicit initial rigid transform and image strategy precedence",
+    "JSON roundtrip"
+  ],
+  "defaults": "unchanged legacy explicit registration; automatic selection opt-in until coordinator integration",
+  "limitations": [
+    "coarse guidance score is not independent accuracy",
+    "two corresponding bones underconstrain centroid-only rotation; bounded distance refinement reused",
+    "resource ceilings are screening heuristics, not whole-process RAM/time caps",
+    "CLI/Nanobind/Pyable changed-target validation and larger owner recovery remain pending"
+  ],
+  "evidence": {
+    "build-v21-validation/roi-initialization-test-03.log": "85a3875133329de4f47bc7c8b93b50ff3a2e565c9d9961017e7dae48288b501f"
+  }
+}

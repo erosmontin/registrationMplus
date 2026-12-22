@@ -1,5 +1,20 @@
 # Mplus v2.1 development roadmap
 
+### ROI-first native initializer — targeted physical checks pass
+
+The shared native selector compares an image-geometry reference, equal-label
+centroid translation, reliable proper centroid rotation and bounded existing
+label-distance rigid refinement. Different ROI/image grids normalize once; missing
+or unreliable guidance reports image fallback, while explicit transforms/strategies
+take precedence. Legacy explicit defaults remain unchanged. A tiny known .3-radian
+rotation and [4,-2,2] mm translation is recovered within 1e-8 mm with differing
+image/label grids; ambiguous/missing/mismatched and JSON checks pass. This is coarse
+guidance evidence, not patient accuracy. Interface build/owner quality gates remain
+pending. Continue anatomical returned-state safeguards and shared time-budgeted
+autoconfiguration. See `docs/anatomical_initialization.md` and
+`docs/validation/v21_roi_initialization.json`.
+
+
 ### Computational owner batch reviewed — six completed, scoped partial pass
 
 `v21-compute-history-01` completed all six jobs; immutable hashes match. Monitoring

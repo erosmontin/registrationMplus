@@ -301,6 +301,7 @@ int Register(int argc, char ** argv)
   if(!quiet)for(const auto & r:result.reports)if(r.regularizationCudaStatistics.device>=0)
     std::cout<<"  regularization_cuda: "<<mplus::CudaStatisticsJson(r.regularizationCudaStatistics).dump()<<std::endl;
   for(const auto & fallback:result.fallbacks)std::cerr<<"Mplus fallback: "<<fallback<<std::endl;
+  if(!quiet&&!result.initialization.empty())std::cout<<"  initialization: "<<result.initialization.dump()<<std::endl;
   if(!quiet)for(const auto & quality:result.quality)std::cout<<"  deformation_quality: "<<mplus::QualityJson(quality).dump()<<std::endl;
   if(!quiet && config.registration.bidirectional) std::cout << "  backward: " << result.backwardKind << std::endl;
   if(!quiet) for(const auto & c:result.consistency)
