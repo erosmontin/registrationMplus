@@ -147,6 +147,7 @@ struct LevelReport
   std::map<std::string,std::array<double,3>> metricDiagnostics;
   CompositionReport composition;
   bool diagnosticsAtReturnedParameters=false;
+  bool objectiveAtReturnedParameters=false;
   std::size_t regularizerCachedBytes=0;
   itk::Vector<double,3> knotSpacingMM{};
   itk::Size<3> meshSize{};
@@ -451,6 +452,7 @@ private:
       report.iterations = optimizer->GetCurrentIteration();
     report.evaluations = metric->GetNumberOfEvaluations();
     report.value = optimizer->GetValue();
+    if constexpr(std::is_base_of_v<itk::SingleValuedNonLinearVnlOptimizer,TOptimizer>)report.objectiveAtReturnedParameters=optimizer->GetCachedCurrentPosition()==last&&optimizer->GetCachedValue()==report.value;
     report.stopCondition = optimizer->GetStopConditionDescription();
     if(stoppedByMotion)report.stopCondition+="; optional physical-motion early stop (not anatomical acceptance or objective convergence)";
     if(stage.convergence.enabled){constexpr bool supported=std::is_same_v<TOptimizer,itk::LBFGSBOptimizer>||std::is_same_v<TOptimizer,itk::RegularStepGradientDescentOptimizer>;report.convergence=monitor.Report(supported?"accepted iterations":"level boundaries only; native accepted iterations unavailable");}
@@ -463,7 +465,7 @@ private:
     report.diagnosticsAtReturnedParameters=metric->GetMetricDiagnosticParameters()==last;
     report.regularizerCachedBytes=metric->regularizer.CachedBytes();
     result.reports.push_back(report);
-    if(m_DebugObserver)snapshot(last,report.value,report.iterations,"level_end");
+    if(m_DebugObserver)snapshot(last,report.objectiveAtReturnedParameters?report.value:NAN,report.iterations,"level_end");
   }
 
   void RunLinearStage(const Stage & stage, Result & result) const

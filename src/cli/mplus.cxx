@@ -205,7 +205,7 @@ int Register(int argc, char ** argv)
                   { "output", "transform", "config", "preset", "threads", "seed", "backend", "fixed-labels",
                     "moving-labels", "warped-labels", "displacement", "initial-transform", "save-config" },
                   { "dry-run", "quiet" });
-  const mplus::Config config = ResolveFromArgs(args, true);
+  mplus::Config config = ResolveFromArgs(args, true);
   const std::string resolved = mplus::ConfigJson(config).dump(2);
   if (args.Has("save-config"))
     std::ofstream(args.Get("save-config")) << resolved << std::endl;

@@ -1,5 +1,26 @@
 # Mplus v2.1 development instructions
 
+### Offline/efficiency integration — targeted interfaces pass; owner gates pending
+
+Affected CUDA-enabled module, modern CLI and native renderer builds pass. Tiny
+CLI/JSON and Nanobind/Pyable history/provenance/BMP/GIF checks pass; the separately
+installed renderer matches its build artifact. Explicit bounded calibration probes
+for experimental sampling/stopping preserve candidate/time/memory caps and QC-first
+ranking. No automatic preference or patient recovery acceptance is granted.
+
+Confirmed integration fixes: defer root backend context validation until inheritance,
+keep invalid CPU placement rejection, remove an unused reserve before anatomical
+memory checks, reject invalid unsigned byte budgets, and leave unproven matching
+RSGD/VNL boundary/final objective values null in history without extra evaluations.
+Existing report values and registration defaults are preserved. Targeted resource,
+provenance and completed-job reporting checks pass. See
+`docs/validation/v21_offline_efficiency_interfaces.json` and
+`docs/v21_continuation_review.md`. Optional transformation experiments remain deferred
+outside release gates; do not start another optimization campaign. Prepare the new
+affected-only computational handoff, retain both existing frozen protocols, and
+leave full suites/wheel and changed-policy recovery to the owner.
+
+
 ### Accepted-step convergence monitoring — targeted native pass
 
 Optional bounded motion/progress/reversal reporting shares offline history and
@@ -40,7 +61,8 @@ replay, SVF coefficients, native symmetry, actual QC rollback and budget exhaust
 The fixture added ~47.5 ms recording wall time and 213,074 bytes; 30 offline BMP frames
 rendered in ~0.277 s and animated successfully. These are not patient-scale claims.
 See `docs/offline_debug.md` and `docs/validation/v21_offline_history.json`.
-Native/Python interface rebuild validation remains to be recorded during integration.
+Affected native CLI/JSON, Nanobind and Pyable interface validation now passes;
+full current-source package/suite acceptance remains owner-run (see integration evidence).
 
 Both existing owner handoffs are available and their frozen hashes validate:
 `v21-corrective-rc-02` (7 jobs), `v21-metric-optimizer-01` (14 jobs). Neither was rebuilt,

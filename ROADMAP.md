@@ -1,5 +1,26 @@
 # Mplus v2.1 development roadmap
 
+### Offline/efficiency integration — targeted interfaces pass; owner gates pending
+
+Affected CUDA-enabled module, modern CLI and native renderer builds pass. Tiny
+CLI/JSON and Nanobind/Pyable history/provenance/BMP/GIF checks pass; the separately
+installed renderer matches its build artifact. Explicit bounded calibration probes
+for experimental sampling/stopping preserve candidate/time/memory caps and QC-first
+ranking. No automatic preference or patient recovery acceptance is granted.
+
+Confirmed integration fixes: defer root backend context validation until inheritance,
+keep invalid CPU placement rejection, remove an unused reserve before anatomical
+memory checks, reject invalid unsigned byte budgets, and leave unproven matching
+RSGD/VNL boundary/final objective values null in history without extra evaluations.
+Existing report values and registration defaults are preserved. Targeted resource,
+provenance and completed-job reporting checks pass. See
+`docs/validation/v21_offline_efficiency_interfaces.json` and
+`docs/v21_continuation_review.md`. Optional transformation experiments remain deferred
+outside release gates; do not start another optimization campaign. Prepare the new
+affected-only computational handoff, retain both existing frozen protocols, and
+leave full suites/wheel and changed-policy recovery to the owner.
+
+
 ### Accepted-step convergence monitoring — targeted native pass
 
 Optional bounded motion/progress/reversal reporting shares offline history and
@@ -40,7 +61,8 @@ replay, SVF coefficients, native symmetry, actual QC rollback and budget exhaust
 The fixture added ~47.5 ms recording wall time and 213,074 bytes; 30 offline BMP frames
 rendered in ~0.277 s and animated successfully. These are not patient-scale claims.
 See `docs/offline_debug.md` and `docs/validation/v21_offline_history.json`.
-Native/Python interface rebuild validation remains to be recorded during integration.
+Affected native CLI/JSON, Nanobind and Pyable interface validation now passes;
+full current-source package/suite acceptance remains owner-run (see integration evidence).
 
 Both existing owner handoffs are available and their frozen hashes validate:
 `v21-corrective-rc-02` (7 jobs), `v21-metric-optimizer-01` (14 jobs). Neither was rebuilt,
@@ -75,7 +97,13 @@ further changes. Evidence: `docs/validation/v21_shared_support.json`.
 
 This section sets the working order. Earlier status entries below preserve evidence and historical decisions. The immediate priority is milestone 0 below. Preserve completed RC-O work and resume any outstanding numerical validation after the visualization separation. Preserve v2.0, current defaults, CLI/JSON, Nanobind and Pyable behavior. Keep the simple two-image path.
 
-**Next agent iteration** — Implement the offline history and renderer in milestone 0. Then finish outstanding RC-O work and establish where time goes. Read saved corrective results first. Mark missing owner evidence pending. Use one small deterministic known-warp phantom with a supported mixed objective (MI + MSE, add NGF and labels where compatible). Record resolved settings, seed, actual backend, accepted steps, total evaluations including rejected trials, stop reason, mapping error in mm and sampled folding. Time transform evaluation, interpolation, metric and derivative work, transfers, QC and snapshot I/O separately where possible. Record total wall time including final warp, peak RSS and GPU memory with measurement scope. Report the largest measured cost and optimize that first. Do not start another optimizer catalogue or rerun patients.
+**Current continuation** — Milestone 0 and scoped measured efficiency, optional frozen
+sampling, accepted-step monitoring/stopping and explicit bounded calibration probes
+are implemented. Reuse their targeted evidence. Finish the affected-only handoff and
+final owner release review; do not restart accepted RC-O work or local timing.
+Changed-policy recovery/GPU integration and current-source full packaging/suites
+remain owner validation. Optional transformation experiments are deferred. The
+requirements below retain the implementation and acceptance specifications.
 
 ### 0. Immediate milestone — offline registration history and visualization
 

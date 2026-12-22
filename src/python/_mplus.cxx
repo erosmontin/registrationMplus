@@ -371,7 +371,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["size"] = std::array<std::size_t, 3>{ r.size[0], r.size[1], r.size[2] };
     d["iterations"] = r.iterations;
     d["evaluations"] = r.evaluations;
-    d["value"] = r.value;
+    d["value"] = r.value;d["objective_at_returned_parameters"]=r.objectiveAtReturnedParameters;
     d["stop"] = r.stopCondition;
     d["checkpoint_rejected"]=r.checkpointRejected;
     d["velocity_cached_bytes"]=r.velocityCachedBytes;
@@ -425,7 +425,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
   for(const auto & r:result.backwardReports)
   {
     nb::dict d;d["stage"]=r.stage;d["level"]=r.level;d["iterations"]=r.iterations;
-    d["evaluations"]=r.evaluations;d["value"]=r.value;d["stop"]=r.stopCondition;d["checkpoint_rejected"]=r.checkpointRejected;d["seconds"]=r.seconds;
+    d["evaluations"]=r.evaluations;d["value"]=r.value;d["objective_at_returned_parameters"]=r.objectiveAtReturnedParameters;d["stop"]=r.stopCondition;d["checkpoint_rejected"]=r.checkpointRejected;d["seconds"]=r.seconds;
     d["execution"]=r.execution;
     d["regularizer_cached_bytes"]=r.regularizerCachedBytes;d["velocity_cached_bytes"]=r.velocityCachedBytes;
     const auto & cs=r.cudaStatistics;nb::dict cuda;
@@ -505,7 +505,7 @@ NB_MODULE(_mplus, m)
 
   m.def("preset_names", &mplus::PresetNames);
   m.def("calibration_hardware",[](int device){return mplus::CalibrationHardware(device).dump();},"device"_a=0);
-  m.def("calibration_plan",[](const std::string & config,double seconds,double memory,unsigned candidates,unsigned refinements,const std::string & resources,bool optimizers,bool balancing){mplus::CalibrationOptions options;options.considerOptimizers=optimizers;options.considerBalancing=balancing;options.budgetSeconds=seconds;options.memoryLimitMB=memory;options.maximumCandidates=candidates;options.maximumRefinements=refinements;return mplus::CalibrationPlan(Resolve(config,mplus::Json::parse(resources).value("has_rois",false)),options,mplus::Json::parse(resources)).dump();},"config"_a,"seconds"_a,"memory"_a,"candidates"_a,"refinements"_a,"resources"_a,"consider_optimizers"_a=false,"consider_balancing"_a=false);
+  m.def("calibration_plan",[](const std::string & config,double seconds,double memory,unsigned candidates,unsigned refinements,const std::string & resources,bool optimizers,bool balancing,bool sampling,bool stopping){mplus::CalibrationOptions options;options.considerOptimizers=optimizers;options.considerBalancing=balancing;options.considerSampling=sampling;options.considerStopping=stopping;options.budgetSeconds=seconds;options.memoryLimitMB=memory;options.maximumCandidates=candidates;options.maximumRefinements=refinements;return mplus::CalibrationPlan(Resolve(config,mplus::Json::parse(resources).value("has_rois",false)),options,mplus::Json::parse(resources)).dump();},"config"_a,"seconds"_a,"memory"_a,"candidates"_a,"refinements"_a,"resources"_a,"consider_optimizers"_a=false,"consider_balancing"_a=false,"consider_sampling"_a=false,"consider_stopping"_a=false);
   m.def("calibration_score",[](const std::string & report){return mplus::CalibrationScore(mplus::Json::parse(report));});
   m.def("integrate_velocity",[](nb::ndarray<const double, nb::shape<-1,-1,-1,3>,nb::c_contig,nb::device::cpu> u,const Geometry & geometry,unsigned int steps,double minimum)
   {

@@ -104,14 +104,29 @@ INTEROP_REFERENCES={'similarity_conjugate_gradient':'similarity_mse_cpu',
                     'symmetric_fixed_lbfgs':'bspline_symmetric','svf_fixed_rsgd':'svf_direct',
                     'hybrid_channels_fixed_cpu':'hybrid_multi_image_cpu','hybrid_channels_fixed_cuda':'hybrid_multi_image_cuda'}
 
+def computational_configurations(cuda=False):
+    """New policies only; no completed corrective/RC-O job is repeated."""
+    base=copy.deepcopy(configurations(False)['bspline_mi_cpu'])
+    base['stages'][0]['metric'].update(mse={'weight':.25,'sampling':.125},label={'weight':.2,'sampling':.125})
+    base['stages'][0]['levels']=[{'shrink':2,'smoothing_mm':1},{'shrink':1,'smoothing_mm':0}]
+    jobs={'compute_reference':base}
+    c=copy.deepcopy(base);c['stages'][0]['convergence']={'enabled':True};jobs['compute_monitor']=c
+    c=copy.deepcopy(jobs['compute_monitor']);c['stages'][0]['convergence'].update(early_stop=True,minimum_iterations=3,patience=2);jobs['compute_motion_stop']=c
+    c=copy.deepcopy(base);c['stages'][0]['metric'].update(sampler='anatomical',sampler_gradient_fraction=.25,sampler_boundary_fraction=.25,sampler_residual_fraction=.25,sampler_memory_limit_bytes=33554432);jobs['compute_anatomical']=c
+    c=copy.deepcopy(jobs['compute_monitor']);c['registration']['debug']={'enabled':True,'directory':'DEBUG_DIRECTORY','maximum_frames':24,'every_iterations':2,'snapshot_inputs':True};jobs['compute_history']=c
+    if cuda:
+        c=copy.deepcopy(jobs['compute_anatomical']);c['backend']='hybrid';c['gpu']={'memory_limit_mb':256};c['stages'][0]['metric']['backends']={'mi':'cuda','mse':'cuda'};jobs['compute_anatomical_hybrid']=c
+    return jobs
+
+
 def prepare(args):
     import SimpleITK as sitk
     import numpy as np
     from flow_phantom import fixture,flow
-    if args.interop:
+    if args.interop or args.computational:
         import mplus
         if Path(mplus._mplus.__file__).resolve().parent!=args.package.resolve():
-            raise ValueError('interop preparation requires PYTHONPATH pointing to the supplied --package parent')
+            raise ValueError('preparation requires PYTHONPATH pointing to the supplied --package parent')
     out=args.output.resolve()
     if out.exists():raise ValueError('choose a new handoff directory')
     out.mkdir(parents=True);(out/'python/mplus').mkdir(parents=True);(out/'lib').mkdir()
@@ -119,7 +134,8 @@ def prepare(args):
         if source.is_file():shutil.copy2(source,out/'python/mplus'/source.name)
     shutil.copy2(__file__,out/'runner.py');shutil.copy2(Path(__file__).with_name('flow_phantom.py'),out/'flow_phantom.py');shutil.copy2(Path(__file__).with_name('cuda_ngf_benchmark.py'),out/'cuda_ngf_benchmark.py')
     shutil.copy2(args.cli,out/'mplus')
-    binaries=[out/'mplus']+list((out/'python/mplus').glob('_mplus*.so'))
+    if args.debug_renderer:shutil.copy2(args.debug_renderer,out/'mplus-debug')
+    binaries=[out/'mplus']+([out/'mplus-debug'] if args.debug_renderer else [])+list((out/'python/mplus').glob('_mplus*.so'))
     for binary in binaries:
         for line in subprocess.check_output(['ldd',str(binary)],text=True).splitlines():
             parts=line.split('=>')
@@ -133,7 +149,7 @@ def prepare(args):
     for name,p in [('fixed',flow(points)),('moving',points)]:
         image=sitk.GetImageFromArray(label(p));image.SetSpacing((2,)*3);image.SetOrigin((-15,)*3);sitk.WriteImage(image,str(out/(name+'_labels.nii.gz')))
     jobs=[]
-    for name,c in (interoperability_configurations(args.cuda) if args.interop else configurations(args.cuda)).items():
+    for name,c in (interoperability_configurations(args.cuda) if args.interop else computational_configurations(args.cuda) if args.computational else configurations(args.cuda)).items():
         if args.only and name not in args.only:continue
         if args.physical_inset_mm is not None:
             for stage in c.get('stages',[]):
@@ -146,8 +162,8 @@ def prepare(args):
             for key in ('weight_image','label_image'):
                 if stage.get('regularization',{}).get(key):stage['regularization'][key]=str(out/stage['regularization'][key])
         directory=out/'jobs'/name;directory.mkdir(parents=True);
-        if name=='debug_snapshots':c['registration']['debug']['directory']=str(directory/'frames')
-        if args.interop:
+        if name in ('debug_snapshots','compute_history'):c['registration']['debug']['directory']=str(directory/'frames')
+        if args.interop or args.computational:
             if c.get('workflow')=='calibration':c['registration_config']=mplus.resolve_config(c['registration_config'],labels=True)
             else:c=mplus.resolve_config(c,labels=True)
         write(directory/'config.json',c);jobs.append({'name':name,'config':str(directory/'config.json')})
@@ -161,7 +177,7 @@ def prepare(args):
         for job in jobs:
             directory=reference/'jobs'/(INTEROP_REFERENCES.get(job['name'],job['name']) if args.interop else job['name'])
             references[job['name']]={str(p):sha(p) for p in (directory/'config.json',directory/'status.json',directory/'result.json',directory/'mapped.npy') if p.is_file()}
-    write(out/'plan.json',{'schema':'mplus.framework-owner.v1','source_commit':revision,'files':files,'jobs':jobs,'cuda_requested':args.cuda,'job_timeout_seconds':args.job_seconds,'references':references,'documented_validation_physical_inset_mm':args.physical_inset_mm,'protocol':'metric_optimizer_interoperability' if args.interop else 'framework','paired_jobs':[['mixed_unbalanced_lbfgsb','mixed_fixed_lbfgsb'],['mixed_fixed_lbfgsb','mixed_fixed_lbfgs'],['mixed_fixed_lbfgsb','mixed_fixed_rsgd'],['hybrid_channels_fixed_cpu','hybrid_channels_fixed_cuda']] if args.interop else [],
+    write(out/'plan.json',{'schema':'mplus.framework-owner.v1','source_commit':revision,'files':files,'jobs':jobs,'cuda_requested':args.cuda,'job_timeout_seconds':args.job_seconds,'references':references,'documented_validation_physical_inset_mm':args.physical_inset_mm,'protocol':'metric_optimizer_interoperability' if args.interop else 'computational_efficiency' if args.computational else 'framework','paired_jobs':[['mixed_unbalanced_lbfgsb','mixed_fixed_lbfgsb'],['mixed_fixed_lbfgsb','mixed_fixed_lbfgs'],['mixed_fixed_lbfgsb','mixed_fixed_rsgd'],['hybrid_channels_fixed_cpu','hybrid_channels_fixed_cuda']] if args.interop else [['compute_reference','compute_monitor'],['compute_reference','compute_history'],['compute_reference','compute_motion_stop'],['compute_reference','compute_anatomical'],['compute_anatomical','compute_anatomical_hybrid']] if args.computational else [],
           'domain':'existing 16^3 analytic smooth flow; identical evaluation cube [-11.5,11.5]^3 at 1mm',
           'runtime':'one execution/config; wall includes startup; native registration includes quality checks',
           'limits':['not a tuning matrix','cached patient results not repeated','new modalities/advanced patient trajectories unvalidated','sampled VRAM owned counters are not process VRAM peak']})
@@ -188,12 +204,24 @@ def worker(out,name):
             'mapping_mean_mm':float(error.mean()),'mapping_rms_mm':float(np.sqrt(np.mean(error**2))),
             'jacobian_min':float(np.nanmin(determinants)),'jacobian_max':float(np.nanmax(determinants)),
             'fold_fraction':float(np.mean(determinants<=0)),'nonfinite_jacobian_fraction':float(np.mean(~np.isfinite(determinants))),'reports':r.reports,'pair_report':r.pair_report,'config':r.config}
-    if json.loads((out/'plan.json').read_text()).get('protocol')=='metric_optimizer_interoperability':
+    if json.loads((out/'plan.json').read_text()).get('protocol') in ('metric_optimizer_interoperability','computational_efficiency'):
         warp_start=time.monotonic();warped=mplus.warp(m,r.transform,f);warped_labels=mplus.warp_labels(ml,r.transform,f)
         report['final_warp_seconds']=time.monotonic()-warp_start
         sitk.WriteImage(warped.to_sitk(),str(directory/'warped.nii.gz'));sitk.WriteImage(warped_labels.to_sitk(),str(directory/'warped_labels.nii.gz'))
         report['registration_qc_and_final_warp_seconds']=seconds+report['final_warp_seconds']
         report['peak_rss_mb']=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024
+    if c.get('registration',{}).get('debug',{}).get('enabled'):
+        history=Path(c['registration']['debug']['directory']);report['history']=json.loads((history/'index.json').read_text())
+        if (out/'mplus-debug').exists():
+            render_start=time.monotonic()
+            try:
+                subprocess.run([str(out/'mplus-debug'),str(history),'--out',str(directory/'offline_frames'),'--annotate'],check=True)
+                report['offline_render_seconds']=time.monotonic()-render_start
+                from mplus.animate import animate
+                report['offline_animation_frames']=animate(directory/'offline_frames',str(directory/'offline.gif'))
+            except Exception as error:
+                report['offline_render_error']=str(error)  # retain completed registration; never repeat it for rendering
+                report['offline_render_seconds']=time.monotonic()-render_start
     reverse=r.inverse_transform or r.backward_transform
     if reverse is not None:
         rt=np.linalg.norm(reverse.transform_points(mapped)-p,axis=1);report['round_trip_rms_mm']=float(np.sqrt(np.mean(rt**2)));report['round_trip_max_mm']=float(rt.max());report['round_trip_reverse_kind']='inverse' if r.inverse_transform is not None else 'independently optimized backward'
@@ -286,15 +314,30 @@ def run(out):
         oldmap=next((Path(p) for p in references if Path(p).name=='mapped.npy'),None);newmap=out/'jobs'/row['name']/'mapped.npy'
         if oldmap and newmap.exists():pair['mapping_change_max_mm']=float(np.linalg.norm(np.load(oldmap)-np.load(newmap),axis=1).max())
         comparisons[row['name']]=pair
-    if plan.get('references'):write(out/'comparison.json',comparisons)
+    if plan.get('protocol')=='computational_efficiency':
+        by_name={row['name']:row for row in summary}
+        for first,second in plan.get('paired_jobs',[]):
+            pair={}
+            for side,name in [('reference',first),('candidate',second)]:
+                row=by_name.get(name,{});result=row.get('results') or {}
+                pair[side]=dict(name=name,returncode=row.get('returncode'),timed_out=row.get('timed_out'),
+                    termination=[r.get('stop') for r in result.get('reports',[])],
+                    deformation_quality=result.get('pair_report',{}).get('deformation_quality'),
+                    configuration=result.get('config'),offline_render_error=result.get('offline_render_error'),
+                    **{key:result.get(key) for key in fields})
+            pair['mapping']=paired.get(first+' / '+second)
+            pair['interpretation']='changed objective or stopping needs independent recovery/QC; monitor/history require trajectory parity'
+            comparisons[first+' / '+second]=pair
+        write(out/'comparison.json',comparisons)
+    elif plan.get('references'):write(out/'comparison.json',comparisons)
     write(out/'summary.json',{'jobs':summary,'cpu_cuda_mapping':parity,'paired_mapping_comparisons':paired,'interpretation':'process success, numerical parity and anatomical quality are separate gates; caps are not convergence'})
-    if plan.get('protocol')=='metric_optimizer_interoperability':
+    if plan.get('protocol') in ('metric_optimizer_interoperability','computational_efficiency'):
         fields=['name','returncode','timed_out','wall_seconds','registration_and_qc_seconds','mapping_rms_mm','jacobian_min','fold_fraction','peak_rss_mb','sampled_process_vram_bytes','termination']
         with (out/'summary.csv').open('w',newline='') as stream:
             writer=csv.DictWriter(stream,fieldnames=fields);writer.writeheader()
             for row in summary:
                 result=row.get('results') or {};writer.writerow({key:json.dumps([x.get('stop') for x in result.get('reports',[])]) if key=='termination' else row.get(key,result.get(key)) for key in fields})
-        lines=['# Affected metric/optimizer comparison','',
+        lines=['# Affected owner validation comparison','',
                'All maps use the same known-flow evaluation region. Changed settings are explicit in comparison.json.',
                'Process completion, convergence and deformation quality are separate gates. See summary.csv and per-job logs.', '',
                '| Configuration | Exit | Mapping RMS mm | Fold fraction | Wall seconds | Peak RSS MiB |',
@@ -307,10 +350,12 @@ def run(out):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('command',choices=['prepare','run','worker']);p.add_argument('--output',type=Path,required=True);p.add_argument('--package',type=Path);p.add_argument('--cli',type=Path);p.add_argument('--python',type=Path,default=Path(sys.executable));p.add_argument('--cuda',action='store_true');p.add_argument('--interop',action='store_true',help='prepare only final metric/optimizer interoperability profiles');p.add_argument('--name');p.add_argument('--only',nargs='+');p.add_argument('--job-seconds',type=float,default=0);p.add_argument('--reference',type=Path);p.add_argument('--physical-inset-mm',type=float);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('command',choices=['prepare','run','worker']);p.add_argument('--output',type=Path,required=True);p.add_argument('--package',type=Path);p.add_argument('--cli',type=Path);p.add_argument('--python',type=Path,default=Path(sys.executable));p.add_argument('--cuda',action='store_true');p.add_argument('--interop',action='store_true',help='prepare only final metric/optimizer interoperability profiles');p.add_argument('--computational',action='store_true',help='new sampling/stopping/history validation only');p.add_argument('--debug-renderer',type=Path);p.add_argument('--name');p.add_argument('--only',nargs='+');p.add_argument('--job-seconds',type=float,default=0);p.add_argument('--reference',type=Path);p.add_argument('--physical-inset-mm',type=float);a=p.parse_args()
+    if a.interop and a.computational:p.error('choose one protocol')
+    if a.computational and a.command=='prepare' and not a.debug_renderer:p.error('--computational requires --debug-renderer')
     if a.job_seconds<0:p.error('--job-seconds must be nonnegative')
     if a.physical_inset_mm is not None and (not math.isfinite(a.physical_inset_mm) or a.physical_inset_mm<0):p.error('--physical-inset-mm must be finite nonnegative')
-    if a.only and set(a.only)-set(interoperability_configurations(a.cuda) if a.interop else configurations(a.cuda)):p.error('unknown --only configurations')
+    if a.only and set(a.only)-set(interoperability_configurations(a.cuda) if a.interop else computational_configurations(a.cuda) if a.computational else configurations(a.cuda)):p.error('unknown --only configurations')
     if a.command=='prepare':prepare(a)
     elif a.command=='worker':worker(a.output,a.name)
     else:run(a.output)

@@ -1,5 +1,5 @@
 {
-  "status": "native_replay_and_offline_render_pass_python_module_rebuild_pending",
+  "status": "native_replay_offline_render_cli_nanobind_pyable_targeted_pass_owner_full_gate_pending",
   "date": "2026-12-22",
   "fixture": "existing 16^3 analytical intensity phantom; known noncommuting rigid map; repeated rigid/affine/rigid/similarity/B-spline with multiresolution",
   "history": {
@@ -38,5 +38,6 @@
     "build-v21-validation/offline-history-complete-test.log": "87dabc45d9ee35aa61ce54b494a0c814e77175a103051d67085566158e85d701",
     "build-v21-validation/offline-render-complete.log": "789303379023b3a490f9e92fd4e4f34313bf9fb92dd293e1ce8e8d43f277f762",
     "build-v21-validation/offline-render-test.log": "20f551b2b95ddd1f66fcd0a78fe49a65dda7928162059f5085b792e7cdab6483"
-  }
+  },
+  "interface_followup": "docs/validation/v21_offline_efficiency_interfaces.json"
 }

@@ -11,6 +11,14 @@ Charbonnier losses, full-patch LNCC, six-neighbor native MIND, physical landmark
 shared-transform multi-image/multimodal channels, and bounded hardware-aware
 calibration with reusable configurations and resumable provenance.
 
+The continuation separates lightweight native history from offline `mplus-debug`
+rendering and reuses sparse/evaluation-local cubic support for label derivatives.
+Optional frozen anatomical histogram sampling and native physical-motion stopping
+remain experimental changed policies; existing defaults stay unchanged. Explicit
+budgeted calibration probes are available without automatic preference. See the
+[continuation evidence and limits](v21_continuation_review.md). Tiny-workload CPU
+speedups do not establish general GPU speed or reduced peak memory.
+
 The final source audit corrected composed-source evaluation/chain rules for new
 image metrics, typed channel routing in joint registration, diagnostics and CUDA
 aggregation, identity spatial Jacobians, calibration input paths/recovery, and

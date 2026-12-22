@@ -1,0 +1,34 @@
+{
+  "status": "affected_native_cli_json_nanobind_pyable_targeted_pass_owner_gate_pending",
+  "date": "2026-12-22",
+  "checks": [
+    "CPU native fixed-list sampling and convergence evidence retained",
+    "CUDA-enabled module, modern CLI and standalone renderer build",
+    "Pyable 8^3 history, installed native BMP rendering and GIF",
+    "CLI source path provenance and normal final warped output",
+    "bounded optional calibration profiles and unchanged candidate/time/memory caps",
+    "hybrid root-context validation and invalid CPU placement rejection",
+    "negative/zero/fractional auxiliary budgets rejected",
+    "candidate-cap omission provenance",
+    "RSGD unmatched boundary/final objectives null; report value preserved",
+    "resumable computational reports with no completed registration subprocess",
+    "final native component install bytes match build artifact"
+  ],
+  "limitations": [
+    "no new GPU execution or sampling trajectory acceptance claimed",
+    "no successful RC-O audit repeated",
+    "no patient registration or owner batch executed",
+    "full current-source CPU/GPU suite and wheel gate remain owner-run",
+    "three performance repetitions already consumed; no further local timing"
+  ],
+  "evidence": {
+    "build-v21-validation/efficiency-calibration-interface-test.log": "c346f1228fe88f4ab3cb336ffa610dc3a34ec7c7bb7d05df7a1c222f2d928881",
+    "build-v21-validation/hybrid-context-interface-test.log": "d10ffbd9f0faa72cd6837063279524e199b59fbc3d035051302a1e8dbc4b36ad",
+    "build-v21-validation/efficiency-resource-provenance-test.log": "fa97c80fc3eb7334a7712f41052656d9ec705f0053004a58704211e91a7526ad",
+    "build-v21-validation/offline-pyable-interface-test.log": "e5814c08616808b7cae40af65946fd448191a7419d3871da637d8e01286c277b",
+    "build-v21-validation/offline-cli-interface-test.log": "04c7c76c13c839e377333434c2d98a04d75f843eb7cdfdd386482affef76d83f",
+    "build-v21-validation/offline-resource-final-build.log": "650b9465e7b5c9b94f42596ce05370ed0bf7e2475d8713c952372c6397ada272",
+    "build-v21-validation/offline-final-component-install.log": "87bbc27e0c2f57356ccc81c4f0082037841ffacfdd09a70a134250733e299272",
+    "build-v21-validation/compute-handoff-report-test.log": "a626407facf1102b512cc38f00f6e7d889aa6280a5c03d1722ac6d1c4eb08dc5"
+  }
+}

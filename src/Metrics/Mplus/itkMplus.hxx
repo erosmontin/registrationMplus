@@ -221,7 +221,6 @@ namespace itk
 			return !m_UseFixedImageThreshold || fixed->GetPixel(idx) >= m_FixedImageThreshold;
 		};
 		std::vector<IndexType> samples;
-		samples.reserve(nSamples);
 		const auto size = region.GetSize();
 
         if(m_FixedSampler==3){
@@ -234,6 +233,7 @@ namespace itk
             }
             subMetric->SetFixedImageIndexes(m_AnatomicalIndexCache.at(stream));subMetric->SetUseFixedImageIndexes(true);return;
         }
+		samples.reserve(nSamples); // anatomical mode checks its budget before allocating
 		if (m_FixedSampler == 1)
 		{
 			const double cell = std::pow(static_cast<double>(region.GetNumberOfPixels()) /

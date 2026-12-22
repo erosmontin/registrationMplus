@@ -1,5 +1,13 @@
 # v2.1 framework candidate: audit and owner validation
 
+Latest continuation: [offline history and measured efficiency](v21_continuation_review.md)
+postdate the full-suite/wheel evidence below. Targeted native, CLI, Nanobind/Pyable
+and installed-renderer checks cover the changed components. Reuse the two frozen
+corrective/RC-O owner protocols; the [new computational protocol](computational_owner_validation.md)
+is separate. Changed sampling/stopping recovery, GPU integration and final packaging
+remain owner gates. No release approval, merge, tag or publication is implied.
+
+
 Corrective follow-up: confirmed GD minimization sign and ignored physical overlap
 inset are fixed; short numerical/rollback checks pass. Corrected registrations
 remain owner-run. See [final corrective iteration](v21_corrective_iteration.md).

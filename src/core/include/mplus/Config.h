@@ -297,7 +297,7 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   std::string sampler = NameOf(m.sampler, SamplerNames());
   o.Get("sampler", sampler);
   m.sampler = OneOf(o.Path("sampler"), sampler, SamplerNames());
-  o.Get("sampler_gradient_fraction", m.samplerGradientFraction);o.Get("sampler_boundary_fraction",m.samplerBoundaryFraction);o.Get("sampler_residual_fraction",m.samplerResidualFraction);if(o.Has("sampler_memory_limit_bytes")){const auto & budget=o.At("sampler_memory_limit_bytes");if(!budget.is_number_integer()||(budget.is_number_integer()&&!budget.is_number_unsigned()&&budget.get<std::int64_t>()<16384))throw ConfigError(o.Path("sampler_memory_limit_bytes")+": expected integer bytes >= 16384");}o.Get("sampler_memory_limit_bytes",m.samplerMemoryLimit);
+  o.Get("sampler_gradient_fraction", m.samplerGradientFraction);o.Get("sampler_boundary_fraction",m.samplerBoundaryFraction);o.Get("sampler_residual_fraction",m.samplerResidualFraction);if(o.Has("sampler_memory_limit_bytes")){const auto & budget=o.At("sampler_memory_limit_bytes");if(!budget.is_number_integer()||(!budget.is_number_unsigned()&&budget.get<std::int64_t>()<0)||budget.get<std::uint64_t>()<16384||budget.get<std::uint64_t>()>std::numeric_limits<std::size_t>::max())throw ConfigError(o.Path("sampler_memory_limit_bytes")+": expected integer bytes >= 16384");}o.Get("sampler_memory_limit_bytes",m.samplerMemoryLimit);
   RequireFraction(o.Path("sampler_gradient_fraction"), m.samplerGradientFraction);
   o.Get("mi_bins", m.miBins);
   std::string mattes = m.mattesV4 ? "v4" : "legacy";
@@ -639,7 +639,10 @@ inline Stage ParseStage(const Json & json, const std::string & path)
   const bool nonrigid=s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF;
   const bool rsgd=nonrigid?s.bspline.type==NonrigidOptimizer::RSGD:s.linear.type==LinearOptimizer::RSGD;
   if(s.metric.GetDerivativeComposition()==DerivativeComposition::NormalizedDirection&&!rsgd)throw ConfigError("normalized_direction is nonconservative and requires rsgd; line-search optimizers require a scalar-objective derivative");
-  try{ValidateOptimizerCompatibility(s);}catch(const std::invalid_argument & e){throw ConfigError(e.what());}
+  // Root backend is inherited in ResolveConfig. Validate stage mathematics now,
+  // and defer only the root-context requirement for explicit component placement.
+  auto validationStage=s;validationStage.metric.cudaHybrid=!s.metric.backends.empty();
+  try{ValidateOptimizerCompatibility(validationStage);}catch(const std::invalid_argument & e){throw ConfigError(e.what());}
   o.Get("default_pixel_value", s.defaultPixelValue);
   o.Finish();
   return s;
@@ -690,7 +693,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
                       " (expected '" + kConfigSchema + "' version " + std::to_string(kConfigVersion) + ")");
   if(o.Has("calibration"))
   {
-    detail::Object q(o.At("calibration"),o.Path("calibration"));double budget=60,memory=0;unsigned candidates=2,refinements=1;bool optimizers=false,balancing=false;q.Get("consider_optimizers",optimizers);q.Get("consider_balancing",balancing);q.Get("budget_seconds",budget);q.Get("memory_limit_mb",memory);q.Get("maximum_candidates",candidates);q.Get("maximum_refinements",refinements);q.Finish();if(!std::isfinite(budget)||budget<=0||!std::isfinite(memory)||memory<0||candidates<1||candidates>3||refinements>1)throw ConfigError("invalid calibration budget/resources/counts");config.calibration={{"budget_seconds",budget},{"memory_limit_mb",memory},{"maximum_candidates",candidates},{"maximum_refinements",refinements},{"consider_optimizers",optimizers},{"consider_balancing",balancing}};
+    detail::Object q(o.At("calibration"),o.Path("calibration"));double budget=60,memory=0;unsigned candidates=2,refinements=1;bool optimizers=false,balancing=false,sampling=false,stopping=false;q.Get("consider_optimizers",optimizers);q.Get("consider_balancing",balancing);q.Get("consider_sampling",sampling);q.Get("consider_stopping",stopping);q.Get("budget_seconds",budget);q.Get("memory_limit_mb",memory);q.Get("maximum_candidates",candidates);q.Get("maximum_refinements",refinements);q.Finish();if(!std::isfinite(budget)||budget<=0||!std::isfinite(memory)||memory<0||candidates<1||candidates>3||refinements>1)throw ConfigError("invalid calibration budget/resources/counts");config.calibration={{"budget_seconds",budget},{"memory_limit_mb",memory},{"maximum_candidates",candidates},{"maximum_refinements",refinements},{"consider_optimizers",optimizers},{"consider_balancing",balancing},{"consider_sampling",sampling},{"consider_stopping",stopping}};
   }
   if(o.Has("channels"))
   {

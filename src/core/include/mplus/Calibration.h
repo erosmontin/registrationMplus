@@ -14,7 +14,7 @@ struct CalibrationOptions
 {
   double budgetSeconds=60,memoryLimitMB=0;
   unsigned maximumCandidates=2,maximumRefinements=1;
-  bool considerOptimizers=false,considerBalancing=false;
+  bool considerOptimizers=false,considerBalancing=false,considerSampling=false,considerStopping=false;
   void Validate() const
   {if(!std::isfinite(budgetSeconds)||budgetSeconds<=0||!std::isfinite(memoryLimitMB)||memoryLimitMB<0||maximumCandidates<1||maximumCandidates>3||maximumRefinements>1)throw std::invalid_argument("calibration requires positive budget, nonnegative memory, 1..3 candidates and 0..1 refinements");}
 };
@@ -32,7 +32,7 @@ inline Json CalibrationHardware(int device=0)
 // Shared, bounded protocol generation. All scientific evaluations use PairRegistration.
 inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const Json & hardware)
 {
-  options.Validate();ResolveConfig(base);base.calibration={{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",options.memoryLimitMB},{"maximum_candidates",options.maximumCandidates},{"maximum_refinements",options.maximumRefinements},{"consider_optimizers",options.considerOptimizers},{"consider_balancing",options.considerBalancing}};
+  options.Validate();ResolveConfig(base);base.calibration={{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",options.memoryLimitMB},{"maximum_candidates",options.maximumCandidates},{"maximum_refinements",options.maximumRefinements},{"consider_optimizers",options.considerOptimizers},{"consider_balancing",options.considerBalancing},{"consider_sampling",options.considerSampling},{"consider_stopping",options.considerStopping}};
   const auto available=hardware.value("ram_available_bytes",std::size_t(0));
   double memory=options.memoryLimitMB>0?options.memoryLimitMB:(available?std::min(4096.,available/2097152.):1024.);
   if(available)memory=std::min(memory,available/1048576.);
@@ -47,7 +47,7 @@ inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const
   base.registration.quality.maximumFoldFraction=0;base.registration.quality.minimumMappedFraction=std::max(.5,base.registration.quality.minimumMappedFraction);base.registration.quality.minimumJacobian=std::max(.1,base.registration.quality.minimumJacobian);base.registration.quality.maximumMeanStrain=std::min(1.,base.registration.quality.maximumMeanStrain);
   std::vector<std::pair<std::string,Config>> candidates{{"requested",base}};
   auto smooth=base;for(auto & s:smooth.stages)if(s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF){s.regularization.bending=std::max(.05,4*s.regularization.bending);s.regularization.rigidity=std::max(.01,4*s.regularization.rigidity);}candidates.push_back({"smooth",smooth});
-  bool eligible=!options.considerOptimizers&&!options.considerBalancing&&requested=="auto"&&hardware.value("cuda_available",false)&&!base.registration.symmetric&&std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline;});
+  bool eligible=!options.considerOptimizers&&!options.considerBalancing&&!options.considerSampling&&!options.considerStopping&&requested=="auto"&&hardware.value("cuda_available",false)&&!base.registration.symmetric&&std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline;});
   for(const auto & s:base.stages)if(s.kind==TransformKind::SVF||s.metric.ngf.weight||s.metric.ngf.derivative)eligible=false;
   for(const auto & c:base.registration.channels)if(c.metric.ngf.weight||c.metric.ngf.derivative)eligible=false;
   const bool gpuMetric=std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.metric.mi.weight||s.metric.nmi.weight||s.metric.mse.weight;})||std::any_of(base.registration.channels.begin(),base.registration.channels.end(),[](const auto & c){return c.metric.mi.weight||c.metric.nmi.weight||c.metric.mse.weight;});
@@ -55,17 +55,20 @@ inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const
   auto linear=base;linear.stages.erase(std::remove_if(linear.stages.begin(),linear.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF;}),linear.stages.end());
   if(linear.stages.empty()){auto s=DefaultStage(TransformKind::Similarity);s.metric=base.stages.front().metric;linear.stages={s};}linear.registration.symmetric=false;linear.registration.bidirectional=false;linear.registration.inverseConsistencyWeight=0;linear.registration.backwardStages.clear();candidates.push_back({"linear",linear});
   Json skipped=Json::array();
-  if(options.considerOptimizers||options.considerBalancing)
+  if(options.considerOptimizers||options.considerBalancing||options.considerSampling||options.considerStopping)
   {
     auto preserved=candidates;candidates={{"requested",base}};
     const auto add=[&](const std::string & name,Config profile){try{ResolveConfig(profile);candidates.push_back({name,std::move(profile)});}catch(const std::exception & e){skipped.push_back({{"profile",name},{"reason",e.what()}});}};
     if(options.considerOptimizers){auto profile=base;bool changed=false;for(auto * stages:{&profile.stages,&profile.registration.backwardStages})for(auto & stage:*stages){if(stage.metric.derivativeMode!=0)continue;if(stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF){if(stage.bspline.bound)continue;stage.bspline.type=stage.bspline.type==NonrigidOptimizer::LBFGS?NonrigidOptimizer::RSGD:NonrigidOptimizer::LBFGS;changed=true;}else{stage.linear.type=stage.linear.type==LinearOptimizer::LBFGS?LinearOptimizer::ConjugateGradient:LinearOptimizer::LBFGS;stage.linear.scales=ParameterScales::PhysicalShift;changed=true;}}if(changed)add("alternate_optimizer",std::move(profile));else skipped.push_back({{"profile","alternate_optimizer"},{"reason","no compatible bounded/strategy-preserving alternative"}});}
     if(options.considerBalancing){auto profile=base;for(auto * stages:{&profile.stages,&profile.registration.backwardStages})for(auto & stage:*stages)stage.metric.balancing.enabled=true;add("fixed_balance",std::move(profile));}
+    if(options.considerSampling){auto profile=base;bool changed=false;for(auto * stages:{&profile.stages,&profile.registration.backwardStages})for(auto & stage:*stages)if(stage.metric.mi.weight||stage.metric.nmi.weight){auto & m=stage.metric;m.sampler=MetricSettings::Sampler::Anatomical;m.samplerGradientFraction=.25;m.samplerResidualFraction=.25;m.samplerBoundaryFraction=profile.inputs.fixedLabels.empty()?0:.25;m.samplerMemoryLimit=std::min(m.samplerMemoryLimit,std::size_t(memory*1048576./8));changed=true;}if(changed)add("experimental_frozen_sampling",std::move(profile));else skipped.push_back({{"profile","experimental_frozen_sampling"},{"reason","no histogram objective"}});}
+    if(options.considerStopping){auto profile=base;bool changed=false;for(auto * stages:{&profile.stages,&profile.registration.backwardStages})for(auto & stage:*stages){const bool nonrigid=stage.kind==TransformKind::BSpline;if(profile.registration.symmetric||stage.kind==TransformKind::SVF||(nonrigid?stage.bspline.type==NonrigidOptimizer::LBFGS:stage.linear.type!=LinearOptimizer::RSGD))continue;stage.convergence.enabled=true;stage.convergence.earlyStop=true;stage.convergence.minimumIterations=3;stage.convergence.patience=2;changed=true;}if(changed)add("experimental_motion_stop",std::move(profile));else skipped.push_back({{"profile","experimental_motion_stop"},{"reason","no compatible independent native optimizer"}});}
     for(const auto & candidate:preserved)if(candidate.first!="requested"&&candidate.first!="cuda_probe")candidates.push_back(candidate);
-    decision+="; finite optimizer/balance profiles prioritized within unchanged candidate/time/memory caps; automatic GPU probe omitted";
+    decision+="; finite explicitly requested profiles prioritized within unchanged candidate/time/memory caps; automatic GPU probe omitted";
   }
+  for(std::size_t i=options.maximumCandidates;i<candidates.size();++i)skipped.push_back({{"profile",candidates[i].first},{"reason","candidate cap; lower priority than explicitly retained profiles"}});
   Json jobs=Json::array();
-  for(unsigned i=0;i<options.maximumCandidates;++i)
+  for(unsigned i=0;i<std::min<std::size_t>(options.maximumCandidates,candidates.size());++i)
   {
     auto screen=candidates[i].second,refine=screen;if(candidates[i].first=="cuda_probe")refine.backend="cpu";
     const auto levels=[](Config & c,bool fine){for(auto * stages:{&c.stages,&c.registration.backwardStages})for(auto & s:*stages){s.levels=fine?std::vector<Level>{{2,1},{1,0}}:std::vector<Level>{{4,2}};if(s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF){s.bspline.iterations=fine?24:8;s.bspline.evaluations=fine?60:24;}else s.linear.iterations=fine?40:12;}};
@@ -91,7 +94,7 @@ inline Json CalibrateFiles(const std::string & fixed,const std::string & moving,
   throw std::runtime_error("calibration orchestration currently requires POSIX; native planning remains available");
 #else
   options.Validate();if(fixed.empty()||moving.empty()||output.empty()||fixedLabels.empty()!=movingLabels.empty())throw std::invalid_argument("calibration requires input/output paths and corresponding optional ROIs");
-  configuration.calibration={{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",options.memoryLimitMB},{"maximum_candidates",options.maximumCandidates},{"maximum_refinements",options.maximumRefinements},{"consider_optimizers",options.considerOptimizers},{"consider_balancing",options.considerBalancing}};configuration.inputs.fixed=fixed;configuration.inputs.moving=moving;if(!fixedLabels.empty()){configuration.inputs.fixedLabels=fixedLabels;configuration.inputs.movingLabels=movingLabels;}ResolveConfig(configuration);
+  configuration.calibration={{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",options.memoryLimitMB},{"maximum_candidates",options.maximumCandidates},{"maximum_refinements",options.maximumRefinements},{"consider_optimizers",options.considerOptimizers},{"consider_balancing",options.considerBalancing},{"consider_sampling",options.considerSampling},{"consider_stopping",options.considerStopping}};configuration.inputs.fixed=fixed;configuration.inputs.moving=moving;if(!fixedLabels.empty()){configuration.inputs.fixedLabels=fixedLabels;configuration.inputs.movingLabels=movingLabels;}ResolveConfig(configuration);
   const auto root=std::filesystem::absolute(output);std::filesystem::create_directories(root);const auto request=root/"request_config.json";const auto json=ConfigJson(configuration);
   if(std::filesystem::exists(request)){std::ifstream stream(request);Json previous;stream>>previous;if(previous!=json)throw std::invalid_argument("immutable calibration request changed");}
   else{std::ofstream stream(request);stream<<json.dump(2)<<'\n';if(!stream)throw std::runtime_error("cannot write calibration request");}

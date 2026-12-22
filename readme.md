@@ -31,6 +31,13 @@ Optional physical metrics, shared multimodal channels, anatomical rollback,
 adaptive visualization and calibration preserve existing defaults. Partial CUDA
 coverage and unresolved patient-quality limitations are documented explicitly.
 
+Current continuation: [offline native history / mplus-debug](docs/offline_debug.md),
+[measured sparse/shared evaluation](docs/computational_profile.md),
+[optional sampling](docs/anatomical_sampling.md), [convergence monitoring](docs/convergence_monitoring.md)
+and the [affected computational owner protocol](docs/computational_owner_validation.md).
+Legacy `3DReg* --snapshotdir` documentation below describes its historical interface;
+modern `mplus`/Pyable history is rendered separately after registration.
+
 ## v2 integration documentation
 
 The ITK 5.4.8 integration branch preserves the historical B-spline defaults and
@@ -260,7 +267,7 @@ Performance options (milestone 07). All are optional, and the defaults reproduce
 | `metric.ngf_reference_adjoint` | `false`, `true` | Use the slower reference NGF adjoint (validation only) |
 | linear `optimizer.type` | `rsgd`, `lbfgs` | `lbfgs` requires `scales: physical_shift`; options `line_search_accuracy` (0.9) and `default_step_length` (1.0) |
 | linear `optimizer.scales` | `legacy`, `physical_shift` | Parameter scales from the maximum physical voxel shift |
-| `backend` | `cpu`, `cuda`, `auto` | v2.1: eligible cubic B-spline MSE evaluation/interpolation/sparse derivatives and existing label-distance preprocessing; other operations report CPU execution. CUDA requires `-DMPLUS_ENABLE_CUDA=ON`. |
+| `backend` | `cpu`, `cuda`, `hybrid`, `auto` | v2.1: eligible CUDA components report actual placement; coverage remains partial. NGF is experimental, and SVF integration/consistency remain CPU. See [hybrid execution](docs/hybrid_execution.md). CUDA requires `-DMPLUS_ENABLE_CUDA=ON`. |
 | `gpu` | `{"device": 0, "memory_limit_mb": 0}` | CUDA ordinal and per-context owned-buffer budget in MiB; zero means no application cap. CPU remains the default. |
 
 See [CUDA B-spline execution](docs/cuda_bspline.md) for supported combinations,

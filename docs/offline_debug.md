@@ -67,7 +67,11 @@ explicit in metadata; velocity displacement is never mislabeled as anatomical mo
 Accepted iteration events come from native LBFGSB/RSGD events, not cost evaluations.
 LBFGS/CG can provide level boundaries only. Null `accepted_iteration` marks boundaries.
 RSGD objective values are unknown when the optimizer has not provided a matching
-value; no extra metric call is made to fill them. Available scalar metric diagnostics
+value; no extra metric call is made to fill them. Level reports retain their historical
+`value` field and now expose `objective_at_returned_parameters`. History leaves
+boundary/termination objectives null unless the native cached position and value
+match the returned state (or an existing joint objective evaluation establishes it).
+A rejected final trial is not mislabeled as the returned map's objective. Available scalar metric diagnostics
 and effective weights/cosines are copied only when they match that checkpoint.
 Backend and optimizer metadata distinguish actual placement from pre-initialization.
 

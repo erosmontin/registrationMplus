@@ -38,3 +38,22 @@ invariance, two-level native stopping with budget restoration, direction reversa
 unknown values, bounded records, JSON round-trip and unsupported-mode rejection.
 Recovery, matched-quality runtime and anatomical acceptance with early stopping are
 pending owner validation. No performance improvement is claimed for this heuristic.
+
+## Explicit calibration probes
+
+The existing bounded calibrator accepts optional `calibration.consider_stopping`
+and `calibration.consider_sampling` flags (both false). These explicitly request
+experimental candidates, not automatic preference. The latter samples histogram
+terms with 25% gradient and residual quotas, plus 25% boundaries when labels exist;
+its auxiliary budget is capped at one eighth of the process calibration allowance.
+The motion candidate uses minimum 3 accepted steps and patience 2 to permit coarse
+screening, retaining the configured physical-motion threshold. These are named
+candidate settings, not changed registration defaults.
+
+The same maximum-three-candidate, refinement, hardware, wall-time and memory budgets
+apply. Requested settings run first; optimizer/balance profiles precede these probes
+when also requested. Candidate caps may exclude lower-priority profiles. Unsupported
+profiles are skipped explicitly. Existing common-domain hard anatomical checks reject
+folding/unacceptable anatomy before ranking. Screening alone cannot validate a new
+sampling objective or stopping rule: inspect retained configurations and quality
+reports and keep experimental results separate from release acceptance.

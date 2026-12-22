@@ -93,3 +93,22 @@ caps do not reserve whole-process RAM/VRAM. See [hybrid execution](hybrid_execut
 Development tests may set `-DMPLUS_PYABLE_SOURCE=/path/to/current/pyable` to test this
 checkout rather than an unrelated installed Pyable version. Owner full builds, CTest and isolated wheel installation passed for the recorded
 Linux environment; see the completed candidate owner review.
+
+
+## Standalone offline visualization
+
+The modern shared registration path records lightweight native history; render it
+separately after registration. Build/install the native executable without Pyable:
+
+```sh
+cmake --build build-v21-cpu-gate --target mplus-debug -j1
+cmake --install build-v21-cpu-gate --prefix "$HOME/.local" --component visualization
+"$HOME/.local/bin/mplus-debug" history-001 --out frames-001 --annotate
+python -m mplus.animate frames-001 --output registration.gif
+```
+
+Use your configured build directory. The Python-only wheel does not include
+`mplus-debug`; install this native component separately. GIF generation uses optional
+Pillow. See [history/provenance/settings](offline_debug.md). The historical full-build
+and wheel evidence above predates this continuation: affected native/module/Pyable
+checks pass locally, while the final package/full-suite gate remains owner-run.

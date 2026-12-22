@@ -127,7 +127,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     {
       LevelReport r;r.stage=s.name.empty()?ToString(s.kind):s.name;r.level=level;r.spacing=m->GetFixedImage()->GetSpacing();
       r.size=m->GetFixedImage()->GetLargestPossibleRegion().GetSize();
-      r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.value=value;r.seconds=seconds;
+      r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.value=value;r.objectiveAtReturnedParameters=true;r.seconds=seconds;
       r.stopCondition=optimizer->GetStopConditionDescription();if(s.convergence.enabled)r.convergence=ConvergenceMonitor(s.convergence).Report("joint objective: accepted-step monitoring unavailable; level boundaries only");r.meshSize=t->GetTransformDomainMeshSize();
       r.execution=m->GetExecutionDescription()+"; CPU inverse consistency and regularization";if(s.metric.diagnostics)r.execution+="; per-direction diagnostics before joint half-weight and consistency";
       r.cudaStatistics=m->GetCudaStatistics();r.metricDiagnostics=m->GetMetricDiagnosticTerms();r.sampling=m->GetFixedSamplingDescription();r.composition=m->GetCompositionReport();
