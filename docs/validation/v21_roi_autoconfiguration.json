@@ -17,6 +17,12 @@
       "count": 2,
       "seconds": 2.597,
       "scope": "changed label-path provenance and existing expert coordinator mock"
+    },
+    {
+      "log": "build-v21-validation/roi-auto-legacy-fixtures.log",
+      "count": 3,
+      "seconds": 0.982,
+      "scope": "existing expert CUDA/recovery/orphan mocks explicitly retain legacy policy"
     }
   ],
   "native_workflow": {
@@ -39,5 +45,13 @@
     "automatic CPU-first; experimental CUDA NGF not preferred",
     "selected coarse probe is not a validated full-resolution solution",
     "full installed packaging and owner quality gates pending"
-  ]
+  ],
+  "native_cli": {
+    "directory": "build-v21-validation/roi-auto-cli-01",
+    "iterations": 0,
+    "offline_bmp_frames": 7,
+    "offline_render_seconds": 0.059430293,
+    "scope": "JSON/ROI initialization/output/history and native offline replay, no optimizer performance claim"
+  },
+  "handoff_configuration_check": "build-v21-validation/roi-auto-handoff-static.log"
 }

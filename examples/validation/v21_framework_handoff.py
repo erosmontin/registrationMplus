@@ -119,11 +119,30 @@ def computational_configurations(cuda=False):
     return jobs
 
 
+def anatomical_configurations(cuda=False):
+    """Only revised ROI/automatic workflows; preserve completed protocols."""
+    base=copy.deepcopy(configurations(False)['bspline_mi_cpu'])
+    base['registration']['initialization']={'strategy':'auto','iterations':12}
+    base['registration']['deformation_quality'].update(rollback=True,reject=True,
+        reject_optimizer_failures=True,preserve_roi_quality=True)
+    base['registration']['debug']={'enabled':True,'directory':'DEBUG_DIRECTORY',
+        'maximum_frames':24,'every_iterations':2,'snapshot_inputs':True}
+    image=copy.deepcopy(base);image['validation_without_rois']=True
+    image['registration']['deformation_quality'].pop('tissues')
+    image['registration']['deformation_quality']['preserve_roi_quality']=False
+    auto={'workflow':'calibration','budget_seconds':60,'registration_config':{},
+          'options':{'profile':'balanced','maximum_candidates':2,'maximum_refinements':1}}
+    no_roi=copy.deepcopy(auto);no_roi['validation_without_rois']=True
+    no_roi['options'].update(profile='fast',maximum_candidates=1)
+    return {'roi_initialization_history':base,'image_fallback_history':image,
+            'automatic_roi':auto,'automatic_image':no_roi}
+
+
 def prepare(args):
     import SimpleITK as sitk
     import numpy as np
     from flow_phantom import fixture,flow
-    if args.interop or args.computational:
+    if args.interop or args.computational or args.anatomical_auto:
         import mplus
         if Path(mplus._mplus.__file__).resolve().parent!=args.package.resolve():
             raise ValueError('preparation requires PYTHONPATH pointing to the supplied --package parent')
@@ -149,7 +168,7 @@ def prepare(args):
     for name,p in [('fixed',flow(points)),('moving',points)]:
         image=sitk.GetImageFromArray(label(p));image.SetSpacing((2,)*3);image.SetOrigin((-15,)*3);sitk.WriteImage(image,str(out/(name+'_labels.nii.gz')))
     jobs=[]
-    for name,c in (interoperability_configurations(args.cuda) if args.interop else computational_configurations(args.cuda) if args.computational else configurations(args.cuda)).items():
+    for name,c in (interoperability_configurations(args.cuda) if args.interop else computational_configurations(args.cuda) if args.computational else anatomical_configurations(args.cuda) if args.anatomical_auto else configurations(args.cuda)).items():
         if args.only and name not in args.only:continue
         if args.physical_inset_mm is not None:
             for stage in c.get('stages',[]):
@@ -162,10 +181,14 @@ def prepare(args):
             for key in ('weight_image','label_image'):
                 if stage.get('regularization',{}).get(key):stage['regularization'][key]=str(out/stage['regularization'][key])
         directory=out/'jobs'/name;directory.mkdir(parents=True);
-        if name in ('debug_snapshots','compute_history'):c['registration']['debug']['directory']=str(directory/'frames')
-        if args.interop or args.computational:
-            if c.get('workflow')=='calibration':c['registration_config']=mplus.resolve_config(c['registration_config'],labels=True)
-            else:c=mplus.resolve_config(c,labels=True)
+        if name in ('debug_snapshots','compute_history','roi_initialization_history','image_fallback_history'):c['registration']['debug']['directory']=str(directory/'frames')
+        if args.interop or args.computational or args.anatomical_auto:
+            if c.get('workflow')=='calibration':
+                if not args.anatomical_auto:c['registration_config']=mplus.resolve_config(c['registration_config'],labels=True)
+            else:
+                without_rois=c.pop('validation_without_rois',False)
+                c=mplus.resolve_config(c,labels=not without_rois)
+                if without_rois:c['validation_without_rois']=True
         write(directory/'config.json',c);jobs.append({'name':name,'config':str(directory/'config.json')})
     launch=f'#!/bin/sh\nset -eu\nexport PYTHONPATH={shlex.quote(str(out/"python"))}\nexport LD_LIBRARY_PATH={shlex.quote(str(out/"lib"))}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}\nexport OMP_NUM_THREADS=1 ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=1\nexec {shlex.quote(str(args.python.absolute()))} {shlex.quote(str(out/"runner.py"))} run --output {shlex.quote(str(out))}\n'
     (out/'run.sh').write_text(launch);(out/'run.sh').chmod(0o755)
@@ -177,7 +200,7 @@ def prepare(args):
         for job in jobs:
             directory=reference/'jobs'/(INTEROP_REFERENCES.get(job['name'],job['name']) if args.interop else job['name'])
             references[job['name']]={str(p):sha(p) for p in (directory/'config.json',directory/'status.json',directory/'result.json',directory/'mapped.npy') if p.is_file()}
-    write(out/'plan.json',{'schema':'mplus.framework-owner.v1','source_commit':revision,'files':files,'jobs':jobs,'cuda_requested':args.cuda,'job_timeout_seconds':args.job_seconds,'references':references,'documented_validation_physical_inset_mm':args.physical_inset_mm,'protocol':'metric_optimizer_interoperability' if args.interop else 'computational_efficiency' if args.computational else 'framework','paired_jobs':[['mixed_unbalanced_lbfgsb','mixed_fixed_lbfgsb'],['mixed_fixed_lbfgsb','mixed_fixed_lbfgs'],['mixed_fixed_lbfgsb','mixed_fixed_rsgd'],['hybrid_channels_fixed_cpu','hybrid_channels_fixed_cuda']] if args.interop else [['compute_reference','compute_monitor'],['compute_reference','compute_history'],['compute_reference','compute_motion_stop'],['compute_reference','compute_anatomical'],['compute_anatomical','compute_anatomical_hybrid']] if args.computational else [],
+    write(out/'plan.json',{'schema':'mplus.framework-owner.v1','source_commit':revision,'files':files,'jobs':jobs,'cuda_requested':args.cuda,'job_timeout_seconds':args.job_seconds,'references':references,'documented_validation_physical_inset_mm':args.physical_inset_mm,'protocol':'metric_optimizer_interoperability' if args.interop else 'computational_efficiency' if args.computational else 'anatomical_automatic' if args.anatomical_auto else 'framework','paired_jobs':[['mixed_unbalanced_lbfgsb','mixed_fixed_lbfgsb'],['mixed_fixed_lbfgsb','mixed_fixed_lbfgs'],['mixed_fixed_lbfgsb','mixed_fixed_rsgd'],['hybrid_channels_fixed_cpu','hybrid_channels_fixed_cuda']] if args.interop else [['compute_reference','compute_monitor'],['compute_reference','compute_history'],['compute_reference','compute_motion_stop'],['compute_reference','compute_anatomical'],['compute_anatomical','compute_anatomical_hybrid']] if args.computational else [],
           'domain':'existing 16^3 analytic smooth flow; identical evaluation cube [-11.5,11.5]^3 at 1mm',
           'runtime':'one execution/config; wall includes startup; native registration includes quality checks',
           'limits':['not a tuning matrix','cached patient results not repeated','new modalities/advanced patient trajectories unvalidated','sampled VRAM owned counters are not process VRAM peak']})
@@ -194,9 +217,24 @@ def worker(out,name):
     directory=out/'jobs'/name;c=json.loads((directory/'config.json').read_text())
     f=sitk.ReadImage(str(out/'fixed.nii.gz'));m=sitk.ReadImage(str(out/'moving.nii.gz'))
     fl=sitk.ReadImage(str(out/'fixed_labels.nii.gz'));ml=sitk.ReadImage(str(out/'moving_labels.nii.gz'))
+    without_rois=c.pop('validation_without_rois',False)
+    guidance={} if without_rois else dict(fixed_labels=fl,moving_labels=ml)
+    start=time.monotonic();calibration=None
     if c.get('workflow')=='calibration':
-        report=mplus.calibrate(f,m,dict(c['registration_config'],backend='auto',calibration=dict({'maximum_candidates':3},**c.get('options',{}))),output=directory/'calibration',seconds=c['budget_seconds'],fixed_labels=fl,moving_labels=ml,resume=(directory/'calibration/plan.json').exists());write(directory/'result.json',report);return
-    start=time.monotonic();r=mplus.register(f,m,c,fixed_labels=fl,moving_labels=ml);seconds=time.monotonic()-start
+        configuration=copy.deepcopy(c['registration_config']);configuration['backend']='auto'
+        configuration['calibration']={**configuration.get('calibration',{}),'maximum_candidates':3,**c.get('options',{})}
+        calibration=mplus.calibrate(f,m,configuration,output=directory/'calibration',seconds=c['budget_seconds'],**guidance,resume=(directory/'calibration/plan.json').exists())
+        write(directory/'calibration_result.json',calibration)
+        if not calibration.get('selected_transform'):
+            write(directory/'result.json',{'calibration':calibration,'acceptance':'no acceptable configuration; no result fabricated'})
+            return
+        selected=json.loads((directory/'calibration'/calibration['selected_job']/'result.json').read_text())
+        from types import SimpleNamespace
+        c=next(job['config'] for job in calibration['jobs'] if job['name']==calibration['selected_job'])
+        r=SimpleNamespace(transform=mplus.read_transform(calibration['selected_transform']['path']),
+            reports=selected['reports'],pair_report=selected['pair_report'],config=c,inverse_transform=None,backward_transform=None)
+    else:r=mplus.register(f,m,c,**guidance)
+    seconds=time.monotonic()-start
     z,y,x=np.meshgrid(*[np.arange(-11.5,12,1.)]*3,indexing='ij');p=np.stack([x,y,z],-1).reshape(-1,3)
     mapped=r.transform.transform_points(p);error=np.linalg.norm(mapped-flow(p),axis=1)
     determinants=mplus.jacobian_determinants(r.transform,f).array
@@ -204,7 +242,8 @@ def worker(out,name):
             'mapping_mean_mm':float(error.mean()),'mapping_rms_mm':float(np.sqrt(np.mean(error**2))),
             'jacobian_min':float(np.nanmin(determinants)),'jacobian_max':float(np.nanmax(determinants)),
             'fold_fraction':float(np.mean(determinants<=0)),'nonfinite_jacobian_fraction':float(np.mean(~np.isfinite(determinants))),'reports':r.reports,'pair_report':r.pair_report,'config':r.config}
-    if json.loads((out/'plan.json').read_text()).get('protocol') in ('metric_optimizer_interoperability','computational_efficiency'):
+    if calibration is not None:report['calibration']=calibration
+    if json.loads((out/'plan.json').read_text()).get('protocol') in ('metric_optimizer_interoperability','computational_efficiency','anatomical_automatic'):
         warp_start=time.monotonic();warped=mplus.warp(m,r.transform,f);warped_labels=mplus.warp_labels(ml,r.transform,f)
         report['final_warp_seconds']=time.monotonic()-warp_start
         sitk.WriteImage(warped.to_sitk(),str(directory/'warped.nii.gz'));sitk.WriteImage(warped_labels.to_sitk(),str(directory/'warped_labels.nii.gz'))
@@ -304,7 +343,7 @@ def run(out):
         previous=json.loads(old.read_text()) if old else {};current=row.get('results') or {}
         pair={'previous':{k:previous.get(k) for k in fields},'current':{k:current.get(k) for k in fields},'current_returncode':row['returncode'],'timed_out':row.get('timed_out',False),'previous_returncode':json.loads(status.read_text()).get('returncode') if status else None}
         for label,result in [('previous',previous),('current',current)]:
-            pair[label]['quality']=result.get('pair_report',{}).get('deformation_quality')
+            pair[label]['quality']=result.get('pair_report',{}).get('returned_deformation_quality',result.get('pair_report',{}).get('deformation_quality'))
             pair[label]['termination']=[r.get('stop') for r in result.get('reports',[])]
         oldconfig=next((Path(p) for p in references if Path(p).name=='config.json'),None)
         if oldconfig:
@@ -329,9 +368,17 @@ def run(out):
             pair['interpretation']='changed objective or stopping needs independent recovery/QC; monitor/history require trajectory parity'
             comparisons[first+' / '+second]=pair
         write(out/'comparison.json',comparisons)
+    elif plan.get('protocol')=='anatomical_automatic':
+        for row in summary:
+            result=row.get('results') or {};pair=result.get('pair_report',{});calibration=result.get('calibration') or {}
+            comparisons[row['name']].update(initialization=calibration.get('initialization',pair.get('initialization')),
+                selected_job=calibration.get('selected_job'),selection_scope=calibration.get('selection_scope'),
+                selected_transform=calibration.get('selected_transform'),all_attempt_quality=pair.get('deformation_quality'),
+                exact_returned_quality=pair.get('returned_deformation_quality'),offline_render_error=result.get('offline_render_error'))
+        write(out/'comparison.json',comparisons)
     elif plan.get('references'):write(out/'comparison.json',comparisons)
     write(out/'summary.json',{'jobs':summary,'cpu_cuda_mapping':parity,'paired_mapping_comparisons':paired,'interpretation':'process success, numerical parity and anatomical quality are separate gates; caps are not convergence'})
-    if plan.get('protocol') in ('metric_optimizer_interoperability','computational_efficiency'):
+    if plan.get('protocol') in ('metric_optimizer_interoperability','computational_efficiency','anatomical_automatic'):
         fields=['name','returncode','timed_out','wall_seconds','registration_and_qc_seconds','mapping_rms_mm','jacobian_min','fold_fraction','peak_rss_mb','sampled_process_vram_bytes','termination']
         with (out/'summary.csv').open('w',newline='') as stream:
             writer=csv.DictWriter(stream,fieldnames=fields);writer.writeheader()
@@ -350,12 +397,12 @@ def run(out):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('command',choices=['prepare','run','worker']);p.add_argument('--output',type=Path,required=True);p.add_argument('--package',type=Path);p.add_argument('--cli',type=Path);p.add_argument('--python',type=Path,default=Path(sys.executable));p.add_argument('--cuda',action='store_true');p.add_argument('--interop',action='store_true',help='prepare only final metric/optimizer interoperability profiles');p.add_argument('--computational',action='store_true',help='new sampling/stopping/history validation only');p.add_argument('--debug-renderer',type=Path);p.add_argument('--name');p.add_argument('--only',nargs='+');p.add_argument('--job-seconds',type=float,default=0);p.add_argument('--reference',type=Path);p.add_argument('--physical-inset-mm',type=float);a=p.parse_args()
-    if a.interop and a.computational:p.error('choose one protocol')
-    if a.computational and a.command=='prepare' and not a.debug_renderer:p.error('--computational requires --debug-renderer')
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('command',choices=['prepare','run','worker']);p.add_argument('--output',type=Path,required=True);p.add_argument('--package',type=Path);p.add_argument('--cli',type=Path);p.add_argument('--python',type=Path,default=Path(sys.executable));p.add_argument('--cuda',action='store_true');p.add_argument('--interop',action='store_true',help='prepare only final metric/optimizer interoperability profiles');p.add_argument('--computational',action='store_true',help='new sampling/stopping/history validation only');p.add_argument('--anatomical-auto',action='store_true',help='affected ROI/fallback and bounded automatic workflow only');p.add_argument('--debug-renderer',type=Path);p.add_argument('--name');p.add_argument('--only',nargs='+');p.add_argument('--job-seconds',type=float,default=0);p.add_argument('--reference',type=Path);p.add_argument('--physical-inset-mm',type=float);a=p.parse_args()
+    if sum((a.interop,a.computational,a.anatomical_auto))>1:p.error('choose one protocol')
+    if (a.computational or a.anatomical_auto) and a.command=='prepare' and not a.debug_renderer:p.error('this protocol requires --debug-renderer')
     if a.job_seconds<0:p.error('--job-seconds must be nonnegative')
     if a.physical_inset_mm is not None and (not math.isfinite(a.physical_inset_mm) or a.physical_inset_mm<0):p.error('--physical-inset-mm must be finite nonnegative')
-    if a.only and set(a.only)-set(interoperability_configurations(a.cuda) if a.interop else computational_configurations(a.cuda) if a.computational else configurations(a.cuda)):p.error('unknown --only configurations')
+    if a.only and set(a.only)-set(interoperability_configurations(a.cuda) if a.interop else computational_configurations(a.cuda) if a.computational else anatomical_configurations(a.cuda) if a.anatomical_auto else configurations(a.cuda)):p.error('unknown --only configurations')
     if a.command=='prepare':prepare(a)
     elif a.command=='worker':worker(a.output,a.name)
     else:run(a.output)

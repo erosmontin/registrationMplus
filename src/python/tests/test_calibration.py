@@ -64,7 +64,7 @@ class Calibration(unittest.TestCase):
             workflow._json(job['result'],{'acceptable':True,'image_score':.9 if gpu else .5,
                 'elapsed_seconds':.01 if gpu else .1,'mapping_probe_mm':[[1 if gpu else 0,0,0]],'fold_fraction':0})
             return {'returncode':0,'rejection':None,'sampled_peak_rss_mb':100,'log':'mock'}
-        c={'backend':'auto','calibration':{'budget_seconds':5,'maximum_candidates':2,'maximum_refinements':0}}
+        c={'registration':{'initialization':'legacy'},'backend':'auto','calibration':{'budget_seconds':5,'maximum_candidates':2,'maximum_refinements':0}}
         with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=execute):
             result=mplus.calibrate(f,f,c,output=directory)
             self.assertEqual(result['selected_job'],'requested_screen')
@@ -93,7 +93,7 @@ class Calibration(unittest.TestCase):
             state['running']={'pid':99999999,'job':str(job_path)}
             workflow._json(state_path,state)
             raise RuntimeError('simulated coordinator interruption')
-        c={'calibration':{'budget_seconds':5,'maximum_candidates':1,'maximum_refinements':0}}
+        c={'registration':{'initialization':'legacy'},'calibration':{'budget_seconds':5,'maximum_candidates':1,'maximum_refinements':0}}
         with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=interrupted) as worker:
             with self.assertRaisesRegex(RuntimeError,'interruption'):
                 mplus.calibrate(f,f,c,output=directory,fixed_labels=roi,moving_labels=roi)
@@ -114,7 +114,7 @@ class Calibration(unittest.TestCase):
             state['running']={'pid':99999999,'job':str(job_path)}
             workflow._json(state_path,state)
             raise RuntimeError('simulated interruption')
-        c={'calibration':{'budget_seconds':5,'maximum_candidates':1,'maximum_refinements':0}}
+        c={'registration':{'initialization':'legacy'},'calibration':{'budget_seconds':5,'maximum_candidates':1,'maximum_refinements':0}}
         with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=interrupted) as worker:
             with self.assertRaisesRegex(RuntimeError,'interruption'):mplus.calibrate(f,f,c,output=directory)
             result=mplus.calibrate(f,f,c,output=directory,resume=True)
