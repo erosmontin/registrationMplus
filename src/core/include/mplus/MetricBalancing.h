@@ -13,5 +13,5 @@ struct MetricBalancing
 };
 struct ComponentWeight {double value=0,derivative=0,factor=1,initialNorm=0;bool nearZero=false;};
 struct GradientCosine {double value=0;bool defined=false;};
-struct CompositionReport {std::map<std::string,ComponentWeight> weights;std::map<std::string,GradientCosine> cosines;};
+struct CompositionReport {std::map<std::string,ComponentWeight> weights;std::map<std::string,GradientCosine> cosines;std::string strategy="weighted_sum";bool balanced=false;};
 }

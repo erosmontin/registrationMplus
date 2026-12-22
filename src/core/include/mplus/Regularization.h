@@ -345,7 +345,7 @@ public:
   MeasureType GetValue(const ParametersType & p) const override
   { EnsureComposition();return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p)+ChannelValue(p); }
   void GetDerivative(const ParametersType & p, DerivativeType & g) const override
-  { EnsureComposition();Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g);ChannelValue(p,&g); }
+  { if(this->GetMetricDiagnostics()){MeasureType v;GetValueAndDerivative(p,v,g);return;}EnsureComposition();Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g);ChannelValue(p,&g); }
   void GetValueAndDerivative(const ParametersType & p, MeasureType & v, DerivativeType & g) const override
   {
     EnsureComposition();Superclass::GetValueAndDerivative(p,v,g);if(this->GetMetricDiagnostics())componentGradients=this->GetComponentDiagnosticGradients();v+=PhysicalValue(p,&g)+ChannelValue(p,&g);
@@ -381,6 +381,7 @@ private:
   }
   void ResetCompositionWeights()
   {
+    if(!balance.enabled){composition={};return;}
     for(auto w:LegacyWeights()){auto it=composition.weights.find(w.name);if(it!=composition.weights.end()){*w.value/=it->second.factor;*w.derivative/=it->second.factor;}}
     for(auto & p:physicalSettings){auto it=composition.weights.find(p.kind);if(it!=composition.weights.end()){p.weight/=it->second.factor;p.derivative/=it->second.factor;}}
     for(auto & c:channels){auto it=composition.weights.find("channel/"+c.name);if(it!=composition.weights.end())c.weight/=it->second.factor;}
@@ -388,9 +389,9 @@ private:
   }
   void EnsureComposition() const
   {
-    if(compositionReady)return;auto * self=const_cast<Self *>(this);self->compositionReady=true;
-    if(!balance.enabled)return;
-    self->CheckConservativeWeights();
+    if(compositionReady)return;auto * self=const_cast<Self *>(this);
+    if(!balance.enabled){self->compositionReady=true;return;}
+    self->CheckConservativeWeights();self->compositionReady=true;
     struct Term{std::string name;double norm;std::function<void(double)> apply;};std::vector<Term> terms;
     try{
       double value;DerivativeType gradient;self->Superclass::GetValueAndDerivative(anchor,value,gradient);
@@ -399,14 +400,17 @@ private:
       for(unsigned i=0;i<physical.size();++i){DerivativeType g(anchor.Size());g.Fill(0);physical[i].Evaluate(this->m_Transform,&g);terms.push_back({physicalSettings[i].kind,Norm(g),[self,i](double f){self->physical[i].ScaleWeights(f);self->physicalSettings[i].weight*=f;self->physicalSettings[i].derivative*=f;}});}
       for(unsigned i=0;i<channels.size();++i){double v;DerivativeType g;channels[i].metric->GetValueAndDerivative(anchor,v,g);terms.push_back({"channel/"+channels[i].name,std::abs(channels[i].weight)*Norm(g),[self,i](double f){self->channels[i].weight*=f;}});}
       std::vector<double> norms;for(const auto & term:terms)if(std::isfinite(term.norm)&&term.norm>balance.normFloor)norms.push_back(term.norm);std::sort(norms.begin(),norms.end());const double target=norms.empty()?1:norms[norms.size()/2];
-      for(auto & term:terms){if(!std::isfinite(term.norm))throw std::runtime_error("balancing encountered nonfinite gradient");const bool zero=term.norm<=balance.normFloor;const double f=zero?1:std::clamp(target/term.norm,balance.minimumFactor,balance.maximumFactor);term.apply(f);self->composition.weights[term.name]={0,0,f,term.norm,zero};}
+      for(const auto & term:terms)if(!std::isfinite(term.norm))throw std::runtime_error("balancing encountered nonfinite gradient");
+      for(auto & term:terms){const bool zero=term.norm<=balance.normFloor;const double f=zero?1:std::clamp(target/term.norm,balance.minimumFactor,balance.maximumFactor);term.apply(f);self->composition.weights[term.name]={0,0,f,term.norm,zero};}
       self->m_Transform->SetParameters(anchor);
     }catch(...){self->compositionReady=false;self->m_Transform->SetParameters(anchor);throw;}
   }
   void UpdateCompositionDiagnostics() const
   {
     auto * self=const_cast<Self *>(this);
-    for(auto w:self->LegacyWeights())if(*w.value!=0||*w.derivative!=0){auto & r=composition.weights[w.name];r.value=*w.value;r.derivative=*w.derivative;}
+    composition.strategy=Name(static_cast<DerivativeComposition>(this->m_DerivativeMode));composition.balanced=balance.enabled;
+    const std::map<std::string,double> legacyScales={{"MI",this->m_ScaleMA},{"NGF",this->m_ScaleNGF},{"MSE",this->m_ScaleMSE},{"GD",this->m_ScaleGD},{"NC",this->m_ScaleNC},{"NMI",this->m_ScaleNMI},{"Label",this->m_ScaleLabel}};
+    for(auto w:self->LegacyWeights())if(*w.value!=0||*w.derivative!=0){auto & r=composition.weights[w.name];r.value=*w.value;r.derivative=*w.derivative;if(this->m_DerivativeMode==2){r.factor=legacyScales.at(w.name);r.value*=r.factor;r.derivative*=r.factor;}else if(this->m_DerivativeMode==1){auto raw=this->m_LastDerivativeStats.find(w.name),effective=this->m_LastWeightedDerivativeStats.find(w.name);if(raw!=this->m_LastDerivativeStats.end()&&effective!=this->m_LastWeightedDerivativeStats.end()&&raw->second.norm>balance.normFloor)r.derivative=std::copysign(effective->second.norm/raw->second.norm,*w.derivative);}}
     for(const auto & p:physicalSettings){auto & r=composition.weights[p.kind];r.value=p.weight;r.derivative=p.derivative;}
     for(const auto & c:channels){auto & r=composition.weights["channel/"+c.name];r.value=c.weight;r.derivative=c.weight;for(const auto & child:c.metric->GetCompositionReport().weights){auto w=child.second;w.value*=c.weight;w.derivative*=c.weight;composition.weights["channel/"+c.name+"/"+child.first]=w;}}
     composition.weights["regularization"].value=composition.weights["regularization"].derivative=1;

@@ -109,3 +109,5 @@ add_executable(balancing_cuda_regression balancing_cuda_regression.cxx)
 target_link_libraries(balancing_cuda_regression PRIVATE Mplus::core)
 set_target_properties(balancing_cuda_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME balancing_cuda_regression COMMAND balancing_cuda_regression)
+
+add_test(NAME balanced_svf_cost_regression COMMAND svf_cost_regression --balancing)

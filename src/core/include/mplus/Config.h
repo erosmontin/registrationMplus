@@ -873,6 +873,7 @@ inline void ResolveConfig(Config & config)
     s.metric.cudaAutomatic=config.backend=="auto";
     s.metric.cudaOptions=config.gpu;s.metric.cudaHybrid=config.backend=="hybrid";
     s.metric.ValidateExecution();ValidateOptimizerCompatibility(s,config.registration.symmetric);
+    ValidateChannelOptimizerCompatibility(s,config.registration.channels,config.registration.symmetric);
     if(s.metric.consistentWeights||s.metric.balancing.enabled)for(const auto & c:config.registration.channels){auto check=c.metric;check.consistentWeights=true;check.ValidateExecution();}
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
@@ -978,7 +979,7 @@ inline Json CompositionJson(const CompositionReport & report)
 {
  Json weights=Json::object(),cosines=Json::object();for(const auto & item:report.weights){const auto & w=item.second;weights[item.first]={{"value_weight",w.value},{"derivative_weight",w.derivative},{"fixed_factor",w.factor},{"initial_weighted_gradient_norm",w.initialNorm},{"near_zero",w.nearZero}};}
  for(const auto & item:report.cosines)cosines[item.first]={{"defined",item.second.defined},{"cosine",item.second.defined?Json(item.second.value):Json(nullptr)}};
- return {{"weights",weights},{"pairwise_gradient_cosines",cosines},{"calibration","fixed at resolution initialization; priors are not automatically reweighted"},{"norm_space","metric parameters; SVF diagnostics precede velocity pullback"}};
+ return {{"weights",weights},{"pairwise_gradient_cosines",cosines},{"derivative_mode",report.strategy},{"balancing_enabled",report.balanced},{"calibration",report.balanced||report.strategy=="legacy_reference_balance"?"fixed at resolution initialization; priors are not automatically reweighted":report.strategy=="normalized_direction"?"state-dependent nonconservative direction weights":"none"},{"norm_space","metric parameters; SVF diagnostics precede velocity pullback"}};
 }
 
 } // namespace mplus

@@ -53,6 +53,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
   const std::vector<PointType> & fp={},const std::vector<PointType> & mp={},DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={})
 {
   ValidateOptimizerCompatibility(sf,true);ValidateOptimizerCompatibility(sb,true);
+  ValidateChannelOptimizerCompatibility(sf,forwardChannels,true);ValidateChannelOptimizerCompatibility(sb,backwardChannels,true);
   if(!fixed || !moving || sf.kind!=TransformKind::BSpline || sb.kind!=TransformKind::BSpline || sf.levels.empty() || sf.bspline.type!=sb.bspline.type || sf.bspline.lineSearchAccuracy!=sb.bspline.lineSearchAccuracy || sf.bspline.defaultStepLength!=sb.bspline.defaultStepLength || sf.bspline.minimumStep!=sb.bspline.minimumStep || sf.bspline.maximumStep!=sb.bspline.maximumStep || sf.bspline.relaxation!=sb.bspline.relaxation || sf.levels.size()!=sb.levels.size())
     throw std::invalid_argument("symmetric registration requires one B-spline stage per direction with matching level counts");
   sf.regularization.Validate();sb.regularization.Validate();

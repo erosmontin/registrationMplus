@@ -117,6 +117,11 @@ inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
  if(nonlinear&&stage.bspline.type!=NonrigidOptimizer::LBFGSB&&stage.bspline.bound)throw std::invalid_argument("nonrigid bounds require lbfgsb");
 }
 
+inline void ValidateChannelOptimizerCompatibility(const Stage & stage,const std::vector<ImageChannel> & channels,bool joint=false)
+{
+ for(const auto & channel:channels){auto component=stage;component.metric=channel.metric;ValidateOptimizerCompatibility(component,joint);if(stage.metric.balancing.enabled&&component.metric.derivativeMode!=0)throw std::invalid_argument("fixed balancing requires weighted_sum in every channel");}
+}
+
 struct LevelReport
 {
   std::string stage;
@@ -340,6 +345,7 @@ private:
                 Result & result) const
   {
     ValidateOptimizerCompatibility(stage);
+    ValidateChannelOptimizerCompatibility(stage,m_Channels);
     const Level & level = stage.levels[levelIndex];
     const auto fixed = FixedLevel(level);
     const auto movingLevel = MakeLevelImage<ImageType>(moving, level);
