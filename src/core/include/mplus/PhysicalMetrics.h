@@ -19,7 +19,7 @@ struct PhysicalMetricSettings
   bool Enabled() const {return weight!=0||derivative!=0;}
   void Validate() const
   {
-    if(kind!="huber"&&kind!="charbonnier"&&kind!="lncc"&&kind!="mind")throw std::invalid_argument("unknown physical metric "+kind);
+    if(kind!="lncc"&&kind!="mind"&&kind!="huber"&&kind!="charbonnier"&&kind!="landmark")throw std::invalid_argument("unknown physical metric "+kind);
     for(double x:{weight,derivative,sampling,delta,epsilon,radiusMM,stepMM,descriptorMM,outside})if(!std::isfinite(x)||x<0)throw std::invalid_argument("physical metric settings must be finite nonnegative");
     if(sampling<=0||sampling>1||delta<=0||epsilon<=0||stepMM<=0||descriptorMM<=0||radiusMM/stepMM>4)throw std::invalid_argument("physical metric invalid sampling/scale/patch (radius/step <=4 required)");
     if(kind=="landmark"&&(fixedPoints.empty()||fixedPoints.size()!=movingPoints.size()))throw std::invalid_argument("landmark metric needs corresponding physical points");
