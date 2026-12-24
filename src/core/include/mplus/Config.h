@@ -48,7 +48,8 @@ struct Config
   std::string backend = "cpu";
   cuda::Options gpu;
   PairSettings registration;
-  Json calibration={{"budget_seconds",60},{"memory_limit_mb",0},{"maximum_candidates",2},{"maximum_refinements",1}};
+  Json calibration={{"budget_seconds",60},{"memory_limit_mb",0},{"maximum_candidates",2},{"maximum_refinements",1},
+    {"consider_optimizers",false},{"consider_balancing",false},{"consider_sampling",false},{"consider_stopping",false},{"profile","expert"},{"automatic",false}};
   Inputs inputs;
   Outputs outputs;
   unsigned int threads = 4;

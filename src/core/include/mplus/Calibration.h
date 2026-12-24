@@ -106,7 +106,8 @@ inline double CalibrationScore(const Json & report)
   // All inputs are measured on a common evaluation domain; reject before ranking.
   double score=report.value("overlap_score",report.value("image_score",0.));
   score-=.005*report.value("assd_mm",0.)+.1*report.value("shape_change",0.)+.1*std::abs(report.value("log_volume_ratio",0.))+.05*report.value("strain",0.);
-  score-=.02*report.value("time_fraction",0.)+.02*report.value("memory_fraction",0.);return score;
+  // Time and memory are hard budgets, not quality: machine load must not change the winner.
+  return score;
 }
 // Full file-based C++ entry point; reuse the Python coordinator rather than
 // introducing a second registration/calibration algorithm. Explicit owner call.
