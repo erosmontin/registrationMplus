@@ -383,6 +383,7 @@ private:
     if(!stage.metric.physical.empty()&&stage.kind==TransformKind::BSpline)metric->SetLandmarkUpstream(Upstream(result,true));
     if(stage.kind==TransformKind::BSpline&&std::any_of(stage.metric.physical.begin(),stage.metric.physical.end(),[](const auto & s){return s.Enabled()&&s.kind!="landmark";})){auto total=Upstream(result,true);if(total->GetNumberOfTransforms())metric->SetPhysicalMovingImage(MakeLevelImage<TImage>(m_Moving,level),total);}
     metric->regularizer.SetCudaExecution(CudaRegularizationRequested(stage.metric),stage.metric.cudaAutomatic||stage.metric.cudaHybrid,stage.metric.cudaOptions);
+    metric->regularizer.SetThreads(stage.metric.threads);
     if (stage.regularization.Enabled())
       metric->regularizer.Initialize(dynamic_cast<BSplineTransform *>(transform), m_Fixed,
                                     stage.regularization, m_RegularizationWeights, m_RegularizationLabels);

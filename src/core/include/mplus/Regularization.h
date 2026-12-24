@@ -1,6 +1,9 @@
 #pragma once
 #include "mplus/MetricBalancing.h"
 #include <functional>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #include "mplus/Transforms.h"
 #include "mplus/Outputs.h"
@@ -56,6 +59,8 @@ public:
 
   void SetCudaExecution(bool requested,bool automatic,cuda::Options options={})
   { m_CudaRequested=requested;m_CudaAutomatic=automatic;m_CudaOptions=options; }
+  // CPU work units; results are reproducible for a fixed count.
+  void SetThreads(unsigned int n) { m_Threads = std::max(1u, n); }
   std::string ExecutionDescription() const{return m_Execution;}
   cuda::Statistics CudaStatistics() const
   {
@@ -76,6 +81,7 @@ public:
 #endif
     std::vector<cuda::RegularizationSample> packed;
     m_Samples.clear();
+    m_Bending.clear();
     m_Transform = transform;
     if(transform){const auto size=transform->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();m_Row=size[0];m_Plane=size[0]*size[1];}
     if (!settings.Enabled()) return;
@@ -144,6 +150,7 @@ public:
         }
     if (m_Samples.empty()) throw std::invalid_argument("regularization: empty sampling domain");
     m_SampleCount=m_Samples.size();
+    if (!m_CudaRequested) BuildBendingMatrix(transform->GetNumberOfParametersPerDimension());
     if(m_CudaRequested)
     {
 #ifdef MPLUS_WITH_CUDA
@@ -186,11 +193,16 @@ public:
       return energy;
     }
 #endif
+    if (!m_Bending.empty()) return EvaluateBendingMatrix(p, derivative, n);
     double energy = 0.0;
     const double scale = 1.0 / m_Samples.size();
     const auto d = m_Transform->GetTransformDomainDirection();
-    for (const auto & s : m_Samples)
+    const int threads = static_cast<int>(m_Threads);
+    std::vector<std::vector<double>> partial(derivative ? threads : 0, std::vector<double>(derivative ? p.Size() : 0, 0.0));
+#pragma omp parallel for schedule(static) num_threads(threads) reduction(+:energy)
+    for (long long sample = 0; sample < static_cast<long long>(m_Samples.size()); ++sample)
     {
+      const auto & s = m_Samples[sample];
       const auto basis=ExpandBasis(s);
       double g[3][3], h[3][3][3] = {}, strain[3][3] = {}, stress[3][3] = {};
       for (unsigned int c=0; c<3; ++c)
@@ -223,14 +235,93 @@ public:
             v += s.rigidity * stress[c][a] * b.first[a];
             for (unsigned int z=0; z<3; ++z) v += 2*s.bending*h[c][a][z]*b.second[3*a+z];
           }
-          (*derivative)[c*n+b.index] += scale*v;
+          partial[ThreadIndex()][c*n+b.index] += scale*v;
         }
     }
+    for (const auto & part : partial)
+      for (std::size_t i = 0; i < part.size(); ++i) (*derivative)[i] += part[i];
     return energy;
   }
   std::size_t Samples() const { return m_SampleCount; }
-  std::size_t CachedBytes() const { return m_Samples.capacity()*sizeof(Sample); }
+  std::size_t CachedBytes() const { return m_Samples.capacity()*sizeof(Sample)+m_Bending.capacity()*sizeof(double); }
+  bool UsesBendingMatrix() const { return !m_Bending.empty(); }
 private:
+  static int ThreadIndex()
+  {
+#ifdef _OPENMP
+    return omp_get_thread_num();
+#else
+    return 0;
+#endif
+  }
+  // Bending is quadratic in the coefficients: R = sum_c p_c^T K p_c with a fixed K whose rows
+  // couple the 7^3 neighbouring control points. K replaces the quadrature samples exactly
+  // (up to rounding) when no rigidity term is active and it needs no more memory than they do.
+  static constexpr std::size_t kNeighbours = 343;
+  void BuildBendingMatrix(std::size_t n)
+  {
+    if (kNeighbours*n*sizeof(double) > m_Samples.size()*sizeof(Sample)) return;
+    for (const auto & s : m_Samples) if (s.rigidity != 0.0) return;
+    const int threads = static_cast<int>(m_Threads);
+    std::vector<std::vector<double>> partial(threads, std::vector<double>(kNeighbours*n, 0.0));
+    const double scale = 1.0 / m_Samples.size();
+#pragma omp parallel for schedule(static) num_threads(threads)
+    for (long long sample = 0; sample < static_cast<long long>(m_Samples.size()); ++sample)
+    {
+      const auto & s = m_Samples[sample];
+      if (s.bending == 0.0) continue;
+      auto & k = partial[ThreadIndex()];
+      const auto basis = ExpandBasis(s);
+      double h[64][6]; // unique Hessian entries; mixed ones count twice
+      const double mixed = std::sqrt(2.0);
+      for (int i=0; i<64; ++i)
+      {
+        const auto & b = basis[i].second;
+        h[i][0]=b[0]; h[i][1]=b[4]; h[i][2]=b[8]; h[i][3]=mixed*b[1]; h[i][4]=mixed*b[2]; h[i][5]=mixed*b[5];
+      }
+      const double w = scale*s.bending;
+      for (int i=0; i<64; ++i)
+        for (int j=i; j<64; ++j)
+        {
+          double v = 0.0;
+          for (int e=0; e<6; ++e) v += h[i][e]*h[j][e];
+          const int offset = (j%4-i%4) + 7*((j/4)%4-(i/4)%4) + 49*(j/16-i/16);
+          k[kNeighbours*basis[i].index+171+offset] += w*v;
+          if (j != i) k[kNeighbours*basis[j].index+171-offset] += w*v;
+        }
+    }
+    m_Bending = std::move(partial[0]);
+    for (int t=1; t<threads; ++t)
+      for (std::size_t i=0; i<m_Bending.size(); ++i) m_Bending[i] += partial[t][i];
+    std::vector<Sample>().swap(m_Samples);
+  }
+  double EvaluateBendingMatrix(const Parameters & p, Derivative * derivative, std::size_t n) const
+  {
+    const long nx = m_Row, ny = m_Plane/m_Row, nz = n/m_Plane;
+    const int threads = static_cast<int>(m_Threads);
+    double energy = 0.0;
+#pragma omp parallel for schedule(static) num_threads(threads) reduction(+:energy)
+    for (long long row = 0; row < static_cast<long long>(n); ++row)
+    {
+      const long x = row%nx, y = (row/nx)%ny, z = row/(nx*ny);
+      const double * k = &m_Bending[kNeighbours*row];
+      double product[3] = {};
+      for (long dz=std::max(-3L,-z); dz<=std::min(3L,nz-1-z); ++dz)
+        for (long dy=std::max(-3L,-y); dy<=std::min(3L,ny-1-y); ++dy)
+          for (long dx=std::max(-3L,-x); dx<=std::min(3L,nx-1-x); ++dx)
+          {
+            const double value = k[171+dx+7*dy+49*dz];
+            const std::size_t j = row+dx+nx*(dy+ny*dz);
+            for (unsigned int c=0; c<3; ++c) product[c] += value*p[c*n+j];
+          }
+      for (unsigned int c=0; c<3; ++c)
+      {
+        energy += p[c*n+row]*product[c];
+        if (derivative) (*derivative)[c*n+row] += 2.0*product[c];
+      }
+    }
+    return energy;
+  }
   struct Basis { std::size_t index; std::array<double,3> first; std::array<double,9> second; };
   struct Sample
   {
@@ -291,6 +382,8 @@ private:
   RegularizationSettings m_Settings;
   BSplineTransform::ConstPointer m_Transform;
   std::vector<Sample> m_Samples;
+  std::vector<double> m_Bending; // rows of K, kNeighbours entries each
+  unsigned int m_Threads = 1;
   std::size_t m_Row=0,m_Plane=0,m_SampleCount=0;
   bool m_CudaRequested=false,m_CudaAutomatic=false;
   cuda::Options m_CudaOptions;

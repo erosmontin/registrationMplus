@@ -95,6 +95,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
       const auto b=MakeLevelLabels<itk::Image<short,3>>(srcLabels,s.levels[level]);
       ConfigureLabelMetric(m.GetPointer(),s.metric.label,fi->GetLargestPossibleRegion().GetNumberOfPixels(),a.GetPointer(),b.GetPointer());
     }
+    m->regularizer.SetThreads(s.metric.threads);
     if(s.regularization.Enabled())m->regularizer.Initialize(transform,ref,s.regularization,weights,labels);
     m->SetFixedImage(fi);m->SetMovingImage(mi);m->SetFixedImageRegion(fi->GetBufferedRegion());m->SetTransform(transform);
     m->SetInterpolator(itk::LinearInterpolateImageFunction<TImage,double>::New());m->Initialize();return m;
