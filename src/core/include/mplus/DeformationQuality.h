@@ -10,6 +10,9 @@ namespace mplus
 struct DeformationQualitySettings
 {
   bool enabled=false,reject=true,rollback=false,rejectOptimizerFailures=false,preserveROIQuality=false,continueAfterRejection=false;
+  // Used by preserveROIQuality. Negative: compare the mean ROI score exactly (historical).
+  // Otherwise every label may lose at most this much score against the best checkpoint.
+  double roiQualityTolerance=-1;
   std::map<short,TissueQualityCriteria> tissues;
   double minimumJacobian=-1e30,maximumMeanStrain=1e30,minimumMappedFraction=0;
   double spacingMM=4,jacobianStepMM=.01,maximumFoldFraction=0;
@@ -18,6 +21,7 @@ struct DeformationQualitySettings
   void Validate() const
   {
     for(const auto & [label,t]:tissues){if(label==0)throw std::invalid_argument("quality tissue label must be nonzero");t.Validate();}
+    if(!std::isfinite(roiQualityTolerance))throw std::invalid_argument("roi_quality_tolerance must be finite");
     if(preserveROIQuality&&(!rollback||tissues.empty()))throw std::invalid_argument("preserve_roi_quality requires rollback and explicit tissue criteria");
     if(continueAfterRejection && !rollback)throw std::invalid_argument("continue_after_rejection requires quality rollback");
     if(rollback && (!enabled || !reject))throw std::invalid_argument("quality rollback requires enabled/reject true");
@@ -51,6 +55,21 @@ struct DeformationQualityReport
 };
 inline double AnatomicalQualityScore(const std::vector<DeformationQualityReport> & reports){
  double score=0;std::size_t count=0;for(const auto & q:reports)for(const auto & entry:q.roi){const auto & r=entry.second;if(!r.defined)return -std::numeric_limits<double>::infinity();score+=r.dice-.005*r.assdMM-.001*r.hd95MM;++count;}return count?score/count:-std::numeric_limits<double>::infinity();
+}
+inline bool ROIQualityRegressed(const std::vector<DeformationQualityReport> & current,
+  const std::vector<DeformationQualityReport> & accepted,double tolerance)
+{
+  if(tolerance<0)return AnatomicalQualityScore(current)+1e-6<AnatomicalQualityScore(accepted);
+  const auto score=[](const ROIQualityReport & r){return r.defined?r.dice-.005*r.assdMM-.001*r.hd95MM:-std::numeric_limits<double>::infinity();};
+  for(const auto & before:accepted)
+    for(const auto & after:current)
+      if(before.direction==after.direction)
+        for(const auto & [label,r]:before.roi)
+        {
+          const auto it=after.roi.find(label);
+          if(r.defined&&(it==after.roi.end()||score(it->second)+tolerance<score(r)))return true;
+        }
+  return false;
 }
 inline DeformationQualityReport EvaluateDeformationQuality(const TransformType * transform,
   const itk::ImageBase<3> * reference,const DeformationQualitySettings & settings,

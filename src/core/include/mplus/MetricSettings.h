@@ -54,6 +54,9 @@ struct MetricSettings
   // Fixed sampler of the MI/NMI terms: random (legacy), stratified or gradient.
   enum class Sampler { Random = 0, Stratified = 1, Gradient = 2, Anatomical = 3 };
   Sampler sampler = Sampler::Random;
+  // Floor on MI/NMI samples per level (capped at the level's voxel count); 0 keeps the
+  // plain fraction. Coarse levels otherwise get fewer samples than histogram bins.
+  unsigned int minimumSamples = 0;
   double samplerGradientFraction = 0.5,samplerBoundaryFraction=0,samplerResidualFraction=0;
   std::size_t samplerMemoryLimit=256*1024*1024;
   // Label distance maps on the GPU (set from Config::backend == "cuda").
@@ -128,6 +131,13 @@ inline unsigned int SampleCount(double fraction, std::size_t numberOfPixels)
   return static_cast<unsigned int>(static_cast<double>(numberOfPixels) * fraction);
 }
 
+inline unsigned int HistogramSampleCount(double fraction, unsigned int minimum, std::size_t numberOfPixels)
+{
+  if (!(fraction > 0.0)) return 0;
+  return std::max(SampleCount(fraction, numberOfPixels),
+                  static_cast<unsigned int>(std::min<std::size_t>(minimum, numberOfPixels)));
+}
+
 // Same semantics as RegCommon::ResolveLabelSampleCount used by the CLIs.
 inline unsigned int LabelSampleCount(double raw, std::size_t numberOfPixels)
 {
@@ -181,7 +191,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
 
   metric->SetAlpha(s.mi.weight);
   metric->SetAlphaDerivative(s.mi.derivative);
-  metric->SetMANumberOfSamples(SampleCount(s.mi.sampling, numberOfPixels));
+  metric->SetMANumberOfSamples(HistogramSampleCount(s.mi.sampling, s.minimumSamples, numberOfPixels));
   metric->SetBinNumbers(s.miBins);
 
   metric->SetFixedEta(s.fixedEta);
@@ -215,7 +225,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   metric->SetSigma(s.nmi.weight);
   metric->SetSigmaDerivative(s.nmi.derivative);
   metric->SetNMIBinNumbers(s.nmiBins);
-  metric->SetNMINumberOfSamples(SampleCount(s.nmi.sampling, numberOfPixels));
+  metric->SetNMINumberOfSamples(HistogramSampleCount(s.nmi.sampling, s.minimumSamples, numberOfPixels));
 
   if (s.useFixedImageThreshold)
     metric->SetFixedImageThreshold(s.fixedImageThreshold);

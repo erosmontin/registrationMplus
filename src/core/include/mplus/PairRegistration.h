@@ -229,7 +229,7 @@ private:
       std::string rejection;
       if(settings.quality.rejectOptimizerFailures)for(const auto * reports:{&candidate.reports,&candidate.backwardReports})for(const auto & r:*reports)if(!r.checkpointRejected&&OptimizerFailed(r.stopCondition))rejection="optimizer failure";
       std::vector<DeformationQualityReport> current(history.begin()+start,history.end());
-      if(ok&&rejection.empty()&&settings.quality.preserveROIQuality&&!accepted.returnedQuality.empty()&&AnatomicalQualityScore(current)+1e-6<AnatomicalQualityScore(accepted.returnedQuality))rejection="ROI quality regressed from best acceptable checkpoint";
+      if(ok&&rejection.empty()&&settings.quality.preserveROIQuality&&!accepted.returnedQuality.empty()&&ROIQualityRegressed(current,accepted.returnedQuality,settings.quality.roiQualityTolerance))rejection="ROI quality regressed from best acceptable checkpoint";
       if(!rejection.empty()){ok=false;for(std::size_t i=start;i<history.size();++i){history[i].accepted=false;history[i].reason+="; "+rejection;}}
       if(ok)candidate.returnedQuality=std::move(current);
       return ok;

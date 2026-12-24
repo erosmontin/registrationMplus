@@ -231,6 +231,11 @@ inline void ReadTerm(Object & parent, const char * key, MetricTerm & term)
   o.Get("sampling", term.sampling);
   o.Finish();
   RequireFraction(o.Path("sampling"), term.sampling);
+  // These metrics evaluate their whole fixed region; do not let the option look effective.
+  const std::string name(key);
+  if ((name == "ngf" || name == "nc" || name == "gd") && (term.weight != 0.0 || term.derivative != 0.0) &&
+      o.Has("sampling") && term.sampling < 1.0)
+    std::cerr << "mplus: warning: " << o.Path("sampling") << " is ignored; " << name << " uses every voxel\n";
 }
 
 inline Json TermJson(const MetricTerm & t)
@@ -300,6 +305,7 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   m.sampler = OneOf(o.Path("sampler"), sampler, SamplerNames());
   o.Get("sampler_gradient_fraction", m.samplerGradientFraction);o.Get("sampler_boundary_fraction",m.samplerBoundaryFraction);o.Get("sampler_residual_fraction",m.samplerResidualFraction);if(o.Has("sampler_memory_limit_bytes")){const auto & budget=o.At("sampler_memory_limit_bytes");if(!budget.is_number_integer()||(!budget.is_number_unsigned()&&budget.get<std::int64_t>()<0)||budget.get<std::uint64_t>()<16384||budget.get<std::uint64_t>()>std::numeric_limits<std::size_t>::max())throw ConfigError(o.Path("sampler_memory_limit_bytes")+": expected integer bytes >= 16384");}o.Get("sampler_memory_limit_bytes",m.samplerMemoryLimit);
   RequireFraction(o.Path("sampler_gradient_fraction"), m.samplerGradientFraction);
+  o.Get("minimum_samples", m.minimumSamples);
   o.Get("mi_bins", m.miBins);
   std::string mattes = m.mattesV4 ? "v4" : "legacy";
   o.Get("mi_implementation", mattes);
@@ -368,6 +374,7 @@ inline Json MetricJson(const MetricSettings & m)
                { "label", label },
                { "sampler", NameOf(m.sampler, SamplerNames()) },
                { "sampler_gradient_fraction", m.samplerGradientFraction },{"sampler_boundary_fraction",m.samplerBoundaryFraction},{"sampler_residual_fraction",m.samplerResidualFraction},{"sampler_memory_limit_bytes",m.samplerMemoryLimit},
+               { "minimum_samples", m.minimumSamples },
                { "mi_bins", m.miBins },
                { "mi_implementation", m.mattesV4 ? "v4" : "legacy" },
                { "nmi_bins", m.nmiBins },
@@ -718,7 +725,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     {
       detail::Object q(r.At("deformation_quality"),r.Path("deformation_quality"));
       auto & s=config.registration.quality;
-      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("rollback",s.rollback);q.Get("reject_optimizer_failures",s.rejectOptimizerFailures);q.Get("preserve_roi_quality",s.preserveROIQuality);q.Get("continue_after_rejection",s.continueAfterRejection);q.Get("spacing_mm",s.spacingMM);
+      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("rollback",s.rollback);q.Get("reject_optimizer_failures",s.rejectOptimizerFailures);q.Get("preserve_roi_quality",s.preserveROIQuality);q.Get("continue_after_rejection",s.continueAfterRejection);q.Get("roi_quality_tolerance",s.roiQualityTolerance);q.Get("spacing_mm",s.spacingMM);
       if(q.Has("tissues"))
       {
         const auto & entries=q.At("tissues");if(!entries.is_object())throw ConfigError("quality tissues must be an object");s.tissues.clear();
@@ -917,7 +924,7 @@ inline Json QualityJson(const DeformationQualitySettings & s)
     {"minimum_dice",c.minimumDice},{"maximum_hd95_mm",c.maximumHD95MM},{"maximum_assd_mm",c.maximumASSDMM},
     {"minimum_volume_ratio",c.minimumVolumeRatio},{"maximum_volume_ratio",c.maximumVolumeRatio},{"maximum_shape_change",c.maximumShapeChange},
     {"minimum_jacobian",c.minimumJacobian},{"maximum_fold_fraction",c.maximumFoldFraction},{"maximum_mean_strain",c.maximumMeanStrain}};
-  return {{"minimum_mapped_fraction",s.minimumMappedFraction},{"minimum_jacobian",s.minimumJacobian},{"maximum_mean_strain",s.maximumMeanStrain},{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"reject_optimizer_failures",s.rejectOptimizerFailures},{"preserve_roi_quality",s.preserveROIQuality},{"continue_after_rejection",s.continueAfterRejection},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
+  return {{"minimum_mapped_fraction",s.minimumMappedFraction},{"minimum_jacobian",s.minimumJacobian},{"maximum_mean_strain",s.maximumMeanStrain},{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"reject_optimizer_failures",s.rejectOptimizerFailures},{"preserve_roi_quality",s.preserveROIQuality},{"continue_after_rejection",s.continueAfterRejection},{"roi_quality_tolerance",s.roiQualityTolerance},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
     {"maximum_fold_fraction",s.maximumFoldFraction},{"bone_jacobian_floor",s.boneJacobianFloor},
     {"maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction},{"maximum_bone_mean_strain",s.maximumBoneMeanStrain},{"bone_labels",s.boneLabels}};
 }
