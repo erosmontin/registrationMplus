@@ -2244,6 +2244,16 @@ namespace itk
 	        if (stride < 1) stride = 1;
 	    }
 
+	    // One pseudo-random voxel per block of `stride` voxels. A constant stride
+	    // aliases with the row length and samples only a few image columns.
+	    const auto blockSample = [stride, seed = static_cast<unsigned long long>(this->m_SamplingSeed)](SizeValueType block) {
+	        unsigned long long z = (block + 1) * 0x9E3779B97F4A7C15ull + seed;
+	        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+	        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+	        z ^= z >> 31;
+	        return block * stride + static_cast<SizeValueType>(z % stride);
+	    };
+
 	    double totalValue = 0.0;
 
 	    for (auto L : m_LabelValues)
@@ -2260,7 +2270,7 @@ namespace itk
 	        double sumSqDiff = 0.0;
 	        long long countF = 0, countM = 0, countIntersect = 0;
 	        std::vector<double> localDeriv(nParams, 0.0);
-	        unsigned int n = 0; SizeValueType pixIdx = 0;
+	        unsigned int n = 0; SizeValueType pixIdx = 0, block = 0, nextSample = blockSample(0);
 	        // Focus ROI: pre-build a fast mask check if boost < 1.0
 	        const auto* focusMask = this->GetFixedImageMask();
 	        const bool useFocusMask = (focusMask != nullptr);
@@ -2278,7 +2288,8 @@ namespace itk
 
 	        for (it.GoToBegin(); !it.IsAtEnd(); ++it, ++pixIdx)
 	        {
-	            if (pixIdx % stride != 0) continue;
+	            if (pixIdx != nextSample) continue;
+	            nextSample = blockSample(++block);
 
 	            typename TFixedImage::PointType fixedPt;
 	            fixedDistMap->TransformIndexToPhysicalPoint(it.GetIndex(), fixedPt);
