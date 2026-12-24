@@ -78,7 +78,7 @@ public:
         auto selectionSettings=settings.initialization;if(explicitState){selectionSettings.strategy="image";selectionSettings.iterations=0;}
         const auto selected=SelectAnatomicalInitializer(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),selectionSettings);report=selected.report;
         if(!selected.guidanceUsable){
-          const auto needsLabels=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return s.metric.label.kappa||s.metric.label.kappaDerivative||(s.metric.sampler==MetricSettings::Sampler::Anatomical&&s.metric.samplerBoundaryFraction>0);});};
+          const auto needsLabels=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return s.metric.label.kappa||s.metric.label.kappaDerivative||s.metric.dice.Enabled()||(s.metric.sampler==MetricSettings::Sampler::Anatomical&&s.metric.samplerBoundaryFraction>0);});};
           const bool required=!settings.quality.tissues.empty()||settings.quality.maximumBoneCompressedFraction<1||settings.quality.maximumBoneMeanStrain<1e30||needsLabels(Base::GetStages())||needsLabels(settings.backwardStages);
           if(required)throw std::invalid_argument("unusable paired ROIs are required by explicit metric/quality settings: "+report.value("fallback_reason",std::string()));
           copy.SetFixedLabels(nullptr);copy.SetMovingLabels(nullptr);report["guidance_fallback"]="unusable paired labels omitted from image-only path";

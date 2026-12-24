@@ -27,6 +27,8 @@
   see [v2.1 release notes](docs/release_notes_v21.md). No publication authorized.
 
 
+- Opt-in soft Dice of paired labels (`metric.dice`) and one-sided folding penalty
+  (`regularization.folding`), CPU only; see [guide](docs/soft_dice_and_folding.md).
 - Per-metric CUDA device/stream context, bounded resident allocations, explicit
   initialization fallback for `auto`, and operation/device/transfer reports.
 - GPU cubic B-spline evaluation, linear interpolation and deterministic sparse

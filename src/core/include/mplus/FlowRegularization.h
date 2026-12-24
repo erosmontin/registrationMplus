@@ -17,6 +17,7 @@ public:
   void Initialize(const FlowGrid & g,const itk::ImageBase<3> * reference,const RegularizationSettings & settings,
     const BSplineRegularizer::WeightImage * weights=nullptr,const BSplineRegularizer::LabelImage * labels=nullptr)
   {
+    if(settings.folding!=0)throw std::invalid_argument("the folding penalty supports B-spline stages only");
     settings.Validate();grid=g;samples.clear();basis.clear();if(!settings.Enabled())return;
     const auto d=g.geometry->GetDirection();for(int a=0;a<3;++a)for(int b=0;b<3;++b){double dot=0;for(int c=0;c<3;++c)dot+=d[c][a]*d[c][b];if(std::abs(dot-(a==b?1:0))>1e-8)throw std::invalid_argument("SVF regularization requires orthonormal direction");}
     BSplineRegularizer::WeightImage::Pointer wf;BSplineRegularizer::LabelImage::Pointer lf;

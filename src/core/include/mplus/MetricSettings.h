@@ -11,6 +11,7 @@
 #include <vector>
 #include "cuda/Execution.h"
 #include "mplus/PhysicalMetrics.h"
+#include "mplus/SoftDice.h"
 #include <type_traits>
 
 namespace mplus
@@ -50,6 +51,7 @@ struct MetricSettings
   MetricTerm nmi;
   LabelSettings label;
   std::vector<PhysicalMetricSettings> physical;
+  SoftDiceSettings dice; // needs paired label maps
 
   // Fixed sampler of the MI/NMI terms: random (legacy), stratified or gradient.
   enum class Sampler { Random = 0, Stratified = 1, Gradient = 2, Anatomical = 3 };
@@ -74,6 +76,7 @@ struct MetricSettings
     if(sampler!=Sampler::Random&&sampler!=Sampler::Stratified&&sampler!=Sampler::Gradient&&sampler!=Sampler::Anatomical)throw std::invalid_argument("unknown fixed sampling policy");
     if(sampler==Sampler::Anatomical){if(!(mi.weight||mi.derivative||nmi.weight||nmi.derivative))throw std::invalid_argument("anatomical sampler requires an active MI/NMI term; other metric policies are unchanged");for(double f:{samplerGradientFraction,samplerBoundaryFraction,samplerResidualFraction})if(!std::isfinite(f)||f<0)throw std::invalid_argument("invalid anatomical sampling fraction");if(samplerGradientFraction+samplerBoundaryFraction+samplerResidualFraction>.95+1e-12||samplerMemoryLimit<16384)throw std::invalid_argument("anatomical sampler needs >=5% uniform fraction and memory budget >=16384 bytes");}
     balancing.Validate();if(balancing.enabled&&derivativeMode!=0)throw std::invalid_argument("fixed balancing requires weighted_sum composition");
+    dice.Validate();if(dice.Enabled()&&derivativeMode!=0)throw std::invalid_argument("dice requires derivative_mode 0");
     for(const auto & s:physical){s.Validate();if(s.Enabled()&&derivativeMode!=0)throw std::invalid_argument("physical metrics require derivative_mode 0");if((consistentWeights||balancing.enabled)&&s.weight!=s.derivative)throw std::invalid_argument("consistent weight_mode requires matching physical metric weights");}
     for(const auto & item:backends)
     {
@@ -170,8 +173,8 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   if (!metric)
     throw std::invalid_argument("ConfigureMetric: null metric");
   s.ValidateExecution();
-  if constexpr(HasPhysicalMetrics<TMetric>::value){metric->SetSpatialDerivativeConsistency(s.consistentSpatialDerivatives);metric->SetMetricBalancing(s.balancing);metric->SetPhysicalSettings(s.physical);}
-  else if(!s.physical.empty())throw std::invalid_argument("physical metrics require shared registration adapter");
+  if constexpr(HasPhysicalMetrics<TMetric>::value){metric->SetSpatialDerivativeConsistency(s.consistentSpatialDerivatives);metric->SetMetricBalancing(s.balancing);metric->SetPhysicalSettings(s.physical);metric->SetSoftDice(s.dice,s.threads);}
+  else if(!s.physical.empty()||s.dice.Enabled())throw std::invalid_argument("physical metrics require shared registration adapter");
   metric->SetHybridExecution(s.cudaHybrid,s.backends);
   metric->SetMetricDiagnostics(s.diagnostics);
   metric->SetUseCachingOfBSplineWeights(s.useBSplineWeightCaching);

@@ -8,6 +8,7 @@
 #include "mplus/Transforms.h"
 #include "mplus/Outputs.h"
 #include "mplus/PhysicalMetrics.h"
+#include "mplus/SoftDice.h"
 #include "itkImageRegionConstIterator.h"
 #include "itkLinearInterpolateImageFunction.h"
 #include "itkNearestNeighborInterpolateImageFunction.h"
@@ -31,15 +32,22 @@ struct RegularizationSettings
 {
   double bending = 0.0; // mm^2: mean squared physical displacement Hessian has units mm^-2
   double rigidity = 0.0; // dimensionless: ||F^T F - I||_F^2 / 4
+  // One-sided penalty: folding * mean(max(0, (foldingJacobian - J) / foldingJacobian)^2) over the
+  // sampled Jacobian determinants J. Zero wherever J >= foldingJacobian and finite for folded maps.
+  // Applies everywhere, regardless of tissue weights; no guarantee between samples.
+  double folding = 0.0;
+  double foldingJacobian = 0.3;
   double sampleSpacingMM = 4.0;
   std::string weightImage, labelImage;
   std::map<short, TissuePenalty> labelWeights;
-  bool Enabled() const { return bending != 0.0 || rigidity != 0.0; }
+  bool Enabled() const { return bending != 0.0 || rigidity != 0.0 || folding != 0.0; }
   void Validate() const
   {
     const auto valid = [](double x) { return std::isfinite(x) && x >= 0; };
     if (!valid(bending) || !valid(rigidity) || !std::isfinite(sampleSpacingMM) || sampleSpacingMM <= 0)
       throw std::invalid_argument("regularization: finite nonnegative strengths and positive sample_spacing_mm required");
+    if (!valid(folding) || !(foldingJacobian > 0.0 && foldingJacobian < 1.0))
+      throw std::invalid_argument("regularization: finite nonnegative folding and folding_jacobian in (0, 1) required");
     for (const auto & kv : labelWeights)
       if (!valid(kv.second.bending) || !valid(kv.second.rigidity))
         throw std::invalid_argument("regularization.label_weights: finite nonnegative strengths required");
@@ -164,7 +172,7 @@ public:
         m_Cuda=std::make_unique<cuda::SpatialRegularizer>(grid,packed,m_CudaOptions);
         m_CudaGradient.resize(transform->GetNumberOfParameters());m_CudaGrid=transform->GetFixedParameters();
         m_Execution="CUDA spatial bending / finite-strain rigidity / sparse transpose on "+m_Cuda->Stats().deviceName;
-        std::vector<Sample>().swap(m_Samples); // no duplicate CPU basis cache after successful setup
+        if (settings.folding == 0.0) std::vector<Sample>().swap(m_Samples); // no duplicate CPU basis cache after successful setup
       }
       catch(const std::exception & e){m_Cuda.reset();if(!m_CudaAutomatic)throw;m_Execution=std::string("CPU spatial regularization (CUDA unavailable: ")+e.what()+")";}
 #else
@@ -177,6 +185,70 @@ public:
 
   // Adds to an existing objective/gradient; does not rescale the image metric derivative.
   double Evaluate(const Parameters & p, Derivative * derivative = nullptr) const
+  {
+    return EvaluatePriors(p, derivative) + EvaluateFolding(p, derivative);
+  }
+  // Folding part alone; the samples stay on the CPU for every backend.
+  double EvaluateFolding(const Parameters & p, Derivative * derivative = nullptr) const
+  {
+    if (m_Settings.folding == 0.0) return 0.0;
+    const std::size_t n = m_Transform->GetNumberOfParametersPerDimension();
+    const auto d = m_Transform->GetTransformDomainDirection();
+    const double orientation = vnl_det(d.GetVnlMatrix()) < 0 ? -1.0 : 1.0; // F = G D^T
+    const double limit = m_Settings.foldingJacobian, scale = m_Settings.folding / m_Samples.size();
+    const int threads = static_cast<int>(m_Threads);
+    std::vector<std::vector<double>> partial(derivative ? threads : 0);
+    double energy = 0.0;
+#pragma omp parallel for schedule(static) num_threads(threads) reduction(+:energy)
+    for (long long sample = 0; sample < static_cast<long long>(m_Samples.size()); ++sample)
+    {
+      const auto & s = m_Samples[sample];
+      double g[3][3];
+      for (unsigned int c = 0; c < 3; ++c)
+      {
+        double sum[3] = {};
+        for (int k = 0; k < 4; ++k)
+        {
+          double plane[3] = {}; // d/dx, d/dy, value
+          for (int j = 0; j < 4; ++j)
+          {
+            const double * q = p.data_block() + c*n + s.base + m_Row*j + m_Plane*k;
+            const double value = s.b[0][0]*q[0] + s.b[0][1]*q[1] + s.b[0][2]*q[2] + s.b[0][3]*q[3];
+            const double slope = s.db[0][0]*q[0] + s.db[0][1]*q[1] + s.db[0][2]*q[2] + s.db[0][3]*q[3];
+            plane[0] += s.b[1][j]*slope; plane[1] += s.db[1][j]*value; plane[2] += s.b[1][j]*value;
+          }
+          sum[0] += s.b[2][k]*plane[0]; sum[1] += s.b[2][k]*plane[1]; sum[2] += s.db[2][k]*plane[2];
+        }
+        for (unsigned int a = 0; a < 3; ++a) g[c][a] = d[c][a] + sum[a];
+      }
+      double cofactor[3][3];
+      for (unsigned int c = 0; c < 3; ++c)
+        for (unsigned int a = 0; a < 3; ++a)
+        {
+          const unsigned int c1=(c+1)%3, c2=(c+2)%3, a1=(a+1)%3, a2=(a+2)%3;
+          cofactor[c][a] = orientation*(g[c1][a1]*g[c2][a2] - g[c1][a2]*g[c2][a1]);
+        }
+      const double jacobian = g[0][0]*cofactor[0][0] + g[0][1]*cofactor[0][1] + g[0][2]*cofactor[0][2];
+      if (jacobian >= limit) continue;
+      const double violation = (limit - jacobian) / limit;
+      energy += scale*violation*violation;
+      if (!derivative) continue;
+      auto & gradient = partial[ThreadIndex()];
+      if (gradient.empty()) gradient.assign(p.Size(), 0.0);
+      const double factor = -2.0*scale*violation/limit;
+      for (int k = 0; k < 4; ++k) for (int j = 0; j < 4; ++j) for (int i = 0; i < 4; ++i)
+      {
+        const double first[3] = { s.db[0][i]*s.b[1][j]*s.b[2][k], s.b[0][i]*s.db[1][j]*s.b[2][k], s.b[0][i]*s.b[1][j]*s.db[2][k] };
+        for (unsigned int c = 0; c < 3; ++c)
+          gradient[c*n + s.base + i + m_Row*j + m_Plane*k] +=
+            factor*(cofactor[c][0]*first[0] + cofactor[c][1]*first[1] + cofactor[c][2]*first[2]);
+      }
+    }
+    for (const auto & part : partial)
+      for (std::size_t i = 0; i < part.size(); ++i) (*derivative)[i] += part[i];
+    return energy;
+  }
+  double EvaluatePriors(const Parameters & p, Derivative * derivative = nullptr) const
   {
     if (!m_Settings.Enabled()) return 0.0;
     const std::size_t n = m_Transform->GetNumberOfParametersPerDimension();
@@ -193,6 +265,7 @@ public:
       return energy;
     }
 #endif
+    if (m_Settings.bending == 0.0 && m_Settings.rigidity == 0.0) return 0.0;
     if (!m_Bending.empty()) return EvaluateBendingMatrix(p, derivative, n);
     double energy = 0.0;
     const double scale = 1.0 / m_Samples.size();
@@ -260,7 +333,7 @@ private:
   static constexpr std::size_t kNeighbours = 343;
   void BuildBendingMatrix(std::size_t n)
   {
-    if (kNeighbours*n*sizeof(double) > m_Samples.size()*sizeof(Sample)) return;
+    if (m_Settings.bending == 0.0 || kNeighbours*n*sizeof(double) > m_Samples.size()*sizeof(Sample)) return;
     for (const auto & s : m_Samples) if (s.rigidity != 0.0) return;
     const int threads = static_cast<int>(m_Threads);
     std::vector<std::vector<double>> partial(threads, std::vector<double>(kNeighbours*n, 0.0));
@@ -293,7 +366,7 @@ private:
     m_Bending = std::move(partial[0]);
     for (int t=1; t<threads; ++t)
       for (std::size_t i=0; i<m_Bending.size(); ++i) m_Bending[i] += partial[t][i];
-    std::vector<Sample>().swap(m_Samples);
+    if (m_Settings.folding == 0.0) std::vector<Sample>().swap(m_Samples);
   }
   double EvaluateBendingMatrix(const Parameters & p, Derivative * derivative, std::size_t n) const
   {
@@ -412,6 +485,8 @@ public:
   void SetSpatialContributions(const itk::Image<float,3> * mask,const itk::Image<float,3> * weights,const itk::Image<float,3> * moving){physicalMask=mask;physicalWeights=weights;physicalMovingMask=moving;}
   void AddChannel(const std::string & name,double weight,Self * child){if(balance.enabled&&compositionReady&&!composition.weights.empty())throw std::invalid_argument("cannot add channels after balancing calibration");if(this->GetMetricDiagnostics())child->SetMetricDiagnostics(true);channels.push_back({name,weight,child});compositionReady=false;}
   void SetPhysicalSettings(const std::vector<PhysicalMetricSettings> & settings){physicalSettings.clear();for(const auto & s:settings)if(s.Enabled())physicalSettings.push_back(s);}
+  void SetSoftDice(const SoftDiceSettings & s,unsigned int threads){diceSettings=s;dice.SetThreads(threads);}
+  const SoftDiceMetric & GetSoftDice() const {return dice;}
   void SetLandmarkUpstream(const TransformType * t){landmarkUpstream=t;}
   void SetPhysicalMovingImage(const TImage * image,const TransformType * t){physicalSource=image;imageUpstream=t;}
   void SetSpatialDerivativeConsistency(bool enabled){consistentSpatialDerivatives=enabled;}
@@ -422,9 +497,10 @@ public:
   void Initialize() override
   {
     ResetCompositionWeights();if(balance.enabled)anchor=this->GetTransform()->GetParameters();else anchor.SetSize(0);compositionReady=true;physical.clear();componentGradients.clear();this->m_ComponentDiagnosticGradients.clear();Superclass::Initialize();if(balance.enabled)this->m_Transform->SetParameters(anchor);compositionReady=false;composition={};if(consistentSpatialDerivatives&&this->GetNormalizedCorrelationMetric())this->GetNormalizedCorrelationMetric()->SetMovingImageMask(this->GetMovingImageMask());physical.clear();for(const auto & s:physicalSettings)if(s.Enabled()){physical.emplace_back();physical.back().Initialize(this->GetFixedImage(),physicalSource?physicalSource.GetPointer():this->GetMovingImage(),s,physicalMask,physicalWeights,physicalMovingMask,this->GetComputeOverlap()?this->GetOverlapPaddingMM():0);physical.back().SetLandmarkUpstream(landmarkUpstream);physical.back().SetImageUpstream(imageUpstream);}
+    dice.Initialize(this->GetFixedLabelMap(),this->GetMovingLabelMap(),this->m_Transform,diceSettings);
   }
   std::string GetExecutionDescription() const
-  {auto out=Superclass::GetExecutionDescription();if(this->m_Rho!=0||this->m_RhoDerivative!=0)out+="; GD minimizes negative ITK similarity; full-grid central differences cost 2P+1 image evaluations per value/gradient";for(const auto & s:physicalSettings)if(s.Enabled())out+="; CPU "+s.kind+" (physical sparse derivatives; CUDA unsupported)";for(const auto & c:channels)out+="; channel "+c.name+": "+c.metric->GetExecutionDescription();return out;}
+  {auto out=Superclass::GetExecutionDescription();if(this->m_Rho!=0||this->m_RhoDerivative!=0)out+="; GD minimizes negative ITK similarity; full-grid central differences cost 2P+1 image evaluations per value/gradient";if(dice.Active())out+="; CPU soft Dice ("+std::to_string(dice.Labels())+" labels, "+std::to_string(dice.Samples())+" samples)";for(const auto & s:physicalSettings)if(s.Enabled())out+="; CPU "+s.kind+" (physical sparse derivatives; CUDA unsupported)";for(const auto & c:channels)out+="; channel "+c.name+": "+c.metric->GetExecutionDescription();return out;}
   cuda::Statistics GetCudaStatistics() const
   {
     auto total=Superclass::GetCudaStatistics();bool found=total.device>=0;
@@ -436,13 +512,25 @@ public:
   {double value=0;for(const auto & c:channels){double term;if(gradient){DerivativeType g;c.metric->GetValueAndDerivative(p,term,g);double norm=0;for(unsigned i=0;i<g.Size();++i){(*gradient)[i]+=c.weight*g[i];norm+=g[i]*g[i];}if(this->GetMetricDiagnostics()){this->AddMetricDiagnostic("channel/"+c.name,c.weight*term,std::sqrt(norm),c.weight*std::sqrt(norm));for(const auto & child:c.metric->componentGradients){auto vector=child.second;for(auto & x:vector)x*=c.weight;componentGradients["channel/"+c.name+"/"+child.first]=vector;}}}else term=c.metric->GetValue(p);value+=c.weight*term;}return value;}
   double PhysicalValue(const ParametersType & p,DerivativeType * g=nullptr) const
   {if(physical.empty())return 0;this->m_Transform->SetParameters(p);double value=0;for(unsigned i=0;i<physical.size();++i){const auto before=(g&&this->GetMetricDiagnostics())?*g:DerivativeType{};double term=physical[i].Evaluate(this->m_Transform,g);value+=term;if(g&&this->GetMetricDiagnostics()){double norm=0;for(unsigned j=0;j<g->Size();++j)norm+=std::pow((*g)[j]-before[j],2);double rawNorm;if(physicalSettings[i].derivative!=0)rawNorm=std::sqrt(norm)/physicalSettings[i].derivative;else{DerivativeType raw(g->Size());raw.Fill(0);physical[i].Evaluate(this->m_Transform,&raw,true);double n=0;for(auto v:raw)n+=v*v;rawNorm=std::sqrt(n);}this->AddMetricDiagnostic(physicalSettings[i].kind,term,rawNorm,std::sqrt(norm));auto component=*g;for(unsigned j=0;j<g->Size();++j)component[j]-=before[j];componentGradients[physicalSettings[i].kind]=component;}}return value;}
+  // Like the regularizer, Dice keeps its configured weight under metric balancing.
+  double DiceValue(const ParametersType & p,DerivativeType * g=nullptr) const
+  {
+    if(!dice.Active())return 0;
+    this->m_Transform->SetParameters(p);
+    if(!g||!this->GetMetricDiagnostics())return dice.Evaluate(this->m_Transform,g);
+    DerivativeType component(g->Size());component.Fill(0);
+    const double value=dice.Evaluate(this->m_Transform,&component);
+    for(unsigned i=0;i<g->Size();++i)(*g)[i]+=component[i];
+    this->AddMetricDiagnostic("dice",value,Norm(component)/diceSettings.weight,Norm(component));componentGradients["dice"]=component;
+    return value;
+  }
   MeasureType GetValue(const ParametersType & p) const override
-  { EnsureComposition();return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p)+ChannelValue(p); }
+  { EnsureComposition();return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p)+DiceValue(p)+ChannelValue(p); }
   void GetDerivative(const ParametersType & p, DerivativeType & g) const override
-  { if(this->GetMetricDiagnostics()){MeasureType v;GetValueAndDerivative(p,v,g);return;}EnsureComposition();Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g);ChannelValue(p,&g); }
+  { if(this->GetMetricDiagnostics()){MeasureType v;GetValueAndDerivative(p,v,g);return;}EnsureComposition();Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g);DiceValue(p,&g);ChannelValue(p,&g); }
   void GetValueAndDerivative(const ParametersType & p, MeasureType & v, DerivativeType & g) const override
   {
-    EnsureComposition();Superclass::GetValueAndDerivative(p,v,g);if(this->GetMetricDiagnostics())componentGradients=this->GetComponentDiagnosticGradients();v+=PhysicalValue(p,&g)+ChannelValue(p,&g);
+    EnsureComposition();Superclass::GetValueAndDerivative(p,v,g);if(this->GetMetricDiagnostics())componentGradients=this->GetComponentDiagnosticGradients();v+=PhysicalValue(p,&g)+DiceValue(p,&g)+ChannelValue(p,&g);
     if(!this->GetMetricDiagnostics()){v+=regularizer.Evaluate(p,&g);return;}
     const auto imageGradient=g;const double value=regularizer.Evaluate(p,&g);v+=value;
     double norm=0;for(unsigned int i=0;i<g.Size();++i){const double delta=g[i]-imageGradient[i];norm+=delta*delta;}
@@ -508,8 +596,10 @@ private:
     for(const auto & p:physicalSettings){auto & r=composition.weights[p.kind];r.value=p.weight;r.derivative=p.derivative;}
     for(const auto & c:channels){auto & r=composition.weights["channel/"+c.name];r.value=c.weight;r.derivative=c.weight;for(const auto & child:c.metric->GetCompositionReport().weights){auto w=child.second;w.value*=c.weight;w.derivative*=c.weight;composition.weights["channel/"+c.name+"/"+child.first]=w;}}
     composition.weights["regularization"].value=composition.weights["regularization"].derivative=1;
+    if(dice.Active()){auto & r=composition.weights["dice"];r.value=r.derivative=diceSettings.weight;}
     composition.cosines.clear();for(auto a=componentGradients.begin();a!=componentGradients.end();++a)for(auto b=std::next(a);b!=componentGradients.end();++b){double n=Norm(a->second)*Norm(b->second),dot=0;for(unsigned i=0;i<a->second.Size();++i)dot+=a->second[i]*b->second[i];GradientCosine c;c.defined=std::isfinite(n)&&std::isfinite(dot)&&n>balance.normFloor*balance.normFloor;if(c.defined)c.value=std::clamp(dot/n,-1.,1.);composition.cosines[a->first+" / "+b->first]=c;}
   }
+  SoftDiceSettings diceSettings;SoftDiceMetric dice;
   bool consistentSpatialDerivatives=false;MetricBalancing balance;ParametersType anchor;mutable bool compositionReady=false;mutable CompositionReport composition;mutable std::map<std::string,DerivativeType> componentGradients;
 
 private:

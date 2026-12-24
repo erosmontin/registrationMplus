@@ -265,6 +265,38 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
     term.Mark("fixed_points_mm");term.Mark("moving_points_mm");term.Finish();s.Validate();m.physical.erase(std::remove_if(m.physical.begin(),m.physical.end(),[&](const auto & old){return old.kind==s.kind;}),m.physical.end());m.physical.push_back(s);
   }
 
+  if (o.Has("dice"))
+  {
+    Object d(o.At("dice"), o.Path("dice"));
+    d.Get("weight", m.dice.weight);
+    d.Get("sampling", m.dice.sampling);
+    d.Get("smoothing_mm", m.dice.smoothingMM);
+    d.Get("margin_mm", m.dice.marginMM);
+    if (d.Has("label_weights"))
+    {
+      const auto & weights = d.At("label_weights");
+      if (!weights.is_object())
+        throw ConfigError(d.Path("label_weights") + ": expected object");
+      for (const auto & item : weights.items())
+      {
+        std::size_t used = 0;
+        int label = 0;
+        try { label = std::stoi(item.key(), &used); }
+        catch (const std::exception &) { used = 0; }
+        if (used == 0 || used != item.key().size() || label < -32768 || label > 32767 || !item.value().is_number())
+          throw ConfigError(d.Path("label_weights") + "." + item.key() + ": expected int16 label and number");
+        m.dice.labelWeights[static_cast<short>(label)] = item.value().get<double>();
+      }
+    }
+    else
+      d.Mark("label_weights");
+    d.Finish();
+    try { m.dice.Validate(); }
+    catch (const std::invalid_argument & e) { throw ConfigError(o.Path("dice") + ": " + e.what()); }
+  }
+  else
+    o.Mark("dice");
+
   if (o.Has("label"))
   {
     Object l(o.At("label"), o.Path("label"));
@@ -395,6 +427,11 @@ inline Json MetricJson(const MetricSettings & m)
                { "weight_mode", m.consistentWeights?"consistent":"independent" },
                { "overlap_padding_voxels", m.overlapPaddingVoxels },
                { "overlap_padding_mm", m.overlapPaddingMM } };
+  Json diceLabels = Json::object();
+  for (const auto & [k, v] : m.dice.labelWeights)
+    diceLabels[std::to_string(k)] = v;
+  result["dice"] = { { "weight", m.dice.weight }, { "sampling", m.dice.sampling }, { "smoothing_mm", m.dice.smoothingMM },
+                     { "margin_mm", m.dice.marginMM }, { "label_weights", diceLabels } };
   for(const auto & s:m.physical){Json f=Json::array(),m=Json::array();for(const auto & p:s.fixedPoints)f.push_back({p[0],p[1],p[2]});for(const auto & p:s.movingPoints)m.push_back({p[0],p[1],p[2]});result[s.kind]={{"weight",s.weight},{"derivative",s.derivative},{"sampling",s.sampling},{"delta",s.delta},{"epsilon",s.epsilon},{"radius_mm",s.radiusMM},{"step_mm",s.stepMM},{"descriptor_mm",s.descriptorMM},{"outside_penalty",s.outside},{"fixed_points_mm",f},{"moving_points_mm",m}};}
   return result;
 }
@@ -611,6 +648,11 @@ inline Stage ParseStage(const Json & json, const std::string & path)
     detail::Object r(o.At("regularization"), o.Path("regularization"));
     r.Get("bending", s.regularization.bending);
     r.Get("rigidity", s.regularization.rigidity);
+    if (s.kind == TransformKind::BSpline)
+    {
+      r.Get("folding", s.regularization.folding);
+      r.Get("folding_jacobian", s.regularization.foldingJacobian);
+    }
     r.Get("sample_spacing_mm", s.regularization.sampleSpacingMM);
     r.Get("weight_image", s.regularization.weightImage);
     r.Get("label_image", s.regularization.labelImage);
@@ -679,6 +721,11 @@ inline Json StageJson(const Stage & s)
     j["regularization"] = Json{{"bending",r.bending},{"rigidity",r.rigidity},
       {"sample_spacing_mm",r.sampleSpacingMM},{"weight_image",r.weightImage},
       {"label_image",r.labelImage},{"label_weights",labels}};
+    if (s.kind == TransformKind::BSpline)
+    {
+      j["regularization"]["folding"] = r.folding;
+      j["regularization"]["folding_jacobian"] = r.foldingJacobian;
+    }
   }
   if(s.kind==TransformKind::SVF)j["svf"]={{"squaring_steps",s.svf.squaringSteps},{"padding_mm",s.svf.paddingMM},{"minimum_jacobian",s.svf.minimumJacobian},{"inverse_tolerance_mm",s.svf.inverseToleranceMM}};
   const auto & v=s.convergence;j["convergence"]={{"enabled",v.enabled},{"early_stop",v.earlyStop},{"minimum_iterations",v.minimumIterations},{"patience",v.patience},{"maximum_records",v.maximumRecords},{"probes",v.probes},{"motion_mm",v.motionMM}};
@@ -894,12 +941,12 @@ inline void ResolveConfig(Config & config)
     if(s.metric.consistentWeights||s.metric.balancing.enabled)for(const auto & c:config.registration.channels){auto check=c.metric;check.consistentWeights=true;check.ValidateExecution();}
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
-                     !config.registration.channels.empty() || m.label.kappa || std::any_of(m.physical.begin(),m.physical.end(),[](const auto & s){return s.weight!=0;});
+                     !config.registration.channels.empty() || m.label.kappa || m.dice.weight || std::any_of(m.physical.begin(),m.physical.end(),[](const auto & s){return s.weight!=0;});
     if (!any)
       throw ConfigError("config.stages[" + std::to_string(i) + "].metric: all metric weights are zero");
-    if (m.label.kappa && (config.inputs.fixedLabels.empty() || config.inputs.movingLabels.empty()))
+    if ((m.label.kappa || m.dice.weight) && (config.inputs.fixedLabels.empty() || config.inputs.movingLabels.empty()))
       throw ConfigError("config.stages[" + std::to_string(i) +
-                        "].metric.label: label weight needs inputs.fixed_labels and inputs.moving_labels");
+                        "].metric: label and dice weights need inputs.fixed_labels and inputs.moving_labels");
   }
   if (!config.inputs.initialTransform.empty() && !config.inputs.initialLandmarks.empty())
     throw ConfigError("inputs: initial_transform and initial_landmarks are exclusive");

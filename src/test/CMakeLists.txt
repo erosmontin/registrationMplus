@@ -146,3 +146,8 @@ add_executable(audit_fixes_regression audit_fixes_regression.cxx)
 target_link_libraries(audit_fixes_regression PRIVATE Mplus::core)
 set_target_properties(audit_fixes_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME audit_fixes_regression COMMAND audit_fixes_regression)
+
+add_executable(soft_dice_folding_regression soft_dice_folding_regression.cxx)
+target_link_libraries(soft_dice_folding_regression PRIVATE Mplus::core)
+set_target_properties(soft_dice_folding_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME soft_dice_folding_regression COMMAND soft_dice_folding_regression)

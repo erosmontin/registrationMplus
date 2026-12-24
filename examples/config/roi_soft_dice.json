@@ -1,0 +1,127 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "inputs": {
+    "fixed": "fixed.nii.gz",
+    "moving": "moving.nii.gz",
+    "fixed_labels": "fixed_rois.nii.gz",
+    "moving_labels": "moving_rois.nii.gz"
+  },
+  "outputs": {
+    "image": "registered.nii.gz",
+    "transform": "transform.h5",
+    "labels": "registered_rois.nii.gz",
+    "jacobian": "jacobian.nii.gz"
+  },
+  "backend": "cpu",
+  "threads": 2,
+  "seed": 42,
+  "registration": {
+    "initialization": {
+      "strategy": "roi"
+    },
+    "deformation_quality": {
+      "enabled": true,
+      "reject": true,
+      "rollback": true,
+      "reject_optimizer_failures": true,
+      "preserve_roi_quality": true,
+      "minimum_jacobian": 0.1,
+      "maximum_fold_fraction": 0,
+      "maximum_mean_strain": 1,
+      "minimum_mapped_fraction": 0.5,
+      "tissues": {
+        "1": {},
+        "2": {}
+      },
+      "continue_after_rejection": true,
+      "roi_quality_tolerance": 0.01
+    }
+  },
+  "stages": [
+    {
+      "name": "roi_guided_rigid",
+      "transform": "rigid",
+      "initializer": "identity",
+      "levels": [
+        {
+          "shrink": 4,
+          "smoothing_mm": 2
+        },
+        {
+          "shrink": 2,
+          "smoothing_mm": 1
+        },
+        {
+          "shrink": 1,
+          "smoothing_mm": 0
+        }
+      ],
+      "metric": {
+        "mi": {
+          "weight": 1,
+          "sampling": 0.2
+        },
+        "label": {
+          "weight": 0.2,
+          "sampling": 0.2
+        },
+        "weight_mode": "consistent",
+        "spatial_derivatives": "consistent",
+        "minimum_samples": 100000
+      },
+      "optimizer": {
+        "iterations": 30,
+        "scales": "physical_shift"
+      }
+    },
+    {
+      "name": "roi_guided_bspline",
+      "transform": "bspline",
+      "initializer": "approximate",
+      "levels": [
+        {
+          "shrink": 4,
+          "smoothing_mm": 2
+        },
+        {
+          "shrink": 2,
+          "smoothing_mm": 1
+        },
+        {
+          "shrink": 1,
+          "smoothing_mm": 0
+        }
+      ],
+      "grid": {
+        "geometry": "exact_spacing",
+        "spacing_mm": 30,
+        "border_knots": 1
+      },
+      "metric": {
+        "mi": {
+          "weight": 1,
+          "sampling": 0.02
+        },
+        "label": {
+          "weight": 0,
+          "sampling": 0.02
+        },
+        "weight_mode": "consistent",
+        "spatial_derivatives": "consistent",
+        "minimum_samples": 100000,
+        "dice": {
+          "weight": 3
+        }
+      },
+      "regularization": {
+        "bending": 500,
+        "folding": 10
+      },
+      "optimizer": {
+        "iterations": 30,
+        "evaluations": 90
+      }
+    }
+  ]
+}

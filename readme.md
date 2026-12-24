@@ -268,6 +268,7 @@ Performance options (milestone 07). All are optional, and the defaults reproduce
 | Key | Values (default first) | Effect |
 |---|---|---|
 | `metric.sampler` | `random`, `stratified`, `gradient` | Fixed MI/NMI sample selection; `gradient` uses `sampler_gradient_fraction` (0.5) of samples weighted by the fixed-image gradient magnitude |
+| `metric.dice`, `regularization.folding` | off | Soft Dice of paired labels and folding penalty; see [guide](docs/soft_dice_and_folding.md) |
 | `metric.mi_implementation` | `legacy`, `v4` | Opt-in ITK5 Mattes v4, with a sign adapter for existing optimizers; see limitations below |
 | `metric.ngf_eta_estimator` | `legacy`, `foreground` | First capped foreground voxels, or deterministic samples spanning all foreground ranks |
 | `metric.ngf_bspline_cache` | `true`, `false` | Cache B-spline weights per grid point for NGF warping |

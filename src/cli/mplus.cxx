@@ -69,7 +69,10 @@ register options:
 
 Grid geometry and spatial bending/rigidity priors are configured in stage JSON:
   grid.geometry: legacy (default) | exact_spacing
-  regularization: bending, rigidity (both default 0), weight_image, label_image, label_weights
+  regularization: bending, rigidity, folding (all default 0), folding_jacobian, weight_image,
+                  label_image, label_weights
+metric.dice (soft Dice of paired labels): weight (default 0), sampling, smoothing_mm, margin_mm,
+                  label_weights
 Precedence: defaults < preset < config file < command line.
 Transforms map fixed to moving points (ITK convention).
 )";
