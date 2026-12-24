@@ -630,7 +630,15 @@ namespace itk
 			using MovingResampleFilterType = itk::ResampleImageFilter<MovingImageType, MovingImageType>;
 			auto movingResampler = MovingResampleFilterType::New();
 			movingResampler->SetInput(this->m_MovingImage);
-			movingResampler->SetSize(downsampledSize);
+			// The moving grid covers the moving extent; it is unrelated to the fixed FOV.
+			typename MovingImageType::SizeType movingDownsampledSize;
+			for (unsigned int d = 0; d < MovingImageType::ImageDimension; ++d)
+			{
+				const double extent = static_cast<double>(this->m_MovingImage->GetLargestPossibleRegion().GetSize()[d]) *
+				                      this->m_MovingImage->GetSpacing()[d];
+				movingDownsampledSize[d] = static_cast<typename SizeType::SizeValueType>(std::ceil(extent / newSpacing[d]));
+			}
+			movingResampler->SetSize(movingDownsampledSize);
 			movingResampler->SetOutputSpacing(newSpacing);
 			movingResampler->SetOutputOrigin(this->m_MovingImage->GetOrigin());
 			movingResampler->SetOutputDirection(this->m_MovingImage->GetDirection());
