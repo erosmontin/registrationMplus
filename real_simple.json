@@ -39,7 +39,8 @@
         "1": {},
         "2": {}
       },
-      "continue_after_rejection": true
+      "continue_after_rejection": true,
+      "roi_quality_tolerance": 0.01
     }
   },
   "stages": [
@@ -75,7 +76,8 @@
         "backends": {
           "mi": "cpu",
           "label": "cpu"
-        }
+        },
+        "minimum_samples": 100000
       },
       "optimizer": {
         "iterations": 30,
@@ -114,7 +116,8 @@
         "backends": {
           "mi": "cpu",
           "label": "cpu"
-        }
+        },
+        "minimum_samples": 100000
       },
       "optimizer": {
         "iterations": 30,
@@ -158,10 +161,11 @@
         "backends": {
           "mi": "cuda",
           "label": "cpu"
-        }
+        },
+        "minimum_samples": 100000
       },
       "regularization": {
-        "bending": 0.05
+        "bending": 500
       },
       "optimizer": {
         "iterations": 30,
