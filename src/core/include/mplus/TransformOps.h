@@ -1,5 +1,6 @@
 #pragma once
 #include "mplus/Outputs.h"
+#include "mplus/Consistency.h"
 #include "itkDisplacementFieldTransform.h"
 #include "itkMatrixOffsetTransformBase.h"
 #include "itkImageRegionIteratorWithIndex.h"
@@ -8,6 +9,7 @@
 #include "vnl/vnl_det.h"
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <limits>
 
 namespace mplus
@@ -45,7 +47,8 @@ inline bool DefinedAt(const TransformType * t, const PhysicalPoint & x)
   }
   return true;
 }
-// Numerical physical-space derivatives; one-sided at finite field boundaries.
+// Analytic for linear and cubic B-spline maps; otherwise numerical physical-space
+// derivatives with step h, one-sided at finite field boundaries.
 inline SpatialMatrix SpatialJacobian(const TransformType * t, const PhysicalPoint & x, double h=.01)
 {
   if (!std::isfinite(h) || h<=0) throw std::invalid_argument("Jacobian step must be positive and finite");
@@ -59,6 +62,8 @@ inline SpatialMatrix SpatialJacobian(const TransformType * t, const PhysicalPoin
     }
     return result;
   }
+  if(const auto * linear=dynamic_cast<const LinearTransform *>(t)) return linear->GetMatrix();
+  if(const auto * spline=dynamic_cast<const BSplineTransform *>(t)) return SplineDifferential{spline}.Jacobian(x);
   SpatialMatrix basis;basis.SetIdentity();
   if(const auto * field=dynamic_cast<const FieldTransform *>(t))
     basis=field->GetDisplacementField()->GetDirection();
@@ -87,11 +92,21 @@ inline ScalarMap::Pointer JacobianDeterminants(const TransformType * t, const it
 {
   if (!t || !reference) throw std::invalid_argument("Jacobian map requires transform and reference");
   auto out=MapLike<ScalarMap>(reference);
-  for(itk::ImageRegionIteratorWithIndex<ScalarMap> it(out,out->GetLargestPossibleRegion());!it.IsAtEnd();++it)
-  {
-    PhysicalPoint x; out->TransformIndexToPhysicalPoint(it.GetIndex(),x);
-    it.Set(DefinedAt(t,x) ? vnl_det(SpatialJacobian(t,x,h).GetVnlMatrix()) : std::numeric_limits<double>::quiet_NaN());
-  }
+  const long long count=out->GetLargestPossibleRegion().GetNumberOfPixels();
+  std::exception_ptr error; // exceptions may not leave an OpenMP region
+#pragma omp parallel for schedule(static)
+  for(long long i=0;i<count;++i)
+    try
+    {
+      PhysicalPoint x; out->TransformIndexToPhysicalPoint(out->ComputeIndex(i),x);
+      out->GetBufferPointer()[i]=DefinedAt(t,x) ? vnl_det(SpatialJacobian(t,x,h).GetVnlMatrix()) : std::numeric_limits<double>::quiet_NaN();
+    }
+    catch(...)
+    {
+#pragma omp critical(mplus_jacobian_error)
+      if(!error) error=std::current_exception();
+    }
+  if(error) std::rethrow_exception(error);
   return out;
 }
 struct MapStatistics
