@@ -2,6 +2,15 @@
 
 ## 2.1.0.dev0 — framework candidate, unpublished
 
+- Audit fixes: NGF no longer crops the moving image to the fixed extent; sparse label
+  sampling no longer aliases with image rows; the legacy 3DReg* programs build again;
+  calibration ranks on quality only and its defaults survive a JSON round trip.
+  NGF and sparse-label results change. NC/NGF/GD warn that `sampling` is ignored.
+- Bending without rigidity uses an exact precomputed matrix. Jacobian maps and QC use
+  analytic B-spline/linear derivatives; maps and the prior's sample loop are threaded.
+- Opt-in `metric.minimum_samples` (MI/NMI samples per level) and
+  `deformation_quality.roi_quality_tolerance` (allowed loss per label).
+
 - Final corrective gate: negate GD maximization similarity/derivative in the shared
   minimization adapter; honor already-configured physical overlap margins for new
   terms. Defaults, optimizer scales and QC thresholds unchanged. Expensive GD
