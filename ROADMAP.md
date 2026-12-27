@@ -1,5 +1,15 @@
 # Mplus v2.1 development roadmap
 
+### Proposed composable stage safeguards — 2026-12-27
+
+Plan a shared native policy layer for explicit observations, acceptance and bounded
+recovery, with independent bidirectional stage-pair checkpoints before broader
+optimizer hooks. CPU/GPU placement, required terms and anatomical criteria must
+remain explicit through every retry. HTML/Python/CLI share capability validation
+and returned-map provenance. This is a proposal, not implemented functionality or
+release acceptance; existing defaults and owner gates remain unchanged. See
+`docs/stage_safeguard_plan.md` for delivery order and acceptance checks.
+
 ### Release stabilization pass — 2026-12-27
 
 Confirmed Python defects are corrected: primary ROIs retain in-memory channels,
