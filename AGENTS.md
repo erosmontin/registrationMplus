@@ -1,5 +1,16 @@
 # Mplus v2.1 development instructions
 
+### Owner requested atlas-to-patient/control batch script — 2026-12-27
+
+`run_atlas_cohort.py` now prepares a frozen, resumable Dixon cohort wrapper. The
+owner scope is 65 patient/control session folders (130 L/R jobs) under
+`/data/MYDATA/fulldixon-images`, atlas `CARTILAGE_HIP/images/wo.nii`. Prepared only
+at `runs/atlas_to_dixon_2mm_v1`; no patient jobs launched. Five geometry/config tests
+plus one tiny native identity/propagation/resume/corruption test pass. See
+`docs/atlas_cohort_registration.md`. Review an owner-run subject before broad
+execution; do not launch/poll the cohort or reinterpret tiny identity evidence as
+recovery acceptance. Preserve frozen batches, native source and historical results.
+
 ### Oxford owner refinement reviewed — 2026-12-27
 
 `oxford-ft1025-02` completed and all frozen/artifact hashes match. All stages accepted

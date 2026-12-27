@@ -1,5 +1,19 @@
 # Mplus v2.1 development roadmap
 
+### Atlas-to-Dixon cohort script prepared — 2026-12-27
+
+Owner requested atlas `wo` registration to each patient/control. Added a resumable
+owner-run wrapper with explicit bilateral physical cropping, atlas bone-label
+remapping, preserved four-label/native-grid propagation, shared expert JSON,
+bounded per-hip workers, immutable configs/binary, per-job hashes and searchable
+image/ROI reports with independent display windows. Five focused checks and one
+tiny native identity/resume/corruption check pass. Prepared 65 subject/session
+folders / 130 hip jobs with no missing-file blocks at `runs/atlas_to_dixon_2mm_v1`;
+133 frozen-file hashes and schema dry run pass. No cohort registration launched.
+This is new from-scratch ROI-aware initialization, not Oxford coarse-map replay.
+Use owner control, review one subject first, retain all prior results, and keep
+recovery/resource/release gates open. See `docs/atlas_cohort_registration.md`.
+
 ### Oxford owner refinement completed / scoped pass — 2026-12-27
 
 `oxford-ft1025-02` completed: all 304 frozen fingerprints and eight artifact hashes
