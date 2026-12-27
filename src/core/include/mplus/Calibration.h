@@ -47,6 +47,7 @@ inline Json CalibrationPolicy(Json value,const CalibrationOptions & options){
 inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const Json & hardware)
 {
   options.Validate();ResolveConfig(base);base.calibration=CalibrationPolicy(base.calibration,options);
+  for(const auto & stage:base.stages)if(stage.method=="roi_surface")throw std::invalid_argument("roi_surface is an explicit experimental stage; calibration probes are not yet supported");
   const bool automatic=base.calibration.value("automatic",false);if(automatic&&(options.considerSampling||options.considerStopping))throw std::invalid_argument("experimental sampling/stopping probes require automatic=false expert calibration");
   const auto available=hardware.value("ram_available_bytes",std::size_t(0));
   double memory=options.memoryLimitMB>0?options.memoryLimitMB:(available?std::min(4096.,available/2097152.):1024.);

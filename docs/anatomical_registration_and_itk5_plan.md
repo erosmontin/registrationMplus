@@ -89,6 +89,12 @@ stale optimizer history, relaxed acceptance thresholds or dropped required terms
 
 ## Anatomical transformation milestones and reuse
 
+An experimental [ROI surface stage](roi_surface_stage.md) now implements a scoped
+initializer/provider using per-label rigid ICP and a global B-spline fit. Tiny
+geometric/UI checks pass; optimized native/Python integration is owner-pending.
+It does not complete the exact PRR, polyrigid/diffeomorphic or articulated
+milestones below, and no patient speed/quality benefit is established.
+
 | Family | Actual model | Reuse first | Acceptance needed |
 | --- | --- | --- | --- |
 | Piecewise rigid / per-bone registration | One proper rigid map per corresponding segment | Existing native rigid registration and channel masks, ITK 5 mask/image geometry, label statistics and rigid/landmark initialization | Correct segment identity, per-segment recovery, proper rotations, missing/ambiguous-label behavior and an explicit output-map policy |

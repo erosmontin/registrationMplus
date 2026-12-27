@@ -83,6 +83,10 @@ class AtlasCohortTests(unittest.TestCase):
                 batch.validate_sampling_recovery(config, [.25])
             with self.assertRaisesRegex(ValueError, 'strictly increasing'):
                 batch.validate_sampling_recovery(config, [.5, .25])
+            config['stages'][0]['method'] = 'roi_surface'
+            self.assertEqual(len(batch.sampling_attempts(config['stages'][0], [.25, .5, 1])), 1)
+            with self.assertRaisesRegex(ValueError, 'require image stages'):
+                batch.validate_sampling_recovery(config, [.25])
 
     def test_retry_later_stage_keeps_prior_accepted_bspline_when_exhausted(self):
         with tempfile.TemporaryDirectory() as tmp:

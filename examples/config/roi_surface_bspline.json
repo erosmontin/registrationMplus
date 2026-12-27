@@ -1,0 +1,63 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "backend": "cpu",
+  "threads": 4,
+  "seed": 42,
+  "inputs": {
+    "fixed": "fixed.nii.gz",
+    "moving": "moving.nii.gz",
+    "fixed_labels": "fixed_bones.nii.gz",
+    "moving_labels": "moving_bones.nii.gz",
+    "initial_transform": "accepted_map.h5"
+  },
+  "outputs": {
+    "image": "registered_surface_refined.nii.gz",
+    "transform": "surface_refined.h5",
+    "jacobian": "surface_refined_jacobian.nii.gz"
+  },
+  "registration": {
+    "deformation_quality": {
+      "enabled": true,
+      "reject": true,
+      "rollback": true,
+      "continue_after_rejection": true,
+      "preserve_roi_quality": true,
+      "spacing_mm": 2,
+      "maximum_fold_fraction": 0,
+      "tissues": {
+        "1": {"minimum_dice": 0.1, "maximum_hd95_mm": 30},
+        "2": {"minimum_dice": 0.1, "maximum_hd95_mm": 30}
+      }
+    }
+  },
+  "stages": [
+    {
+      "name": "roi_surface_seed",
+      "transform": "bspline",
+      "method": "roi_surface",
+      "grid": {"spacing_mm": 30, "geometry": "exact_spacing", "border_knots": 1},
+      "roi_surface": {"labels": [1, 2], "on_missing": "error"}
+    },
+    {
+      "name": "image_bspline_30mm",
+      "transform": "bspline",
+      "initializer": "approximate",
+      "grid": {"spacing_mm": 30, "geometry": "exact_spacing", "border_knots": 1},
+      "levels": [{"shrink": 2, "smoothing_mm": 1}, {"shrink": 1, "smoothing_mm": 0}],
+      "metric": {"mi": {"weight": 1, "sampling": 0.1}, "label": {"weight": 0.2, "sampling": 0.1}, "spatial_derivatives": "consistent", "weight_mode": "consistent"},
+      "optimizer": {"type": "lbfgsb", "iterations": 20, "evaluations": 60},
+      "regularization": {"bending": 500}
+    },
+    {
+      "name": "image_bspline_15mm",
+      "transform": "bspline",
+      "initializer": "approximate",
+      "grid": {"spacing_mm": 15, "geometry": "exact_spacing", "border_knots": 1},
+      "levels": [{"shrink": 1, "smoothing_mm": 0}],
+      "metric": {"mi": {"weight": 1, "sampling": 0.1}, "label": {"weight": 0.2, "sampling": 0.1}, "spatial_derivatives": "consistent", "weight_mode": "consistent"},
+      "optimizer": {"type": "lbfgsb", "iterations": 20, "evaluations": 60},
+      "regularization": {"bending": 500}
+    }
+  ]
+}

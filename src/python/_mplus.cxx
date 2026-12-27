@@ -377,6 +377,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["velocity_cached_bytes"]=r.velocityCachedBytes;
     d["seconds"] = r.seconds;
     d["execution"] = r.execution;
+    if(!r.roiSurface.empty())d["roi_surface"]=nb::module_::import_("json").attr("loads")(r.roiSurface.dump());
     const auto & cs=r.cudaStatistics;
     nb::dict cuda;
     cuda["device"]=cs.device;cuda["device_name"]=cs.deviceName;
@@ -427,6 +428,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     nb::dict d;d["stage"]=r.stage;d["level"]=r.level;d["iterations"]=r.iterations;d["iteration_count_available"]=r.iterationCountAvailable;
     d["evaluations"]=r.evaluations;d["value"]=r.value;d["objective_at_returned_parameters"]=r.objectiveAtReturnedParameters;d["stop"]=r.stopCondition;d["checkpoint_rejected"]=r.checkpointRejected;d["seconds"]=r.seconds;
     d["execution"]=r.execution;
+    if(!r.roiSurface.empty())d["roi_surface"]=nb::module_::import_("json").attr("loads")(r.roiSurface.dump());
     d["regularizer_cached_bytes"]=r.regularizerCachedBytes;d["velocity_cached_bytes"]=r.velocityCachedBytes;
     const auto & cs=r.cudaStatistics;nb::dict cuda;
     cuda["device"]=cs.device;cuda["device_name"]=cs.deviceName;

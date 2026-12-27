@@ -49,6 +49,27 @@ def browser_run(page, script):
 
 @unittest.skipUnless(CHROME, 'Chromium-compatible browser is unavailable')
 class BrowserWorkflow(unittest.TestCase):
+    def test_roi_surface_stage_controls_and_handoff_configuration(self):
+        result = browser_run(ROOT/'mplus_configurator.html', r'''
+          const check=(x,msg)=>{if(!x)throw Error(msg)};
+          config=initialConfig();config.inputs={fixed:'fixed.nii',moving:'moving.nii',fixed_labels:'fixed_roi.nii',moving_labels:'moving_roi.nii'};
+          config.stages=[];render();document.querySelector('#new-kind').value='roi_surface';addStage();
+          check(config.stages[0].method==='roi_surface','surface stage absent');
+          check(config.registration.deformation_quality.rollback,'rollback not enabled');
+          const missing=document.querySelector('[data-nested="roi_surface.on_missing"]');
+          check(missing.tagName==='SELECT'&&missing.value==='error','missing ROI policy is not a defaulted select');
+          check(document.querySelector('[data-nested="roi_surface.points_per_label"]').value==='256','native points default missing');
+          check(!document.querySelector('[data-nested="optimizer.type"]'),'unused image optimizer exposed');
+          check(document.querySelector('[data-nested="grid.geometry"]').tagName==='SELECT','grid geometry is not a select');
+          check(validate(),'valid surface configuration rejected');
+          delete config.inputs.fixed_labels;delete config.inputs.moving_labels;render();check(!validate(),'missing required ROIs ignored');
+          let e=document.querySelector('[data-nested="roi_surface.on_missing"]');e.value='skip';e.dispatchEvent(new Event('change',{bubbles:true}));check(validate(),'explicit skip not accepted');
+          let method=document.querySelector('[data-stage-method]');method.value='image';method.dispatchEvent(new Event('change',{bubbles:true}));
+          check(!config.stages[0].method&&document.querySelector('[data-nested="optimizer.type"]'),'image method switch failed');
+          return {status:'passed'};
+        ''')
+        self.assertEqual(result['status'], 'passed')
+
     def test_optimizer_catalog_and_composed_scale_stage(self):
         result = browser_run(ROOT/'mplus_configurator.html', r'''
           const check=(x,msg)=>{if(!x)throw Error(msg)};

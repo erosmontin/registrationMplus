@@ -268,6 +268,7 @@ int Register(int argc, char ** argv)
                 << "  CUDA owned peak " << r.cudaStatistics.peakOwnedBytes << " bytes" << std::endl;
 
   if(!quiet)for(const auto & r:result.reports)if(!r.convergence.empty())std::cout<<"  convergence: "<<r.convergence.dump()<<std::endl;
+  if(!quiet)for(const auto & r:result.reports)if(!r.roiSurface.empty())std::cout<<"  roi_surface: "<<r.roiSurface.dump()<<std::endl;
   if(!quiet)for(const auto & r:result.reports)if(!r.sampling.empty())std::cout<<"  sampling: "<<r.sampling<<std::endl;
   if(!quiet)for(const auto & r:result.reports)if(!r.composition.weights.empty())std::cout<<"  composition "<<mplus::CompositionJson(r.composition).dump()<<std::endl;
   if(!quiet)for(const auto & r:result.reports)if(!r.metricDiagnostics.empty())

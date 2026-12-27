@@ -1,5 +1,22 @@
 # Mplus v2.1 development instructions
 
+### Optional ROI surface stage implemented / owner integration pending — 2026-12-27
+
+Owner authorized ROI-surface alignment as an explicit stage. `method: roi_surface`
+with `transform: bspline` now uses ITK contours/k-d trees/rigid landmark ICP and
+the existing coefficient fitter; it hands one candidate map to native QC and
+later image stages. CPU independent forward only; explicit missing error/skip,
+bounded fitting and classified rollback. HTML editor and Python helper/schema
+are implemented, requiring rebuilt native artifacts. Tiny geometric checks pass,
+including two opposite ROI motions, physical geometry and positive sampled J;
+browser and wrapper checks pass. Full optimized/native-stage/Nanobind/default
+parity remains owner-run at `build-v21-validation/roi-surface-01/run.py --execute`.
+Do not launch/poll this handoff, rebuild broadly or run patient data. Preserve
+all earlier frozen batches, especially sampling retry v4. No speedup or patient
+recovery/release acceptance; surface+sampling-retry orchestration and paired
+surface plans remain unsupported. See `docs/roi_surface_stage.md` and structured
+validation evidence. This explicit owner request extends earlier planned scope.
+
 ### Sampling retry recovery prepared — 2026-12-27
 
 Owner requested denser sampling after B-spline fallback. Added opt-in bounded

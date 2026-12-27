@@ -2,6 +2,28 @@
 from copy import deepcopy
 
 
+def roi_surface_stage(*, name='roi_surface', label_ids=None, grid_spacing_mm=30,
+                      on_missing='error', **settings):
+    """Build an optional CPU ROI-surface stage returning one B-spline map.
+
+    Corresponding positive ROI IDs identify pieces; surface point matches are
+    estimated independently per piece. ``label_ids=None`` requires matching
+    nonempty label sets. ``on_missing='skip'`` keeps the upstream map when ROIs
+    are absent. Other failures are not hidden by that policy. Settings use the
+    native ``roi_surface`` keys/units. Native resolution validates all options.
+
+    Add to an explicit stage list with enabled/reject/rollback quality checks,
+    then follow with image-based B-spline refinement. This requires rebuilding
+    the native extension and supports independent forward registration only.
+    """
+    surface = deepcopy(settings)
+    surface['on_missing'] = on_missing
+    if label_ids is not None:
+        surface['labels'] = list(label_ids)
+    return {'name': name, 'transform': 'bspline', 'method': 'roi_surface',
+            'grid': {'spacing_mm': grid_spacing_mm}, 'roi_surface': surface}
+
+
 def configure_sequence(sequence, config=None, *, iterations=None, labels=False):
     """Build a manually chosen sequence with unique names and composed corrections.
 
@@ -30,7 +52,7 @@ def configure_sequence(sequence, config=None, *, iterations=None, labels=False):
         stage.setdefault('name', f'stage_{index+1:02d}_{kind}')
         if kind in ('rigid', 'similarity', 'affine', 'scale'):
             stage.setdefault('linear_handoff', 'compose')
-        if iterations is not None:
+        if iterations is not None and stage.get('method', 'image') == 'image':
             stage.setdefault('optimizer', {}).setdefault('iterations', iterations)
         stages.append(stage)
     request['stages'] = stages
@@ -127,6 +149,13 @@ def explain_config(config=None, *, labels=False):
     for plan_name, plan in (('forward', resolved['stages']), ('backward', resolved.get('backward_stages', []))):
         for index, stage in enumerate(plan):
             nonlinear = stage['transform'] in ('bspline', 'svf')
+            if stage.get('method') == 'roi_surface':
+                stages.append({'direction': plan_name, 'index': index, 'name': stage['name'],
+                               'transform': 'bspline', 'method': 'roi_surface',
+                               'optimizer': 'per-label rigid ICP and coefficient fit',
+                               'execution': 'cpu', 'surface_settings': deepcopy(stage['roi_surface']),
+                               'monitoring_scope': 'stage_boundaries', 'stopping': 'bounded_surface_iterations'})
+                continue
             optimizer = stage['optimizer']
             kind = optimizer['type']
             accepted_events = not joint and stage['transform'] != 'svf' and (

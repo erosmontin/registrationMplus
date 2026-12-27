@@ -1,0 +1,64 @@
+{
+  "schema": "mplus.roi_surface_stage_validation.v1",
+  "date": "2026-12-27",
+  "implementation": "Optional independent forward CPU roi_surface method producing a B-spline; CLI/JSON/Nanobind plus HTML and Python helper",
+  "geometric_fit": {
+    "status": "PASS",
+    "build": "isolated CPU -O0 -DNDEBUG; optimized production build pending",
+    "seconds": 0.53,
+    "scope": [
+      "two matching ROI labels",
+      "rotated anisotropic physical geometry",
+      "accepted upstream map",
+      "known translation",
+      "opposite per-label motions fitted to one nonrigid map",
+      "positive surface-sample Jacobians in local-motion case",
+      "missing-ROI error/skip",
+      "excessive motion rejection"
+    ],
+    "translation_mean_error_mm": 0.0174246,
+    "opposite_motion_mean_error_bound_mm": 0.35,
+    "source_sha256": {
+      "src/core/include/mplus/ROISurface.h": "46187998192b17041356c07356b236628f800b745e9113d522f4b4f1bf8aa230",
+      "src/core/include/mplus/BSplineInit.h": "ba55a967ad740f4d3d7ee1b9fa0e4dd24e265e7712e983d0491bd441401e5dc7",
+      "src/core/include/mplus/Transforms.h": "dfdc48c2701536f0f1f2da6034fb0a3590b13778c87493a8f8276f05a17bbab3",
+      "src/test/roi_surface_fit_regression.cxx": "ad0353af3a144f6925318ed3d854ee2e3e90560fa5a51ee27c7230cc806d94e8"
+    },
+    "binary_sha256": "42df802a29f37d9907ac21629ae5eff8f4d8cb151a62e5b416fd5e1e9a318563",
+    "log": "/data/PROJECTS/registrationSuite/build-v21-validation/roi-surface-dev-fit-test-final.log"
+  },
+  "browser": {
+    "status": "PASS",
+    "seconds": 0.849,
+    "scope": "Add/switch stage, actual defaults, select rendering, missing-policy validation, quality flags and unused-control omission",
+    "source_sha256": {
+      "mplus_configurator.html": "03314fad66932a96d38150f440999a4fe82c5d8d7bc93bcbbc918688ca7cd770",
+      "src/test/configurator_browser_test.py": "b93eba2f1653ae1cc3839414c3d0a0da6ca85d6940bdd96a89fcc443fc4ca311"
+    },
+    "log": "/data/PROJECTS/registrationSuite/build-v21-validation/roi-surface-dev-browser.log",
+    "log_sha256": "34e8ad414188a68fae624869fbf27336954ba86ebbb6e790c43dbcae302b432b"
+  },
+  "wrapper_checks": {
+    "status": "PASS",
+    "seconds": 0.033,
+    "tests": [
+      "test_sampling_recovery_exhaustion_dense_dedup_and_fatal_errors",
+      "test_cached_map_association_and_custom_stage_name"
+    ],
+    "scope": "Reject unsupported sampling-retry orchestration for surface stages; preserve image cached refinement"
+  },
+  "helper_dictionary_and_json_syntax": "PASS",
+  "native_stage_syntax": "PASS before final report/border-validation additions; full build/runtime owner gate pending",
+  "optimized_build_and_full_stage_runtime": "PENDING_OWNER",
+  "matching_nanobind_numpy_integration": "PENDING_OWNER",
+  "native_html_defaults_parity": "PENDING_OWNER",
+  "prepared_handoff": "build-v21-validation/roi-surface-01",
+  "patient_runs": 0,
+  "speedup_established": false,
+  "release_accepted": false,
+  "handoff_frozen_files_checked": 267,
+  "handoff_frozen_hash_mismatches": 0,
+  "handoff_manifest_sha256": "4442aa31a0f94ca0f44e023ed26bafeb4a5d42db0ba952c271b49dd9499cabd5",
+  "handoff_browser_evidence_reused": true,
+  "handoff_build_launched": false
+}

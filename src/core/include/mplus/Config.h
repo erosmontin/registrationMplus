@@ -618,6 +618,38 @@ inline Stage ParseStage(const Json & json, const std::string & path)
     throw ConfigError(path + ".transform: required");
   Stage s = DefaultStage(detail::OneOf(o.Path("transform"), transform, detail::TransformNames()));
   o.Get("name", s.name);
+  o.Get("method",s.method);
+  if(s.method=="roi_surface"){
+    s.bspline.gridSpacingMM=30;s.bspline.borderKnots=1;s.bspline.geometry=BSplineGridGeometry::ExactSpacing;
+    s.bsplineInit=BSplineInit::Approximate;s.levels={{1,0}};
+    if(o.Has("grid")){
+      detail::Object g(o.At("grid"),o.Path("grid"));
+      if(g.Has("border_knots")){const auto & value=g.At("border_knots");if(!(value.is_number_integer()||value.is_number_unsigned())||value.get<double>()<0||value.get<double>()>8)throw ConfigError(g.Path("border_knots")+": expected integer in 0..8");}
+      g.Get("spacing_mm",s.bspline.gridSpacingMM);g.Get("border_knots",s.bspline.borderKnots);g.Get("margin_mm",s.bspline.marginMM);
+      std::string geometry="exact_spacing";g.Get("geometry",geometry);if(geometry!="legacy"&&geometry!="exact_spacing")throw ConfigError("roi_surface grid.geometry must be legacy or exact_spacing");
+      s.bspline.geometry=geometry=="legacy"?BSplineGridGeometry::Legacy:BSplineGridGeometry::ExactSpacing;g.Finish();
+    }
+    auto & v=s.roiSurface;
+    if(o.Has("roi_surface")){
+      detail::Object r(o.At("roi_surface"),o.Path("roi_surface"));
+      for(const auto * key:{"points_per_label","iterations","fit_iterations","anchor_grid"})if(r.Has(key)){
+        const auto & value=r.At(key);if(!(value.is_number_integer()||value.is_number_unsigned())||value.get<double>()<0||value.get<double>()>10000)throw ConfigError(r.Path(key)+": expected bounded nonnegative integer");
+      }
+      r.Get("on_missing",v.onMissing);r.Get("points_per_label",v.pointsPerLabel);r.Get("iterations",v.iterations);r.Get("fit_iterations",v.fitIterations);r.Get("anchor_grid",v.anchorGrid);
+      r.Get("maximum_distance_mm",v.maximumDistanceMM);r.Get("maximum_motion_mm",v.maximumMotionMM);r.Get("maximum_rotation_degrees",v.maximumRotationDegrees);
+      r.Get("trim_fraction",v.trimFraction);r.Get("motion_tolerance_mm",v.motionToleranceMM);r.Get("fit_damping",v.fitDamping);r.Get("maximum_fit_error_mm",v.maximumFitErrorMM);
+      if(r.Has("labels")){
+        const auto & ids=r.At("labels");if(!ids.is_array())throw ConfigError(r.Path("labels")+": expected positive int16 ID array");
+        for(const auto & id:ids){if(!(id.is_number_integer()||id.is_number_unsigned())||id.get<double>()<1||id.get<double>()>32767)throw ConfigError(r.Path("labels")+": expected positive int16 IDs");v.labels.push_back(id.get<short>());}
+      }
+      r.Finish();
+    }
+    if(!std::isfinite(s.bspline.gridSpacingMM)||s.bspline.gridSpacingMM<=0||!std::isfinite(s.bspline.marginMM)||s.bspline.marginMM<0||s.bspline.borderKnots>8)throw ConfigError("roi_surface: positive grid spacing, nonnegative margin and <=8 border knots required");
+    try{ValidateOptimizerCompatibility(s);}catch(const std::invalid_argument & e){throw ConfigError(e.what());}
+    // Reject irrelevant image metric/optimizer/level/initializer keys rather
+    // than silently claiming that they influence this geometric provider.
+    o.Finish();return s;
+  }
   o.Get("linear_handoff",s.linearHandoff);
   if(s.linearHandoff=="compose")s.linear.scales=ParameterScales::PhysicalShift;
   if ((s.kind != TransformKind::BSpline && s.kind != TransformKind::SVF))
@@ -726,6 +758,14 @@ inline Stage ParseStage(const Json & json, const std::string & path)
 inline Json StageJson(const Stage & s)
 {
   Json j{ { "name", s.name }, { "transform", ToString(s.kind) } };
+  if(s.method=="roi_surface"){
+    j["method"]=s.method;const auto & v=s.roiSurface;
+    j["grid"]={{"spacing_mm",s.bspline.gridSpacingMM},{"border_knots",s.bspline.borderKnots},{"margin_mm",s.bspline.marginMM},{"geometry",s.bspline.geometry==BSplineGridGeometry::Legacy?"legacy":"exact_spacing"}};
+    j["roi_surface"]={{"labels",v.labels},{"on_missing",v.onMissing},{"points_per_label",v.pointsPerLabel},{"iterations",v.iterations},{"fit_iterations",v.fitIterations},{"anchor_grid",v.anchorGrid},
+      {"maximum_distance_mm",v.maximumDistanceMM},{"maximum_motion_mm",v.maximumMotionMM},{"maximum_rotation_degrees",v.maximumRotationDegrees},{"trim_fraction",v.trimFraction},
+      {"motion_tolerance_mm",v.motionToleranceMM},{"fit_damping",v.fitDamping},{"maximum_fit_error_mm",v.maximumFitErrorMM}};
+    return j;
+  }
   if(s.kind!=TransformKind::BSpline&&s.kind!=TransformKind::SVF)j["linear_handoff"]=s.linearHandoff;
   j["initializer"] = (s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF) ? detail::NameOf(s.bsplineInit, detail::BSplineInitNames())
                                                       : detail::NameOf(s.initializer, detail::InitializerNames());
@@ -934,6 +974,13 @@ inline void ResolveConfig(Config & config)
   if(!config.registration.backwardStages.empty()) config.registration.bidirectional=true;
   if(!config.outputs.backwardTransform.empty() || !config.outputs.backwardJacobian.empty() || !config.outputs.backwardVelocity.empty() || !config.outputs.backwardDisplacement.empty()) config.registration.bidirectional=true;
   ValidateCheckpointPlan(config.registration,config.stages);
+  const auto surfacePlan=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return s.method=="roi_surface";});};
+  if(surfacePlan(config.stages)||surfacePlan(config.registration.backwardStages)){
+    const auto & q=config.registration.quality;
+    if(config.registration.symmetric||config.registration.bidirectional)throw ConfigError("roi_surface currently requires independent forward registration");
+    if(!q.enabled||!q.reject||!q.rollback)throw ConfigError("roi_surface requires enabled/reject/rollback deformation_quality safeguards");
+    if(!config.inputs.initialLandmarks.empty())throw ConfigError("roi_surface requires an initial map rather than initial_landmarks");
+  }
   if(!config.outputs.inverseTransform.empty() || !config.outputs.inverseDisplacement.empty() || !config.outputs.inverseJacobian.empty()) config.registration.computeInverse=true;
   if((!config.outputs.roundTripFixed.empty() || !config.outputs.roundTripMoving.empty()) &&
      !config.registration.bidirectional && !config.registration.computeInverse)
@@ -971,6 +1018,10 @@ inline void ResolveConfig(Config & config)
     s.metric.cudaOptions=config.gpu;s.metric.cudaHybrid=config.backend=="hybrid";
     s.metric.ValidateExecution();ValidateOptimizerCompatibility(s,config.registration.symmetric);
     ValidateChannelOptimizerCompatibility(s,config.registration.channels,config.registration.symmetric);
+    if(s.method=="roi_surface"){
+      if(s.roiSurface.onMissing=="error"&&(config.inputs.fixedLabels.empty()||config.inputs.movingLabels.empty()))throw ConfigError("roi_surface requires paired inputs.fixed_labels and inputs.moving_labels, or on_missing=skip");
+      continue;
+    }
     if(s.metric.consistentWeights||s.metric.balancing.enabled)for(const auto & c:config.registration.channels){auto check=c.metric;check.consistentWeights=true;check.ValidateExecution();}
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||

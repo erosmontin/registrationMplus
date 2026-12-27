@@ -1,5 +1,12 @@
 # Mplus registration configurator
 
+An optional **ROI surface alignment → B-spline** stage now has a dedicated
+editor, physical units, actual defaults and an explicit missing-ROI policy.
+It requires a rebuilt native engine and matching Python extension; optimized
+integration validation remains pending. See [surface-stage scope and owner
+validation](roi_surface_stage.md). It uses CPU processing with native rollback,
+and does not accept image optimizer/metric controls on that stage.
+
 Open `mplus_configurator.html` in a browser on Linux or Windows. The page runs locally and generates an `mplus.config` JSON file; it does not run registration or check that input files exist. Import an existing JSON file before editing it. Preset-only configurations and fields not shown in the form are preserved when imported. Changing a stage's transform explicitly replaces that stage; changing optimizers asks before discarding incompatible optimizer-specific options.
 
 The form includes stage transforms and optimizers, pyramid levels, all metrics in the current native build, direction and inverse settings, initialization, quality safeguards, history, calibration, regularization and channels. Expand **More stage settings** for metric-specific and optimizer settings and **Registration modes & advanced configuration** for global controls. Backward stage arrays, channel metric definitions, tissue maps and point arrays can be entered as JSON. The native parser is the source of truth: always download the configuration and run the displayed `mplus register -c ... --dry-run` with the same build that will do the registration. Dry-run does not prove numerical convergence or quality.

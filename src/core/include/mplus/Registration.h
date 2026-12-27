@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mplus/BSplineInit.h"
+#include "mplus/ROISurface.h"
 #include "mplus/NativeOptimizer.h"
 #include "mplus/Regularization.h"
 #include "mplus/MetricSettings.h"
@@ -128,6 +129,8 @@ struct SVFSettings
 struct Stage
 {
   std::string name;
+  std::string method="image";
+  ROISurfaceSettings roiSurface;
   std::string linearHandoff="replace"; // compose retains upstream and optimizes only a new linear correction
   TransformKind kind = TransformKind::Similarity;
   MetricSettings metric;
@@ -146,10 +149,18 @@ struct Stage
   double defaultPixelValue = 0.0;
 };
 
-inline HistoryJson HistoryStageMetadata(const Stage & stage){HistoryJson j={{"family",ToString(stage.kind)},{"linear_handoff",stage.linearHandoff},{"optimizer",stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?(stage.bspline.type==NonrigidOptimizer::LBFGSB?"lbfgsb":stage.bspline.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd"):(LinearOptimizerName(stage.linear.type))},{"derivative_mode",Name(stage.metric.GetDerivativeComposition())},{"sampling_seed",stage.metric.seed},{"threads",stage.metric.threads},{"regularization",{{"bending",stage.regularization.bending},{"rigidity",stage.regularization.rigidity}}}};for(const auto & term:std::vector<std::pair<std::string,MetricTerm>>{{"mi",stage.metric.mi},{"nmi",stage.metric.nmi},{"ngf",stage.metric.ngf},{"mse",stage.metric.mse},{"nc",stage.metric.nc},{"gd",stage.metric.gd}})if(term.second.weight||term.second.derivative)j["configured_weights"][term.first]={{"value",term.second.weight},{"derivative",term.second.derivative}};for(const auto & term:stage.metric.physical)j["configured_weights"][term.kind]={{"value",term.weight},{"derivative",term.derivative}};return j;}
+inline HistoryJson HistoryStageMetadata(const Stage & stage){if(stage.method=="roi_surface")return {{"family","bspline"},{"method","roi_surface"},{"execution","CPU"},{"optimizer","per-label rigid ICP and B-spline coefficient fit"}};HistoryJson j={{"family",ToString(stage.kind)},{"linear_handoff",stage.linearHandoff},{"optimizer",stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?(stage.bspline.type==NonrigidOptimizer::LBFGSB?"lbfgsb":stage.bspline.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd"):(LinearOptimizerName(stage.linear.type))},{"derivative_mode",Name(stage.metric.GetDerivativeComposition())},{"sampling_seed",stage.metric.seed},{"threads",stage.metric.threads},{"regularization",{{"bending",stage.regularization.bending},{"rigidity",stage.regularization.rigidity}}}};for(const auto & term:std::vector<std::pair<std::string,MetricTerm>>{{"mi",stage.metric.mi},{"nmi",stage.metric.nmi},{"ngf",stage.metric.ngf},{"mse",stage.metric.mse},{"nc",stage.metric.nc},{"gd",stage.metric.gd}})if(term.second.weight||term.second.derivative)j["configured_weights"][term.first]={{"value",term.second.weight},{"derivative",term.second.derivative}};for(const auto & term:stage.metric.physical)j["configured_weights"][term.kind]={{"value",term.weight},{"derivative",term.derivative}};return j;}
 
 inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
 {
+ if(stage.method!="image"&&stage.method!="roi_surface")throw std::invalid_argument("stage.method must be image or roi_surface");
+ if(stage.method=="roi_surface"){
+   stage.roiSurface.Validate();
+   if(stage.kind!=TransformKind::BSpline||joint)throw std::invalid_argument("roi_surface requires an independent B-spline stage");
+   if(stage.regularization.Enabled()||stage.convergence.enabled||!stage.metric.backends.empty()||stage.metric.cuda)
+     throw std::invalid_argument("roi_surface uses CPU surface ICP and coefficient fitting; image regularization, convergence and CUDA placement do not apply");
+   return;
+ }
  if(stage.linearHandoff!="replace"&&stage.linearHandoff!="compose")throw std::invalid_argument("linear_handoff must be replace or compose");
  if(stage.linearHandoff=="compose"&&(stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF))throw std::invalid_argument("linear_handoff compose is only for linear/scale stages; use initializer for nonlinear stages");
  if(stage.linearHandoff=="compose"&&stage.linear.scales!=ParameterScales::PhysicalShift)throw std::invalid_argument("linear_handoff compose requires physical_shift scales");
@@ -167,6 +178,7 @@ inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
 
 inline void ValidateChannelOptimizerCompatibility(const Stage & stage,const std::vector<ImageChannel> & channels,bool joint=false)
 {
+ if(stage.method=="roi_surface")return; // image channels are used only by image stages
  for(const auto & channel:channels){auto component=stage;component.metric=channel.metric;ValidateOptimizerCompatibility(component,joint);if(stage.metric.balancing.enabled&&component.metric.derivativeMode!=0)throw std::invalid_argument("fixed balancing requires weighted_sum in every channel");}
 }
 
@@ -186,6 +198,7 @@ struct LevelReport
   std::string execution;
   std::string sampling;
   HistoryJson convergence=HistoryJson::object();
+  HistoryJson roiSurface=HistoryJson::object();
   cuda::Statistics cudaStatistics,regularizationCudaStatistics;
   std::map<std::string,std::array<double,3>> metricDiagnostics;
   CompositionReport composition;
@@ -269,6 +282,8 @@ public:
       result.linear = LandmarkLinearTransform(m_Stages.front().kind, m_FixedLandmarks, m_MovingLandmarks);
     for (const Stage & stage : m_Stages)
     {
+      if(stage.method!="image")ValidateOptimizerCompatibility(stage);
+      if(stage.method=="roi_surface"&&!m_FixedLandmarks.empty())throw std::invalid_argument("roi_surface does not support initial landmark files; supply a map instead");
       if (stage.levels.empty())
         throw std::invalid_argument("Registration: stage '" + stage.name + "' has no levels");
       stage.regularization.Validate();
@@ -277,7 +292,9 @@ public:
       if (stage.regularization.Enabled() && stage.kind != TransformKind::BSpline)
         throw std::invalid_argument("regularization is only supported for B-spline stages");
       if(m_DebugObserver)m_DebugObserver(Upstream(result,true),stage.name,0,0,NAN,"stage_start",HistoryStageMetadata(stage));
-      if (stage.kind == TransformKind::BSpline)
+      if (stage.method == "roi_surface")
+        RunROISurfaceStage(stage,result);
+      else if (stage.kind == TransformKind::BSpline)
         RunBSplineStage(stage, result);
       else
         RunLinearStage(stage, result);
@@ -600,6 +617,30 @@ private:
       else{total->SetMatrix(correction->GetMatrix());total->SetOffset(correction->GetOffset());}
       result.linear=total;
     }else result.linear=linear;
+  }
+
+  void RunROISurfaceStage(const Stage & stage,Result & result) const
+  {
+    const auto start=std::chrono::steady_clock::now();const auto & b=stage.bspline;
+    if(!std::isfinite(b.gridSpacingMM)||b.gridSpacingMM<=0||!std::isfinite(b.marginMM)||b.marginMM<0||b.borderKnots>8)
+      throw std::invalid_argument("roi_surface: invalid grid spacing/margin/border");
+    double coefficients=1;
+    for(unsigned a=0;a<3;++a)coefficients*=std::ceil((m_Fixed->GetSpacing()[a]*(m_Fixed->GetLargestPossibleRegion().GetSize()[a]-1)+2*b.marginMM)/b.gridSpacingMM)+2*b.borderKnots+8;
+    if(!std::isfinite(coefficients)||coefficients>100000)throw std::invalid_argument("roi_surface: grid exceeds conservative 100000-control-point limit; use a coarser grid");
+    auto spline=MakeBSplineTransform(m_Fixed.GetPointer(),b.gridSpacingMM,b.borderKnots,b.marginMM,b.geometry);
+    const auto surface=RegisterROISurfaces(m_Fixed,m_Moving,m_FixedLabels,m_MovingLabels,Upstream(result,true),spline,stage.roiSurface);
+    LevelReport report;report.stage=stage.name;report.spacing=m_Fixed->GetSpacing();report.size=m_Fixed->GetLargestPossibleRegion().GetSize();
+    report.iterations=surface.iterations;report.value=NAN;report.execution="CPU roi_surface (ITK contours/k-d trees/rigid landmark solver; native B-spline coefficient fit)";
+    report.stopCondition=surface.skipped?"ROI surface skipped: "+surface.report.value("reason",std::string()):"ROI surface: bounded ICP and B-spline fit completed; inspect QC acceptance";
+    report.roiSurface=surface.report;report.seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+    if(!surface.skipped){
+      report.meshSize=spline->GetTransformDomainMeshSize();report.coefficientSize=spline->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();
+      for(unsigned a=0;a<3;++a)report.knotSpacingMM[a]=spline->GetTransformDomainPhysicalDimensions()[a]/report.meshSize[a];
+      result.linear=nullptr;result.deformation=nullptr;result.bsplines.clear();result.bsplines.push_back(surface.transform);
+      result.fits.emplace_back(stage.name,surface.fit);
+    }
+    result.reports.push_back(report);
+    if(m_DebugObserver)m_DebugObserver(Upstream(result,true),stage.name,0,surface.iterations,NAN,"roi_surface",surface.report);
   }
 
   void RunBSplineStage(const Stage & stage, Result & result) const

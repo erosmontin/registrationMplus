@@ -89,7 +89,7 @@ when another child refinement has already completed successfully.
 This is currently a cohort-wrapper feature, using native-resolved configurations
 and the existing CLI. It requires enabled rejection/rollback with pipeline
 checkpoints and independent forward registration. Bidirectional/symmetric,
-inverse generation, SVF and landmark-file initialization are rejected. It is not
+inverse generation, SVF, ROI-surface stages and landmark-file initialization are rejected. It is not
 a new native JSON key, direct Nanobind optimizer API or HTML retry control.
 The shared native policy/UI/API integration remains on the roadmap.
 

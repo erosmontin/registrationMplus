@@ -23,7 +23,11 @@ def collect_templates(exe):
     with tempfile.TemporaryDirectory(prefix='mplus-ui-defaults-') as tmp:
         cfgpath = Path(tmp) / 'config.json'
         def resolve(stage):
-            cfgpath.write_text(json.dumps({'schema': 'mplus.config', 'version': 1, 'stages': [stage]}))
+            request = {'schema': 'mplus.config', 'version': 1, 'stages': [stage]}
+            if stage.get('method') == 'roi_surface':
+                request.update(inputs={'fixed_labels': '<fixed ROI>', 'moving_labels': '<moving ROI>'},
+                    registration={'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True}})
+            cfgpath.write_text(json.dumps(request))
             result = subprocess.run([str(exe), 'config', '-c', str(cfgpath)], capture_output=True, text=True, check=True)
             return json.loads(result.stdout)
         for transform in ('rigid', 'similarity', 'affine', 'scale', 'bspline', 'svf'):
@@ -35,6 +39,7 @@ def collect_templates(exe):
                                  'bspline': ('rsgd', 'lbfgs', 'lbfgsb')}.items():
             for name in names:
                 templates[transform + '_' + name] = resolve({'transform': transform, 'optimizer': {'type': name}})['stages'][0]['optimizer']
+        templates['roi_surface'] = resolve({'transform': 'bspline', 'method': 'roi_surface'})['stages'][0]
         for metric in METRICS:
             term = {'weight': 1}
             if metric == 'landmark':

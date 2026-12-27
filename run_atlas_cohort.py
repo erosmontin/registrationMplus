@@ -47,7 +47,7 @@ def save(path, value):
 def sampling_attempts(stage, fractions):
     """Return the baseline then distinct denser sampling profiles; never retune weights."""
     attempts = [(copy.deepcopy(stage), {})]
-    if stage['transform'] != 'bspline':
+    if stage['transform'] != 'bspline' or stage.get('method', 'image') != 'image':
         return attempts
     previous = copy.deepcopy(stage)
     for fraction in fractions:
@@ -77,6 +77,8 @@ def validate_sampling_recovery(config, fractions):
         raise ValueError('Sampling recovery requires at most three strictly increasing fractions in (0,1]')
     if not fractions:
         return
+    if any(s.get('method', 'image') != 'image' for s in config['stages']):
+        raise ValueError('Sampling retries currently require image stages; ROI surface recovery uses its own bounded controls')
     registration = config.get('registration', {})
     quality = registration.get('deformation_quality', {})
     if not all(quality.get(key) for key in ('enabled', 'reject', 'rollback')):
@@ -288,7 +290,7 @@ def cached_job(parent, source_job, status, inputs, args):
     transform = folder / 'transform.h5'
     if sha(transform) != completed['artifacts'].get(str(transform)):
         raise ValueError('Cached transform fingerprint differs: ' + source_job['id'])
-    coarse = next((s for s in reversed(config['stages']) if s['transform'] == 'bspline'), None)
+    coarse = next((s for s in reversed(config['stages']) if s['transform'] == 'bspline' and s.get('method', 'image') == 'image'), None)
     if coarse is None or not 0 < args.fine_grid_mm < coarse['grid']['spacing_mm']:
         raise ValueError('Fine grid must be smaller than the cached B-spline grid')
     reasons = []

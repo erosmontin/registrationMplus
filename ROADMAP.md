@@ -1,5 +1,21 @@
 # Mplus v2.1 development roadmap
 
+### ROI-surface stage candidate / focused geometry pass — 2026-12-27
+
+Added explicit `method: roi_surface` B-spline provider: per-label rigid surface
+ICP using ITK components, smooth whole-map fitting with exterior soft anchors,
+missing-ROI policy, bounded corrections and native rollback/continuation. Shared
+CLI/JSON/Nanobind implementation, Python dictionary helper and HTML stage controls
+are coded. Tiny translation/opposite-piece-motion geometry checks, UI controls
+and wrapper isolation pass. Separate frozen owner handoff `roi-surface-01` builds
+only affected CPU targets and checks stage recovery, Python arrays and defaults;
+matching passed UI evidence is reused. Optimized integration and real-data quality/
+total runtime remain pending. This initializer is not exact PRR, an articulated
+model or a diffeomorphic polyrigid transform. Keep automatic calibration, paired
+surface stages and sampling-retry composition disabled until implemented and
+validated. No patient runs, cached-result changes or speed claims. See
+`docs/roi_surface_stage.md`; remaining anatomical/release gates stay open.
+
 ### Bounded sampling retries / cached recovery prepared — 2026-12-27
 
 Added opt-in cohort `--retry-sampling .25 .5 1`: retry only completed native

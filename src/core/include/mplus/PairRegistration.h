@@ -92,7 +92,7 @@ public:
         auto selectionSettings=settings.initialization;if(explicitState){selectionSettings.strategy="image";selectionSettings.iterations=0;}
         const auto selected=SelectAnatomicalInitializer(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),selectionSettings);report=selected.report;
         if(!selected.guidanceUsable){
-          const auto needsLabels=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return s.metric.label.kappa||s.metric.label.kappaDerivative||s.metric.dice.Enabled()||(s.metric.sampler==MetricSettings::Sampler::Anatomical&&s.metric.samplerBoundaryFraction>0);});};
+          const auto needsLabels=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return (s.method=="roi_surface"&&s.roiSurface.onMissing=="error")||s.metric.label.kappa||s.metric.label.kappaDerivative||s.metric.dice.Enabled()||(s.metric.sampler==MetricSettings::Sampler::Anatomical&&s.metric.samplerBoundaryFraction>0);});};
           const bool required=!settings.quality.tissues.empty()||settings.quality.maximumBoneCompressedFraction<1||settings.quality.maximumBoneMeanStrain<1e30||needsLabels(Base::GetStages())||needsLabels(settings.backwardStages);
           if(required)throw std::invalid_argument("unusable paired ROIs are required by explicit metric/quality settings: "+report.value("fallback_reason",std::string()));
           copy.SetFixedLabels(nullptr);copy.SetMovingLabels(nullptr);report["guidance_fallback"]="unusable paired labels omitted from image-only path";
@@ -109,6 +109,9 @@ public:
     settings.quality.Validate();
     ValidateCheckpointPlan(settings,Base::GetStages());
     const auto & forwardStages=Base::GetStages();
+    const auto hasSurface=[](const auto & plan){return std::any_of(plan.begin(),plan.end(),[](const auto & s){return s.method=="roi_surface";});};
+    if((settings.bidirectional||settings.symmetric)&&(hasSurface(forwardStages)||hasSurface(settings.backwardStages)))
+      throw std::invalid_argument("roi_surface currently requires independent forward registration");
     auto backwardStages=settings.backwardStages.empty() ? forwardStages:settings.backwardStages;
     if(settings.backwardStages.empty())for(auto & stage:backwardStages)for(auto & term:stage.metric.physical)if(term.kind=="landmark")std::swap(term.fixedPoints,term.movingPoints);
     auto backwardChannels=settings.channels;for(auto & c:backwardChannels){if((settings.symmetric||settings.bidirectional)&&c.weights&&!c.backwardWeights)throw std::invalid_argument("bidirectional channel weights require separate moving-space backward_weights");c=c.Reverse();}
@@ -274,7 +277,7 @@ private:
       const std::string checkpoint=atomic?"joint_final":(paired?"stage_pair_":"stage_")+std::to_string(i)+":"+stages[i].name;
       Result candidate;std::string failure;
       try{candidate=child.Run();if(!assess(candidate,checkpoint))failure="anatomical criteria rejected "+checkpoint;}
-      catch(const std::runtime_error & e){failure=e.what();if(failure.find("SVF rejected:")!=0)throw;}
+      catch(const std::runtime_error & e){failure=e.what();if(failure.find("SVF rejected:")!=0&&failure.find("ROI surface rejected:")!=0)throw;}
       if(!failure.empty())
       {
         if(!haveAccepted)throw std::runtime_error("quality rollback: no acceptable checkpoint; "+failure);
