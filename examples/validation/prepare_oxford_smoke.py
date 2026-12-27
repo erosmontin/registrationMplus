@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Prepare one frozen, owner-run FT1025 CPU smoke test; preparation never registers."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def write(path, data):
+    tmp = path.with_suffix(path.suffix + '.tmp')
+    tmp.write_text(json.dumps(data, indent=2, allow_nan=False) + '\n')
+    tmp.replace(path)
+
+
+def prepare(args):
+    repo = Path(__file__).resolve().parents[2]
+    cache = args.manifest.resolve()
+    meta = json.loads(cache.read_text())
+    record = meta['cases']['FT1025']
+    if record.get('working_resolution_mm') != 2:
+        raise ValueError('Expected the frozen 2 mm smoke cache')
+    inputs = {}
+    for key in ('fixed', 'moving', 'fixed_guide', 'moving_guide'):
+        p = Path(record['inputs'][key])
+        p = p.resolve() if p.is_absolute() else (cache.parent / p).resolve()
+        expected = meta['files'][str(p)]['sha256']
+        if digest(p) != expected:
+            raise ValueError('Frozen cache fingerprint differs: ' + str(p))
+        inputs[key] = str(p)
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    source = out / 'source'
+    source.mkdir()
+    shutil.copytree(repo / 'src', source / 'src')
+    for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
+        shutil.copy2(repo / name, source / name)
+    shutil.copy2(__file__, out / 'run.py')
+    result = out / 'result'
+    metric = {'mi': {'weight': 1, 'sampling': 0.1},
+              'label': {'weight': 0.2, 'sampling': 0.1},
+              'minimum_samples': 2000, 'weight_mode': 'consistent',
+              'spatial_derivatives': 'consistent'}
+    levels = [{'shrink': 2, 'smoothing_mm': 1}, {'shrink': 1, 'smoothing_mm': 0}]
+    stages = []
+    for transform in ('rigid', 'similarity'):
+        stages.append({'name': transform, 'transform': transform,
+                       'initializer': 'identity', 'linear_handoff': 'compose',
+                       'levels': levels, 'metric': metric,
+                       'optimizer': {'type': 'rsgd', 'scales': 'physical_shift', 'iterations': 20}})
+    stages.append({'name': 'bspline_30mm', 'transform': 'bspline', 'initializer': 'approximate',
+                   'levels': levels, 'metric': metric,
+                   'grid': {'geometry': 'exact_spacing', 'spacing_mm': 30, 'border_knots': 1},
+                   'regularization': {'bending': 500},
+                   'optimizer': {'type': 'lbfgsb', 'iterations': 15, 'evaluations': 45}})
+    config = {'schema': 'mplus.config', 'version': 1, 'backend': 'cpu', 'threads': 4, 'seed': 42,
+              'inputs': {'fixed': inputs['fixed'], 'moving': inputs['moving'],
+                         'fixed_labels': inputs['fixed_guide'], 'moving_labels': inputs['moving_guide']},
+              'outputs': {k: str(result / v) for k, v in {
+                  'image': 'warped.nii.gz', 'labels': 'warped_labels.nii.gz',
+                  'transform': 'transform.h5', 'jacobian': 'jacobian.nii.gz'}.items()},
+              'registration': {'initialization': {'strategy': 'roi'},
+                  'debug': {'enabled': True, 'directory': str(result / 'history'),
+                            'maximum_frames': 16, 'maximum_bytes': 67108864,
+                            'every_iterations': 10, 'snapshot_inputs': False},
+                  'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True,
+                      'reject_optimizer_failures': True, 'preserve_roi_quality': True,
+                      'continue_after_rejection': True, 'roi_quality_tolerance': 0.01,
+                      'minimum_jacobian': 0.1, 'maximum_fold_fraction': 0,
+                      'minimum_mapped_fraction': 0.5, 'tissues': {'1': {}, '2': {}}}},
+              'stages': stages}
+    write(out / 'config.json', config)
+    itk = args.itk_dir.resolve() / 'ITKConfig.cmake'
+    paths = [*source.rglob('*'), out / 'config.json', out / 'run.py', cache, itk,
+             *map(Path, inputs.values())]
+    fingerprints = {str(p): digest(p) for p in paths if p.is_file()}
+    write(out / 'manifest.json', {'purpose': 'New FT1025 CPU engineering smoke, not historical replay',
+          'commit': subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip(),
+          'hostname': socket.gethostname(), 'platform': platform.platform(), 'python': sys.executable,
+          'itk_dir': str(itk.parent), 'inputs': inputs, 'sha256': fingerprints,
+          'quality_scope': 'Guidance labels participate in fitting and are not independent ground truth'})
+    print(f'Prepared only. Run after other validation jobs finish:\n{sys.executable} {out / "run.py"} --execute')
+
+
+def execute():
+    import fcntl
+    root = Path(__file__).resolve().parent
+    lock = (root / '.lock').open('w')
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    manifest = json.loads((root / 'manifest.json').read_text())
+    for name, expected in manifest['sha256'].items():
+        if digest(name) != expected:
+            raise ValueError('Fingerprint mismatch: ' + name)
+    status_path = root / 'status.json'
+    state = json.loads(status_path.read_text()) if status_path.exists() else {'jobs': {}}
+    env = dict(os.environ, OMP_NUM_THREADS='4', ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS='4')
+    build, result = root / 'build', root / 'result'
+    result.mkdir(exist_ok=True)
+
+    def step(name, command, limit, outputs=(), patient=False):
+        old = state['jobs'].get(name, {})
+        if old.get('state') == 'completed':
+            if not all(Path(p).is_file() and digest(p) == h for p, h in old['artifacts'].items()):
+                raise ValueError('Completed output changed: ' + name)
+            print('Reusing ' + name, flush=True)
+            return
+        if patient and old:
+            raise RuntimeError('Registration was already attempted; inspect preserved artifacts before preparing another run')
+        entry = {'state': 'running', 'command': list(map(str, command)), 'limit_seconds': limit}
+        state.update(state='running', current_job=name)
+        state['jobs'][name] = entry
+        write(status_path, state)
+        print('Running ' + name + ' (log: ' + str(root / (name + '.log')) + ')', flush=True)
+        start = time.monotonic()
+        with (root / (name + '.log')).open('w') as log:
+            process = subprocess.Popen(list(map(str, command)), stdout=log, stderr=subprocess.STDOUT,
+                                       env=env, cwd=root, start_new_session=True)
+            try:
+                code = process.wait(timeout=limit)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+                code = 124
+        entry.update(state='completed' if code == 0 else 'failed', exit_code=code,
+                     seconds=time.monotonic() - start,
+                     artifacts={str(p): digest(p) for p in outputs if Path(p).is_file()})
+        if len(entry['artifacts']) != len(outputs):
+            entry['state'] = 'failed'
+        state.update(state=entry['state'], current_job=None)
+        write(status_path, state)
+        if entry['state'] != 'completed':
+            raise RuntimeError(name + ' failed; inspect its log')
+
+    native = build / 'bin/mplus'
+    step('configure', ['cmake', '-S', root / 'source/src', '-B', build,
+         '-DCMAKE_BUILD_TYPE=Release', '-DMPLUS_BUILD_LEGACY=ON', '-DMPLUS_BUILD_PYTHON=OFF',
+         '-DMPLUS_ENABLE_CUDA=OFF', '-DBUILD_TESTING=ON', '-DITK_DIR=' + manifest['itk_dir']],
+         120, [build / 'CMakeCache.txt'])
+    step('build', ['cmake', '--build', build, '--parallel', '2', '--target', 'mplus', 'mplus-debug',
+         'linear_sequence_regression', 'anatomical_safeguards_regression'], 1800,
+         [native, build / 'bin/mplus-debug', build / 'tests/linear_sequence_regression',
+          build / 'tests/anatomical_safeguards_regression'])
+    for name in ('linear_sequence_regression', 'anatomical_safeguards_regression'):
+        step(name, [build / 'tests' / name], 30)
+    step('config_check', [native, 'register', '-c', root / 'config.json', '--dry-run',
+         '--save-config', root / 'resolved_config.json'], 30, [root / 'resolved_config.json'])
+    step('registration', ['/usr/bin/time', '-v', native, 'register', '-c', root / 'resolved_config.json'],
+         900, [Path(p) for p in json.loads((root / 'config.json').read_text())['outputs'].values()], patient=True)
+    for axis in (0, 1, 2):
+        dest = result / ('frames_axis' + str(axis))
+        step('render_axis' + str(axis), [build / 'bin/mplus-debug', result / 'history', '--out', dest,
+             '--axis', str(axis), '--spacing-mm', '1', '--orientation', 'landscape', '--annotate'],
+             120, [dest / 'index.json'])
+    import numpy as np
+    import SimpleITK as sitk
+    inputs = manifest['inputs']
+    fixed = sitk.ReadImage(inputs['fixed'])
+    target = sitk.Resample(sitk.ReadImage(inputs['fixed_guide']), fixed, sitk.Transform(3, sitk.sitkIdentity),
+                           sitk.sitkNearestNeighbor, 0)
+    before = sitk.Resample(sitk.ReadImage(inputs['moving_guide']), fixed, sitk.Transform(3, sitk.sitkIdentity),
+                           sitk.sitkNearestNeighbor, 0)
+    a, b, c = (sitk.GetArrayFromImage(x) for x in (target, before, sitk.ReadImage(str(result / 'warped_labels.nii.gz'))))
+    def dice(x, y, label):
+        n = int((x == label).sum() + (y == label).sum())
+        return float(2 * ((x == label) & (y == label)).sum() / n) if n else None
+    j = sitk.GetArrayFromImage(sitk.ReadImage(str(result / 'jacobian.nii.gz')))
+    finite = np.isfinite(j)
+    write(root / 'summary.json', {'processing': 'completed', 'backend': 'cpu', 'case': 'FT1025',
+          'resolution_mm': 2, 'guidance_dice': {str(k): {'before_identity': dice(a, b, k),
+              'returned_map': dice(a, c, k)} for k in (1, 2)},
+          'jacobian': {'minimum': float(j[finite].min()) if finite.any() else None,
+                       'finite_fraction': float(finite.mean()),
+                       'nonpositive_fraction_all_nodes': float((finite & (j <= 0)).mean())},
+          'quality_gate': 'Not automatically accepted. Review returned checkpoint/rollback in history and PNGs; labels are fitting guidance, not held-out truth.',
+          'registration_seconds_includes_outputs': state['jobs']['registration']['seconds']})
+    state.update(state='completed_review_required', current_job=None)
+    write(status_path, state)
+    print('Finished. Review ' + str(root / 'summary.json'), flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--execute', action='store_true', help='Run only from a prepared frozen directory')
+    parser.add_argument('--manifest', type=Path, default=Path('/data/PROJECTS/mplus-regression/profile-cache/smoke/manifest.json'))
+    parser.add_argument('--itk-dir', type=Path, default=Path('/data/SRC/itk/ITK-5.4.8-build'))
+    parser.add_argument('--out', type=Path)
+    args = parser.parse_args()
+    if args.execute:
+        if Path(__file__).name != 'run.py':
+            parser.error('Prepare a handoff first, then execute its frozen run.py')
+        execute()
+    else:
+        if args.out is None:
+            parser.error('--out is required for preparation')
+        prepare(args)

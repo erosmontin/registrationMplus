@@ -1,5 +1,14 @@
 # Mplus v2.1 development instructions
 
+### Oxford smoke requested / prepared — 2026-12-27
+
+Owner asked to test their Oxford data. One new FT1025 2 mm CPU handoff is prepared
+at `build-v21-validation/oxford-ft1025-01`, with private frozen sources/build and
+verified input hashes. See `docs/oxford_smoke_test.md` for the owner command and
+scope. No build/patient registration launched; do not launch or poll it. Review
+saved results on owner completion/failure. Preparation dry-run is not runtime
+or recovery acceptance; planned anatomical providers are excluded.
+
 ### Owner anatomical direction / active validation — 2026-12-27
 
 Owner requested guided and expert configuration over one shared implementation,

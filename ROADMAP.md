@@ -1,5 +1,16 @@
 # Mplus v2.1 development roadmap
 
+### Oxford owner smoke handoff — 2026-12-27
+
+Prepared one new FT1025 2 mm CPU test at
+`build-v21-validation/oxford-ft1025-01`: frozen independent sources/build, cache
+fingerprints, targeted native gates, ROI initialization, rigid → similarity →
+30 mm B-spline, safeguards, history/PNG overlays and guidance/Jacobian summary.
+Preparation/dry-run checks pass; no build or registration launched. Run under owner
+control after other validation jobs finish. This does not validate the earlier
+manifest mismatch or implement planned anatomical providers. See
+`docs/oxford_smoke_test.md`; retain all prior patient results and release gates.
+
 ### Owner anatomical scope and ITK 5 reuse — 2026-12-27
 
 Owner requested one expert configuration layer plus guided task profiles, PRR,
