@@ -261,7 +261,7 @@ int Register(int argc, char ** argv)
   if (!quiet)
     for (const auto & r : result.reports)
       std::cout << "  " << r.stage << " level " << r.level << "  spacing " << r.spacing[0] << " mm  iterations "
-                << r.iterations << "  evaluations " << r.evaluations << "  value " << r.value << "  " << r.seconds << " s  stop: " << r.stopCondition
+                << (r.iterationCountAvailable?std::to_string(r.iterations):"unavailable") << "  evaluations " << r.evaluations << "  value " << r.value << "  " << r.seconds << " s  stop: " << r.stopCondition
                 << "  knot spacing " << r.knotSpacingMM << " mm  mesh " << r.meshSize
                 << "  coefficients " << r.coefficientSize << "  regularization " << r.regularizationValue
                 << " (" << r.regularizationSamples << " samples)  execution: " << r.execution

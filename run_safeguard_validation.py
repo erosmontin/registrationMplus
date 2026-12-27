@@ -20,7 +20,8 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 NATIVE_TESTS = ('paired_checkpoint_regression', 'anatomical_safeguards_regression',
-                'roi_quality_regression', 'convergence_regression')
+                'roi_quality_regression', 'convergence_regression',
+                'linear_sequence_regression', 'extended_optimizer_regression')
 
 
 def sha(path):
@@ -41,7 +42,7 @@ def source_files():
     names = subprocess.check_output(['git', 'ls-files', '-co', '--exclude-standard', '--', 'src'], cwd=ROOT, text=True).splitlines()
     names += ['mplus_configurator.html', 'audit_mplus_interfaces.py', 'refresh_mplus_configurator_defaults.py',
               'run_safeguard_validation.py', 'examples/validation/flow_phantom.py',
-              'examples/validation/stage_safeguard_workflow.py']
+              'examples/validation/stage_safeguard_workflow.py', 'examples/config/repeated_linear_svf.json']
     return {name: sha(ROOT/name) for name in sorted(set(names)) if (ROOT/name).is_file()}
 
 
@@ -58,7 +59,7 @@ def native_module(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--execute', action='store_true')
-    parser.add_argument('--out', type=Path, default=ROOT/'build-v21-validation/stage-safeguards-01')
+    parser.add_argument('--out', type=Path, default=ROOT/'build-v21-validation/stage-safeguards-02')
     parser.add_argument('--build', type=Path, default=ROOT/'build-v21-safeguards-cpu')
     able = Path('/data/softwares/installations/miniconda/envs/able/bin/python')
     parser.add_argument('--python', type=Path, default=able if able.exists() else Path(sys.executable))

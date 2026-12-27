@@ -13,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 METRICS = ('huber', 'charbonnier', 'lncc', 'mind', 'ants_nc', 'joint_histogram_mi', 'landmark')
+LINEAR_OPTIMIZERS = ('rsgd', 'lbfgs', 'conjugate_gradient', 'gradient_descent', 'amoeba',
+                     'powell', 'frpr', 'one_plus_one', 'spsa', 'exhaustive', 'versor_rigid')
 
 
 def collect_templates(exe):
@@ -24,12 +26,12 @@ def collect_templates(exe):
             cfgpath.write_text(json.dumps({'schema': 'mplus.config', 'version': 1, 'stages': [stage]}))
             result = subprocess.run([str(exe), 'config', '-c', str(cfgpath)], capture_output=True, text=True, check=True)
             return json.loads(result.stdout)
-        for transform in ('rigid', 'similarity', 'affine', 'bspline', 'svf'):
+        for transform in ('rigid', 'similarity', 'affine', 'scale', 'bspline', 'svf'):
             result = resolve({'transform': transform})
             templates[transform] = result['stages'][0]
             if transform == 'rigid':
                 templates['global'] = {k: v for k, v in result.items() if k != 'stages'}
-        for transform, names in {'rigid': ('rsgd', 'lbfgs', 'conjugate_gradient'),
+        for transform, names in {'rigid': LINEAR_OPTIMIZERS,
                                  'bspline': ('rsgd', 'lbfgs', 'lbfgsb')}.items():
             for name in names:
                 templates[transform + '_' + name] = resolve({'transform': transform, 'optimizer': {'type': name}})['stages'][0]['optimizer']

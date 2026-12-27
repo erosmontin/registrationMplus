@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from refresh_mplus_configurator_defaults import ROOT, collect_templates, differences, read_templates
+from refresh_mplus_configurator_defaults import ROOT, LINEAR_OPTIMIZERS, collect_templates, differences, read_templates
 
 
 def digest(path):
@@ -27,9 +27,9 @@ def digest(path):
 
 
 def cases():
-    for transform in ('rigid', 'similarity', 'affine', 'bspline', 'svf'):
+    for transform in ('rigid', 'similarity', 'affine', 'scale', 'bspline', 'svf'):
         yield transform, {'stages': [{'transform': transform}]}, True
-    for transform, names in {'rigid': ('rsgd', 'lbfgs', 'conjugate_gradient'),
+    for transform, names in {'rigid': LINEAR_OPTIMIZERS,
                              'bspline': ('rsgd', 'lbfgs', 'lbfgsb')}.items():
         for optimizer in names:
             yield transform+'_'+optimizer, {'stages': [{'transform': transform,
@@ -68,6 +68,14 @@ def cases():
     yield 'inconsistent_weights', {'stages': [{'transform': 'rigid', 'metric': {
         'weight_mode': 'consistent', 'mi': {'weight': 1, 'derivative': .5}}}]}, False
     yield 'invalid_calibration_budget', {'calibration': {'budget_seconds': -1}}, False
+    yield 'repeated_linear_corrections', {'stages': [{'transform': t, 'linear_handoff': 'compose'}
+        for t in ('similarity', 'rigid', 'similarity', 'rigid', 'scale', 'similarity', 'affine')]}, True
+    yield 'full_repeated_bspline_svf_example', json.loads((ROOT/'examples/config/repeated_linear_svf.json').read_text()), True
+    yield 'wrong_versor_parameterization', {'stages': [{'transform': 'affine', 'optimizer': {'type': 'versor_rigid'}}]}, False
+    yield 'symmetric_linear_not_supported', {'stages': [{'transform': 'scale'}], 'registration': {'symmetric': True}}, False
+    yield 'exponential_exhaustive_grid', {'stages': [{'transform': 'affine', 'optimizer': {'type': 'exhaustive', 'steps': [10]*12}}]}, False
+    yield 'additional_optimizer_motion_unsupported', {'stages': [{'transform': 'rigid',
+        'optimizer': {'type': 'gradient_descent'}, 'convergence': {'enabled': True, 'early_stop': True}}]}, False
 
 
 def main():

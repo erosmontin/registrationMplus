@@ -369,7 +369,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
     d["level"] = r.level;
     d["spacing"] = std::array<double, 3>{ r.spacing[0], r.spacing[1], r.spacing[2] };
     d["size"] = std::array<std::size_t, 3>{ r.size[0], r.size[1], r.size[2] };
-    d["iterations"] = r.iterations;
+    d["iterations"] = r.iterations;d["iteration_count_available"]=r.iterationCountAvailable;
     d["evaluations"] = r.evaluations;
     d["value"] = r.value;d["objective_at_returned_parameters"]=r.objectiveAtReturnedParameters;
     d["stop"] = r.stopCondition;
@@ -424,7 +424,7 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
   nb::list backwardReports;
   for(const auto & r:result.backwardReports)
   {
-    nb::dict d;d["stage"]=r.stage;d["level"]=r.level;d["iterations"]=r.iterations;
+    nb::dict d;d["stage"]=r.stage;d["level"]=r.level;d["iterations"]=r.iterations;d["iteration_count_available"]=r.iterationCountAvailable;
     d["evaluations"]=r.evaluations;d["value"]=r.value;d["objective_at_returned_parameters"]=r.objectiveAtReturnedParameters;d["stop"]=r.stopCondition;d["checkpoint_rejected"]=r.checkpointRejected;d["seconds"]=r.seconds;
     d["execution"]=r.execution;
     d["regularizer_cached_bytes"]=r.regularizerCachedBytes;d["velocity_cached_bytes"]=r.velocityCachedBytes;

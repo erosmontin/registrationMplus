@@ -11,6 +11,10 @@ older native evidence below. See [the execution tracker](stage_safeguard_executi
 and `docs/validation/v21_stage_safeguards.json` before assessing current-source
 release readiness.
 
+The later [optimizer/sequence expansion](optimizer_and_sequence_expansion.md) is
+also pending native runtime acceptance. Its updated owner handoff uses the `-02`
+output directory; historical checks below do not validate the added algorithms.
+
 ## Current evidence and remaining gates
 
 | Area | Evidence from this pass | Remaining acceptance |

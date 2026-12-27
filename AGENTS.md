@@ -1,5 +1,17 @@
 # Mplus v2.1 development instructions
 
+### Optimizer/sequence expansion — 2026-12-27
+
+User authorized additional ITK optimizers and repeated stage handoff. Eight linear
+optimizer families, composed linear corrections, positive scale stages and shared
+HTML/Python options are implemented pending owner runtime validation. Five browser
+workflows pass. The owner command remains `python3 run_safeguard_validation.py
+--execute --gpu-build build-v21-gpu` (one line); default output now ends in
+`stage-safeguards-02` and includes two new native tests. Preserve old manifests and
+results; do not launch/poll owner jobs. Review `docs/optimizer_and_sequence_expansion.md`
+for limitations and evidence. Lyapunov-driven switching and optimizer/long-sequence
+recovery remain unvalidated; do not claim acceleration or full ITK interchangeability.
+
 ### User-authorized safeguard implementation — 2026-12-27
 
 Opt-in independent bidirectional stage-pair checkpoints, current Python safeguard

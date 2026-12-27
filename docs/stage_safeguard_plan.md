@@ -14,7 +14,8 @@ Keep one native policy implementation shared by CLI, Nanobind/Pyable and HTML.
 
 Existing independent registration supports stage checkpoints, anatomical rollback,
 optional continuation after rejection and selected accepted-step monitoring.
-Bidirectional/symmetric rollback currently treats the full pipeline atomically.
+Default bidirectional/symmetric rollback treats the full pipeline atomically;
+opt-in independent stage-pair checkpoints have been added pending owner validation.
 Hybrid metric placement is available; symmetric B-spline/SVF regularization remains
 CPU. These capabilities do not establish quality or speed for every combination.
 

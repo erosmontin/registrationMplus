@@ -5,6 +5,31 @@ import mplus
 
 
 class Safeguards(unittest.TestCase):
+    def test_repeated_sequence_preserves_explicit_options(self):
+        sequence = ['similarity', 'rigid', 'similarity', 'rigid', 'scale', 'similarity', 'affine',
+                    {'transform': 'bspline', 'grid': {'spacing_mm': 30}}, {'transform': 'svf'}]
+        original = copy.deepcopy(sequence)
+        result = mplus.configure_sequence(sequence, iterations=8)
+        self.assertEqual(sequence, original)
+        self.assertEqual(len(result['stages']), 9)
+        self.assertEqual(len(set(s['name'] for s in result['stages'])), 9)
+        self.assertTrue(all(s['linear_handoff'] == 'compose' for s in result['stages'][:7]))
+        self.assertEqual(result['stages'][4]['transform'], 'scale')
+        self.assertEqual(result['stages'][7]['grid']['spacing_mm'], 30)
+        self.assertTrue(all(s['optimizer']['iterations'] == 8 for s in result['stages']))
+        self.assertEqual(mplus.configure_sequence([{'transform': 'rigid', 'optimizer': {'iterations': 2}}],
+                                                iterations=8)['stages'][0]['optimizer']['iterations'], 2)
+
+    def test_sequence_errors_are_explicit(self):
+        for sequence in ([], 'rigid', [False], [{}]):
+            with self.assertRaises(ValueError):mplus.configure_sequence(sequence)
+        with self.assertRaisesRegex(Exception, 'linear stage after'):
+            mplus.configure_sequence(['bspline', 'rigid'])
+        with self.assertRaisesRegex(Exception, 'single final stage'):
+            mplus.configure_sequence(['svf', 'bspline'])
+        for iterations in (True, 1.5, -1):
+            with self.assertRaises(ValueError):mplus.configure_sequence(['rigid'], iterations=iterations)
+
     def test_monitor_preserves_request_and_native_defaults(self):
         request = {'preset': 'similarity+bspline'}
         original = copy.deepcopy(request)

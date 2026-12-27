@@ -4,6 +4,13 @@ Updated 2026-12-27. User authorized staged implementation and owner-run validati
 The [design](stage_safeguard_plan.md) remains the architectural target. This document
 distinguishes code changes, checked behavior and future work.
 
+The subsequent [optimizer and sequence expansion](optimizer_and_sequence_expansion.md)
+adds repeated composed linear stages and eight linear optimizer families. Its owner
+handoff now defaults to `build-v21-validation/stage-safeguards-02`; earlier `-01`
+paths below describe the preceding checkpoint. Current native acceptance remains
+pending; five browser workflows now pass, while earlier Python/helper evidence
+retains its original source scope.
+
 ## Delivery gates
 
 | Milestone | Deliverable | Current state / next gate |

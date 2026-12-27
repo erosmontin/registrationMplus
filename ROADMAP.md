@@ -1,5 +1,21 @@
 # Mplus v2.1 development roadmap
 
+### Optimizer catalog and repeated linear corrections — 2026-12-27
+
+User requested ITK optimizer coverage and repeated transform stages. Added eight
+native optimizer families for linear stages, transform-specific restrictions,
+private stochastic seeds, bounded exhaustive grids/best-point return and explicit
+unknown reporting. Added compose handoff retaining upstream scale/shear through
+rigid/similarity corrections, positive per-axis scale stages, HTML controls and
+Python `configure_sequence`. Defaults for existing explicit requests remain intact.
+Five browser workflows pass; native rebuild/runtime/quality gates remain pending.
+Updated owner handoff defaults to `build-v21-validation/stage-safeguards-02` and adds
+two targeted native tests. No owner or patient run launched. See
+`docs/optimizer_and_sequence_expansion.md` for exclusions, full example, validation
+scope and bounded variable-selection/Lyapunov research order. Optimizer availability
+is not a demonstrated speed/recovery improvement or automatic preference.
+
+
 ### Stage safeguard implementation and usability — 2026-12-27
 
 User authorized implementation with owner-run validation. Added opt-in independent

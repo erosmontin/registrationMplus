@@ -2,6 +2,41 @@
 from copy import deepcopy
 
 
+def configure_sequence(sequence, config=None, *, iterations=None, labels=False):
+    """Build a manually chosen sequence with unique names and composed corrections.
+
+    Items are transform names or ordinary stage dictionaries. Repeated linear
+    stages retain the full upstream map, including scale/shear. ``scale`` means
+    positive independent x/y/z scaling about the configured fixed-image centre;
+    similarity already includes uniform scale. Explicit stage options take
+    precedence. Native compatibility validation remains authoritative.
+
+    This selects no stages automatically and runs no registration. B-spline/SVF
+    stages keep their own initializer semantics. SVF must remain a single final
+    stage, and linear stages after a deformation remain unsupported.
+    """
+    from . import _merge, resolve_config
+    if not isinstance(sequence, (list, tuple)) or not sequence:
+        raise ValueError('sequence must be a nonempty list of transform names or stage dicts')
+    if iterations is not None and (isinstance(iterations, bool) or not isinstance(iterations, int) or iterations < 0):
+        raise ValueError('iterations must be a nonnegative integer')
+    request = _merge(config, None, None, None)
+    stages = []
+    for index, entry in enumerate(sequence):
+        stage = {'transform': entry} if isinstance(entry, str) else deepcopy(entry)
+        if not isinstance(stage, dict) or not isinstance(stage.get('transform'), str):
+            raise ValueError('each sequence item needs a transform name')
+        kind = stage['transform']
+        stage.setdefault('name', f'stage_{index+1:02d}_{kind}')
+        if kind in ('rigid', 'similarity', 'affine', 'scale'):
+            stage.setdefault('linear_handoff', 'compose')
+        if iterations is not None:
+            stage.setdefault('optimizer', {}).setdefault('iterations', iterations)
+        stages.append(stage)
+    request['stages'] = stages
+    return resolve_config(request, labels=labels)
+
+
 def configure_safeguards(config=None, *, stopping=None, stage_indices=None,
                          checkpoint_scope=None, continue_after_rejection=None,
                          tissues=None, preserve_roi_quality=None, labels=False):
@@ -100,6 +135,7 @@ def explain_config(config=None, *, labels=False):
             mode = ('motion' if convergence['early_stop'] else 'monitor') if convergence['enabled'] else 'off'
             stages.append({'direction': plan_name, 'index': index, 'name': stage['name'],
                            'transform': stage['transform'], 'optimizer': kind,
+                           'linear_handoff': stage.get('linear_handoff'),
                            'optimizer_settings': deepcopy(optimizer), 'stopping': mode,
                            'monitoring_scope': 'accepted_steps' if accepted_events else 'level_boundaries',
                            'convergence': deepcopy(convergence)})

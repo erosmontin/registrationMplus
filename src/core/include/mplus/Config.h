@@ -154,7 +154,7 @@ inline const std::vector<std::pair<std::string, TransformKind>> & TransformNames
 {
   static const std::vector<std::pair<std::string, TransformKind>> v{ { "rigid", TransformKind::Rigid },
                                                                      { "similarity", TransformKind::Similarity },
-                                                                     { "affine", TransformKind::Affine },
+                                                                     { "affine", TransformKind::Affine }, {"scale",TransformKind::Scale},
                                                                      { "bspline", TransformKind::BSpline }, { "svf", TransformKind::SVF } };
   return v;
 }
@@ -178,7 +178,10 @@ inline const std::vector<std::pair<std::string, BSplineInit>> & BSplineInitNames
 inline const std::vector<std::pair<std::string, LinearOptimizer>> & LinearOptimizerNames()
 {
   static const std::vector<std::pair<std::string, LinearOptimizer>> v{ { "rsgd", LinearOptimizer::RSGD },
-                                                                       { "lbfgs", LinearOptimizer::LBFGS }, {"conjugate_gradient",LinearOptimizer::ConjugateGradient} };
+    {"lbfgs",LinearOptimizer::LBFGS},{"conjugate_gradient",LinearOptimizer::ConjugateGradient},
+    {"gradient_descent",LinearOptimizer::GradientDescent},{"amoeba",LinearOptimizer::Amoeba},{"powell",LinearOptimizer::Powell},
+    {"frpr",LinearOptimizer::FRPR},{"one_plus_one",LinearOptimizer::Evolutionary},{"spsa",LinearOptimizer::SPSA},
+    {"exhaustive",LinearOptimizer::Exhaustive},{"versor_rigid",LinearOptimizer::VersorRigid}};
   return v;
 }
 
@@ -473,6 +476,11 @@ inline void ReadOptimizer(Object & parent, Stage & s)
   {
     LinearOptimizerSettings & l = s.linear;
     l.type = OneOf(o.Path("type"), type, LinearOptimizerNames());
+    if(l.type!=LinearOptimizer::RSGD&&l.type!=LinearOptimizer::LBFGS&&l.type!=LinearOptimizer::ConjugateGradient){
+      const auto count=[&](const Json & value,const std::string & path){if(!(value.is_number_integer()||value.is_number_unsigned())||value.get<double>()<0||value.get<double>()>std::numeric_limits<unsigned>::max())throw ConfigError(path+": expected a nonnegative integer in range");};
+      for(const auto * key:{"iterations","line_iterations","minimum_iterations","perturbations","maximum_grid_evaluations"})if(o.Has(key))count(o.At(key),o.Path(key));
+      if(o.Has("steps")){const auto & steps=o.At("steps");if(!steps.is_array())throw ConfigError(o.Path("steps")+": expected an array");for(const auto & value:steps)count(value,o.Path("steps"));}
+    }
     const bool lbfgs = l.type != LinearOptimizer::RSGD;
     // lbfgs ignores the legacy translation scale and needs physical-shift scales.
     std::string scales = NameOf(lbfgs ? ParameterScales::PhysicalShift : l.scales, ScalesNames());
@@ -481,7 +489,8 @@ inline void ReadOptimizer(Object & parent, Stage & s)
     if (lbfgs && l.scales != ParameterScales::PhysicalShift)
       throw ConfigError(o.Path("scales") + ": lbfgs requires physical_shift");
     o.Get("iterations", l.iterations);
-    o.Get("gradient_tolerance", l.gradientTolerance);
+    if(l.type==LinearOptimizer::RSGD||l.type==LinearOptimizer::LBFGS||l.type==LinearOptimizer::ConjugateGradient||l.type==LinearOptimizer::VersorRigid)
+      o.Get("gradient_tolerance", l.gradientTolerance);
     if (l.type==LinearOptimizer::LBFGS)
     {
       o.Get("line_search_accuracy", l.lineSearchAccuracy);
@@ -491,7 +500,7 @@ inline void ReadOptimizer(Object & parent, Stage & s)
       if (!(l.defaultStepLength > 0))
         throw ConfigError(o.Path("default_step_length") + ": must be > 0");
     }
-    else if(l.type==LinearOptimizer::RSGD)
+    else if(l.type==LinearOptimizer::RSGD||l.type==LinearOptimizer::VersorRigid)
     {
       o.Get("minimum_step", l.minimumStep);
       o.Get("maximum_step", l.maximumStep);
@@ -503,6 +512,13 @@ inline void ReadOptimizer(Object & parent, Stage & s)
       if (!(l.relaxation > 0 && l.relaxation < 1))
         throw ConfigError(o.Path("relaxation") + ": must be in (0, 1)");
     }
+    else if(l.type==LinearOptimizer::GradientDescent)o.Get("learning_rate",l.learningRate);
+    else if(l.type==LinearOptimizer::Amoeba){o.Get("simplex_delta",l.simplexDelta);o.Get("parameter_tolerance",l.parameterTolerance);o.Get("value_tolerance",l.valueTolerance);}
+    else if(l.type==LinearOptimizer::Powell||l.type==LinearOptimizer::FRPR){o.Get("line_iterations",l.lineIterations);o.Get("default_step_length",l.defaultStepLength);o.Get("parameter_tolerance",l.parameterTolerance);o.Get("value_tolerance",l.valueTolerance);if(l.type==LinearOptimizer::FRPR)o.Get("method",l.frprMethod);}
+    else if(l.type==LinearOptimizer::Evolutionary){o.Get("initial_radius",l.initialRadius);o.Get("growth_factor",l.growthFactor);o.Get("shrink_factor",l.shrinkFactor);o.Get("epsilon",l.evolutionEpsilon);}
+    else if(l.type==LinearOptimizer::SPSA){o.Get("a",l.spsaA);o.Get("c",l.spsaC);o.Get("stability",l.spsaStability);o.Get("alpha",l.spsaAlpha);o.Get("gamma",l.spsaGamma);o.Get("tolerance",l.spsaTolerance);o.Get("minimum_iterations",l.spsaMinimumIterations);o.Get("perturbations",l.spsaPerturbations);}
+    else if(l.type==LinearOptimizer::Exhaustive){o.Get("steps",l.gridSteps);if(l.gridSteps.empty())l.gridSteps=LinearOptimizerSettings::DefaultGridSteps(s.kind);o.Get("step_length",l.gridStep);o.Get("maximum_grid_evaluations",l.maximumGridEvaluations);}
+    l.Validate(s.kind);
   }
   o.Finish();
 }
@@ -526,9 +542,15 @@ inline Json OptimizerJson(const Stage & s)
   const LinearOptimizerSettings & l = s.linear;
   Json j{ { "type", NameOf(l.type, LinearOptimizerNames()) },
           { "scales", NameOf(l.scales, ScalesNames()) },
-          { "iterations", l.iterations },
-          { "gradient_tolerance", l.gradientTolerance } };
+          { "iterations", l.iterations } };
+  if(l.type==LinearOptimizer::RSGD||l.type==LinearOptimizer::LBFGS||l.type==LinearOptimizer::ConjugateGradient||l.type==LinearOptimizer::VersorRigid)j["gradient_tolerance"]=l.gradientTolerance;
   if(l.type==LinearOptimizer::ConjugateGradient)return j;
+  if(l.type==LinearOptimizer::GradientDescent){j["learning_rate"]=l.learningRate;return j;}
+  if(l.type==LinearOptimizer::Amoeba){j["simplex_delta"]=l.simplexDelta;j["parameter_tolerance"]=l.parameterTolerance;j["value_tolerance"]=l.valueTolerance;return j;}
+  if(l.type==LinearOptimizer::Powell||l.type==LinearOptimizer::FRPR){j["line_iterations"]=l.lineIterations;j["default_step_length"]=l.defaultStepLength;j["parameter_tolerance"]=l.parameterTolerance;j["value_tolerance"]=l.valueTolerance;if(l.type==LinearOptimizer::FRPR)j["method"]=l.frprMethod;return j;}
+  if(l.type==LinearOptimizer::Evolutionary){j["initial_radius"]=l.initialRadius;j["growth_factor"]=l.growthFactor;j["shrink_factor"]=l.shrinkFactor;j["epsilon"]=l.evolutionEpsilon;return j;}
+  if(l.type==LinearOptimizer::SPSA){j["a"]=l.spsaA;j["c"]=l.spsaC;j["stability"]=l.spsaStability;j["alpha"]=l.spsaAlpha;j["gamma"]=l.spsaGamma;j["tolerance"]=l.spsaTolerance;j["minimum_iterations"]=l.spsaMinimumIterations;j["perturbations"]=l.spsaPerturbations;return j;}
+  if(l.type==LinearOptimizer::Exhaustive){j["steps"]=l.gridSteps;j["step_length"]=l.gridStep;j["maximum_grid_evaluations"]=l.maximumGridEvaluations;return j;}
   if (l.type == LinearOptimizer::LBFGS)
   {
     j["line_search_accuracy"] = l.lineSearchAccuracy;
@@ -552,6 +574,7 @@ inline Stage DefaultStage(TransformKind kind)
   Stage s;
   s.name = ToString(kind);
   s.kind = kind;
+  if(kind==TransformKind::Scale){s.linearHandoff="compose";s.linear.scales=ParameterScales::PhysicalShift;s.initializer=Initializer::Geometry;}
   if ((kind == TransformKind::BSpline || kind == TransformKind::SVF))
   {
     s.levels = { { 2, 0.0 }, { 1, 0.0 } };
@@ -595,6 +618,8 @@ inline Stage ParseStage(const Json & json, const std::string & path)
     throw ConfigError(path + ".transform: required");
   Stage s = DefaultStage(detail::OneOf(o.Path("transform"), transform, detail::TransformNames()));
   o.Get("name", s.name);
+  o.Get("linear_handoff",s.linearHandoff);
+  if(s.linearHandoff=="compose")s.linear.scales=ParameterScales::PhysicalShift;
   if ((s.kind != TransformKind::BSpline && s.kind != TransformKind::SVF))
   {
     std::string initializer = detail::NameOf(s.initializer, detail::InitializerNames());
@@ -701,6 +726,7 @@ inline Stage ParseStage(const Json & json, const std::string & path)
 inline Json StageJson(const Stage & s)
 {
   Json j{ { "name", s.name }, { "transform", ToString(s.kind) } };
+  if(s.kind!=TransformKind::BSpline&&s.kind!=TransformKind::SVF)j["linear_handoff"]=s.linearHandoff;
   j["initializer"] = (s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF) ? detail::NameOf(s.bsplineInit, detail::BSplineInitNames())
                                                       : detail::NameOf(s.initializer, detail::InitializerNames());
   Json levels = Json::array();
@@ -899,7 +925,12 @@ inline void ResolveConfig(Config & config)
      !std::isfinite(config.registration.consistencySpacingMM) || config.registration.consistencySpacingMM<=0 ||
      (!config.registration.symmetric && config.registration.inverseConsistencyWeight!=0))
     throw ConfigError("registration: inverse consistency requires symmetric=true and valid weight/spacing");
-  if(config.registration.symmetric) config.registration.bidirectional=true;
+  if(config.registration.symmetric){
+    config.registration.bidirectional=true;
+    if(config.stages.size()!=1||(config.stages.front().kind!=TransformKind::BSpline&&config.stages.front().kind!=TransformKind::SVF)||
+       (!config.registration.backwardStages.empty()&&(config.registration.backwardStages.size()!=1||config.registration.backwardStages.front().kind!=config.stages.front().kind)))
+      throw ConfigError("symmetric registration requires one matching B-spline or SVF stage per direction");
+  }
   if(!config.registration.backwardStages.empty()) config.registration.bidirectional=true;
   if(!config.outputs.backwardTransform.empty() || !config.outputs.backwardJacobian.empty() || !config.outputs.backwardVelocity.empty() || !config.outputs.backwardDisplacement.empty()) config.registration.bidirectional=true;
   ValidateCheckpointPlan(config.registration,config.stages);

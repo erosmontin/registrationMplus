@@ -5,6 +5,7 @@
 #include "itkCenteredTransformInitializer.h"
 #include "itkMatrixOffsetTransformBase.h"
 #include "itkSimilarity3DTransform.h"
+#include "itkScaleLogarithmicTransform.h"
 #include "itkVersorRigid3DTransform.h"
 
 #include <cmath>
@@ -22,7 +23,8 @@ enum class TransformKind
   Similarity, // itk::Similarity3DTransform
   Affine,     // itk::AffineTransform
   SVF,        // cubic stationary velocity, scaling and squaring
-  BSpline     // itk::BSplineTransform, cubic
+  BSpline,    // itk::BSplineTransform, cubic
+  Scale       // positive per-axis logarithmic scale correction; appended to preserve existing enum values
 };
 
 enum class Initializer
@@ -39,6 +41,7 @@ inline std::string ToString(TransformKind kind)
     case TransformKind::Rigid: return "rigid";
     case TransformKind::Similarity: return "similarity";
     case TransformKind::Affine: return "affine";
+    case TransformKind::Scale: return "scale";
     case TransformKind::BSpline: return "bspline";
     case TransformKind::SVF: return "svf";
   }
@@ -55,8 +58,9 @@ inline LinearTransform::Pointer MakeLinearTransform(TransformKind kind)
     case TransformKind::Rigid: return itk::VersorRigid3DTransform<double>::New().GetPointer();
     case TransformKind::Similarity: return itk::Similarity3DTransform<double>::New().GetPointer();
     case TransformKind::Affine: return itk::AffineTransform<double, 3>::New().GetPointer();
-    case TransformKind::BSpline: case TransformKind::SVF: break;
+    case TransformKind::Scale: case TransformKind::BSpline: case TransformKind::SVF: break;
   }
+  if(kind==TransformKind::Scale)throw std::invalid_argument("MakeLinearTransform: scale uses its dedicated stage implementation");
   throw std::invalid_argument("MakeLinearTransform: not a linear transform kind");
 }
 
@@ -123,7 +127,7 @@ inline itk::OptimizerParameters<double> LinearScales(const LinearTransform * tra
 // vnl optimizers, which optimize parameter * scale). Same idea as ITK v4
 // RegistrationParameterScalesFromPhysicalShift.
 template <typename TImage>
-itk::OptimizerParameters<double> PhysicalShiftScales(const LinearTransform * transform, const TImage * fixed,
+itk::OptimizerParameters<double> PhysicalShiftScales(const itk::Transform<double,3,3> * transform, const TImage * fixed,
                                                      unsigned int power)
 {
   const auto region = fixed->GetLargestPossibleRegion();

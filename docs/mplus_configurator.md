@@ -27,6 +27,12 @@ acceptance is pending the [owner handoff](stage_safeguard_execution.md). Python
 users can use `mplus.configure_safeguards` and `mplus.explain_config` to produce and
 inspect the same resolved JSON without registration.
 
+The [optimizer and sequence expansion](optimizer_and_sequence_expansion.md) adds
+linear optimizer choices, positive per-axis scale, explicit compose/replace handoff
+and Python `configure_sequence`. Repeated stages receive unique names when added
+or duplicated in the form. New native runtime acceptance remains pending; these
+choices require rebuilding the matching CLI and Python package.
+
 ## Updating native default values
 
 The standalone page embeds defaults captured from the local native resolver. After building a newer executable, update the known templates with:

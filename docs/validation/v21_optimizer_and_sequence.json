@@ -1,0 +1,86 @@
+{
+  "date": "2026-12-27",
+  "status": "owner_native_runtime_validation_pending",
+  "scope": "Additional linear ITK optimizers and explicit composed stage sequences",
+  "checks": {
+    "browser_workflows": {
+      "status": "passed",
+      "count": 5,
+      "seconds": 3.92,
+      "log": "build-v21-validation/optimizer-sequence-browser.log"
+    },
+    "updated_scale_defaults_and_unique_names": {
+      "status": "passed",
+      "count": 1,
+      "seconds": 0.883,
+      "log": "build-v21-validation/optimizer-sequence-browser-defaults.log"
+    },
+    "registration_path_syntax_preliminary": {
+      "status": "passed_on_earlier_intermediate_source",
+      "log": "build-v21-validation/optimizer-extension-syntax.log"
+    },
+    "two_file_native_syntax": {
+      "status": "timeout_not_a_pass",
+      "limit_seconds": 30,
+      "log": "build-v21-validation/optimizer-sequence-syntax.log"
+    },
+    "owner_native_runtime": {
+      "status": "not_run",
+      "new_tests": [
+        "linear_sequence_regression",
+        "extended_optimizer_regression"
+      ]
+    },
+    "current_python_helpers": {
+      "status": "not_run",
+      "expected_tests": 9
+    },
+    "cli_python_html_parity": {
+      "status": "not_run",
+      "planned_checks": 53
+    },
+    "current_cuda_combination": {
+      "status": "not_run"
+    },
+    "long_sequence_recovery": {
+      "status": "not_run",
+      "not_covered_by_existing_one_pair_workflow": true
+    }
+  },
+  "new_linear_optimizer_ids": [
+    "gradient_descent",
+    "amoeba",
+    "powell",
+    "frpr",
+    "one_plus_one",
+    "spsa",
+    "exhaustive",
+    "versor_rigid"
+  ],
+  "excluded": [
+    "Levenberg-Marquardt requires vector residual interface",
+    "Cumulative Gaussian is specialized fitting",
+    "Quaternion/rotation-only versor need different transforms",
+    "Abstract bases/cost functions/adaptors are not algorithms"
+  ],
+  "new_transform": "scale: positive physical-axis scaling with logarithmic parameters",
+  "owner_command": "python3 run_safeguard_validation.py --execute --gpu-build build-v21-gpu",
+  "owner_output": "build-v21-validation/stage-safeguards-02",
+  "source_sha256": {
+    "src/core/include/mplus/Transforms.h": "dfdc48c2701536f0f1f2da6034fb0a3590b13778c87493a8f8276f05a17bbab3",
+    "src/core/include/mplus/Registration.h": "4aebc2ac3b91dd8f245d902844208ce9484cd311c1b5f4ba0c389de1adc344b9",
+    "src/core/include/mplus/Config.h": "cae22036f6bac864b6329d45af6de5c3e9d518b203a8ff18d2eb1d02f138fcb7",
+    "src/core/include/mplus/NativeOptimizer.h": "ff0aa6965b258fff990d98d3f62722074db71676ec82c40c8d7efb1b38f7d3b7",
+    "src/python/mplus/safeguards.py": "01505efe0fc514cc01900bf19e9361dc4b19024f002702be9a75f0234708018f",
+    "src/test/linear_sequence_regression.cxx": "7166e2f0509378272924224ddcc9e313a88f043f2d7f174089a1a1dac3604658",
+    "src/test/extended_optimizer_regression.cxx": "a6842c683674aa13d0126633815dd591914eb12529250798756ff3a72dde0ee8",
+    "mplus_configurator.html": "34e4accacc72d39ce28518aa09565097bc4e6c3cd0c3db696c878fbf48577e38",
+    "refresh_mplus_configurator_defaults.py": "17332ff6136c869fd83c37d28a357eaa26180002d630b190ab96d479dab22ac1",
+    "audit_mplus_interfaces.py": "8940b4fb55552ebe4fd94b12bd66f745d24e56f1712df11fec6ba8f96257eaf7",
+    "run_safeguard_validation.py": "13bc80a876f11f28696eb9df80be6fa08f15679b98c1f207f622ac7348418c60",
+    "examples/config/repeated_linear_svf.json": "8d0a4ee0df7b9459c8ca030231ec21695489a571b8f72588034200037b4fb18f"
+  },
+  "release_acceptance": false,
+  "speedup_claim": false,
+  "lyapunov_controller_implemented": false
+}

@@ -36,8 +36,14 @@ enum class LinearOptimizer
 {
   RSGD, // itk::RegularStepGradientDescentOptimizer (legacy CLIs)
   ConjugateGradient, // maintained ITK/VNL nonlinear conjugate gradient
-  LBFGS // itk::LBFGSOptimizer (unbounded quasi-Newton)
+  LBFGS, // itk::LBFGSOptimizer (unbounded quasi-Newton)
+  GradientDescent, Amoeba, Powell, FRPR, Evolutionary, SPSA, Exhaustive, VersorRigid
 };
+inline std::string LinearOptimizerName(LinearOptimizer kind){switch(kind){
+ case LinearOptimizer::RSGD:return "rsgd";case LinearOptimizer::LBFGS:return "lbfgs";case LinearOptimizer::ConjugateGradient:return "conjugate_gradient";
+ case LinearOptimizer::GradientDescent:return "gradient_descent";case LinearOptimizer::Amoeba:return "amoeba";case LinearOptimizer::Powell:return "powell";
+ case LinearOptimizer::FRPR:return "frpr";case LinearOptimizer::Evolutionary:return "one_plus_one";case LinearOptimizer::SPSA:return "spsa";
+ case LinearOptimizer::Exhaustive:return "exhaustive";case LinearOptimizer::VersorRigid:return "versor_rigid";}throw std::invalid_argument("unknown linear optimizer");}
 
 enum class ParameterScales
 {
@@ -61,6 +67,33 @@ struct LinearOptimizerSettings
   // gradient convergence tolerance in scaled units).
   double lineSearchAccuracy = 0.9;
   double defaultStepLength = 1.0;
+  double learningRate=.01,parameterTolerance=1e-5,valueTolerance=1e-5,simplexDelta=.1;
+  double initialRadius=.1,growthFactor=1.05,shrinkFactor=.95,evolutionEpsilon=1e-6;
+  double spsaA=1,spsaC=.1,spsaStability=10,spsaAlpha=.602,spsaGamma=.101,spsaTolerance=1e-6;
+  unsigned lineIterations=20,spsaMinimumIterations=10,spsaPerturbations=1,maximumGridEvaluations=100000;
+  double gridStep=1;
+  std::vector<unsigned> gridSteps;
+  std::string frprMethod="polak_ribiere";
+  static std::vector<unsigned> DefaultGridSteps(TransformKind kind){std::vector<unsigned> result(kind==TransformKind::Rigid?6:kind==TransformKind::Similarity?7:kind==TransformKind::Scale?3:12,0);const unsigned first=kind==TransformKind::Scale?0:kind==TransformKind::Affine?9:3;for(unsigned i=first;i<first+3;++i)result[i]=1;return result;}
+  void Validate(TransformKind kind) const {
+    const bool extra=type!=LinearOptimizer::RSGD&&type!=LinearOptimizer::LBFGS&&type!=LinearOptimizer::ConjugateGradient;
+    if(!extra)return;
+    if(scales!=ParameterScales::PhysicalShift)throw std::invalid_argument("additional native linear optimizers require physical_shift scales");
+    const auto positive=[](double x){return std::isfinite(x)&&x>0;};
+    if(!iterations||!positive(learningRate)||!positive(parameterTolerance)||!positive(valueTolerance)||!positive(simplexDelta)||!positive(defaultStepLength)||!lineIterations||
+       !positive(initialRadius)||!positive(evolutionEpsilon)||!std::isfinite(growthFactor)||growthFactor<=1||!std::isfinite(shrinkFactor)||shrinkFactor<=0||shrinkFactor>=1||
+       !positive(spsaA)||!positive(spsaC)||!std::isfinite(spsaStability)||spsaStability<0||!positive(spsaAlpha)||!positive(spsaGamma)||!positive(spsaTolerance)||!spsaPerturbations||
+       !positive(gridStep)||!maximumGridEvaluations)throw std::invalid_argument("invalid native linear optimizer budgets/steps/tolerances");
+    if(type==LinearOptimizer::SPSA&&spsaMinimumIterations>iterations)throw std::invalid_argument("spsa minimum_iterations exceeds iterations");
+    if(frprMethod!="polak_ribiere"&&frprMethod!="fletcher_reeves")throw std::invalid_argument("frpr method must be polak_ribiere or fletcher_reeves");
+    if(type==LinearOptimizer::Exhaustive){
+      const unsigned n=kind==TransformKind::Rigid?6:kind==TransformKind::Similarity?7:kind==TransformKind::Scale?3:12;
+      if(!gridSteps.empty()&&gridSteps.size()!=n)throw std::invalid_argument("exhaustive steps must match active parameter count");
+      const auto effective=gridSteps.empty()?DefaultGridSteps(kind):gridSteps;
+      const auto limit=std::min(iterations,maximumGridEvaluations);
+      std::size_t count=1;for(unsigned i=0;i<n;++i){const std::size_t steps=effective[i];if(steps>100000||2*steps+1>limit/count)throw std::invalid_argument("exhaustive grid exceeds iterations/maximum_grid_evaluations budget");count*=2*steps+1;}
+    }
+  }
 };
 
 // Mesh and L-BFGS-B settings of 3DRegBsplines.
@@ -95,6 +128,7 @@ struct SVFSettings
 struct Stage
 {
   std::string name;
+  std::string linearHandoff="replace"; // compose retains upstream and optimizes only a new linear correction
   TransformKind kind = TransformKind::Similarity;
   MetricSettings metric;
   LinearOptimizerSettings linear;
@@ -102,7 +136,8 @@ struct Stage
   SVFSettings svf;
   RegularizationSettings regularization;
   ConvergenceSettings convergence;
-  // Only used by the first linear stage when no initial transform is given.
+  // Full linear initialization is used only without an upstream map. Scale-only
+  // stages also use this setting to choose their fixed-space scaling centre.
   Initializer initializer = Initializer::Moments;
   // B-spline stages: how the upstream transforms initialise this stage.
   BSplineInit bsplineInit = BSplineInit::Residual;
@@ -111,11 +146,17 @@ struct Stage
   double defaultPixelValue = 0.0;
 };
 
-inline HistoryJson HistoryStageMetadata(const Stage & stage){HistoryJson j={{"family",ToString(stage.kind)},{"optimizer",stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?(stage.bspline.type==NonrigidOptimizer::LBFGSB?"lbfgsb":stage.bspline.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd"):(stage.linear.type==LinearOptimizer::RSGD?"rsgd":stage.linear.type==LinearOptimizer::LBFGS?"lbfgs":"conjugate_gradient")},{"derivative_mode",Name(stage.metric.GetDerivativeComposition())},{"sampling_seed",stage.metric.seed},{"threads",stage.metric.threads},{"regularization",{{"bending",stage.regularization.bending},{"rigidity",stage.regularization.rigidity}}}};for(const auto & term:std::vector<std::pair<std::string,MetricTerm>>{{"mi",stage.metric.mi},{"nmi",stage.metric.nmi},{"ngf",stage.metric.ngf},{"mse",stage.metric.mse},{"nc",stage.metric.nc},{"gd",stage.metric.gd}})if(term.second.weight||term.second.derivative)j["configured_weights"][term.first]={{"value",term.second.weight},{"derivative",term.second.derivative}};for(const auto & term:stage.metric.physical)j["configured_weights"][term.kind]={{"value",term.weight},{"derivative",term.derivative}};return j;}
+inline HistoryJson HistoryStageMetadata(const Stage & stage){HistoryJson j={{"family",ToString(stage.kind)},{"linear_handoff",stage.linearHandoff},{"optimizer",stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?(stage.bspline.type==NonrigidOptimizer::LBFGSB?"lbfgsb":stage.bspline.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd"):(LinearOptimizerName(stage.linear.type))},{"derivative_mode",Name(stage.metric.GetDerivativeComposition())},{"sampling_seed",stage.metric.seed},{"threads",stage.metric.threads},{"regularization",{{"bending",stage.regularization.bending},{"rigidity",stage.regularization.rigidity}}}};for(const auto & term:std::vector<std::pair<std::string,MetricTerm>>{{"mi",stage.metric.mi},{"nmi",stage.metric.nmi},{"ngf",stage.metric.ngf},{"mse",stage.metric.mse},{"nc",stage.metric.nc},{"gd",stage.metric.gd}})if(term.second.weight||term.second.derivative)j["configured_weights"][term.first]={{"value",term.second.weight},{"derivative",term.second.derivative}};for(const auto & term:stage.metric.physical)j["configured_weights"][term.kind]={{"value",term.weight},{"derivative",term.derivative}};return j;}
 
 inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
 {
+ if(stage.linearHandoff!="replace"&&stage.linearHandoff!="compose")throw std::invalid_argument("linear_handoff must be replace or compose");
+ if(stage.linearHandoff=="compose"&&(stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF))throw std::invalid_argument("linear_handoff compose is only for linear/scale stages; use initializer for nonlinear stages");
+ if(stage.linearHandoff=="compose"&&stage.linear.scales!=ParameterScales::PhysicalShift)throw std::invalid_argument("linear_handoff compose requires physical_shift scales");
+ if(stage.kind==TransformKind::Scale&&stage.linearHandoff!="compose")throw std::invalid_argument("scale stages require linear_handoff compose");
+ if(stage.linear.type==LinearOptimizer::VersorRigid&&stage.kind!=TransformKind::Rigid)throw std::invalid_argument("versor_rigid optimizer requires rigid transform");
  stage.convergence.Validate();stage.metric.ValidateExecution();const bool nonlinear=stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF;
+ if(!nonlinear)stage.linear.Validate(stage.kind);
  const bool rsgd=nonlinear?stage.bspline.type==NonrigidOptimizer::RSGD:stage.linear.type==LinearOptimizer::RSGD;
  const bool itkApproximate=std::any_of(stage.metric.physical.begin(),stage.metric.physical.end(),[](const auto & metric){return (metric.kind=="ants_nc"||metric.kind=="joint_histogram_mi")&&metric.Enabled();});
  if(itkApproximate&&(!rsgd||stage.kind==TransformKind::SVF))throw std::invalid_argument("ITK ANTS neighborhood correlation and joint-histogram MI use approximate neighborhood/PDF derivatives; use independent non-SVF rsgd (line-search and SVF are unsupported)");
@@ -150,6 +191,7 @@ struct LevelReport
   CompositionReport composition;
   bool diagnosticsAtReturnedParameters=false;
   bool objectiveAtReturnedParameters=false;
+  bool iterationCountAvailable=true;
   std::size_t regularizerCachedBytes=0;
   itk::Vector<double,3> knotSpacingMM{};
   itk::Size<3> meshSize{};
@@ -221,6 +263,8 @@ public:
       throw std::invalid_argument("Registration: give an initial transform or landmarks, not both");
     if (m_Initial)
       Decompose(m_Initial, result);
+    if(!m_FixedLandmarks.empty()&&m_Stages.front().kind==TransformKind::Scale)
+      throw std::invalid_argument("scale-only initialization cannot fit general landmarks; start with rigid/similarity/affine");
     if (!m_FixedLandmarks.empty() && m_Stages.front().kind != TransformKind::BSpline)
       result.linear = LandmarkLinearTransform(m_Stages.front().kind, m_FixedLandmarks, m_MovingLandmarks);
     for (const Stage & stage : m_Stages)
@@ -454,7 +498,9 @@ private:
     else
       report.iterations = optimizer->GetCurrentIteration();
     report.evaluations = metric->GetNumberOfEvaluations();
-    report.value = optimizer->GetValue();
+    if constexpr(std::is_same_v<TOptimizer,SeededSPSAOptimizer>||std::is_same_v<TOptimizer,ReportedAmoebaOptimizer>)report.value=NAN; // ITK GetValue would add an objective call.
+    else report.value = optimizer->GetValue();
+    if constexpr(std::is_same_v<TOptimizer,ReportedAmoebaOptimizer>)report.iterationCountAvailable=false;
     if constexpr(std::is_base_of_v<itk::SingleValuedNonLinearVnlOptimizer,TOptimizer>)report.objectiveAtReturnedParameters=optimizer->GetCachedCurrentPosition()==last&&optimizer->GetCachedValue()==report.value;
     report.stopCondition = optimizer->GetStopConditionDescription();
     if(stoppedByMotion)report.stopCondition+="; optional physical-motion early stop (not anatomical acceptance or objective convergence)";
@@ -476,26 +522,55 @@ private:
     if (!result.bsplines.empty() || result.deformation)
       throw std::invalid_argument("Registration: linear stage '" + stage.name +
                                   "' after a B-spline stage or deformable initial transform");
-    LinearTransform::Pointer transform = MakeLinearTransform(stage.kind);
-    if (result.linear)
-      CopyLinearTransform(result.linear, transform);
-    else
-      InitializeLinearTransform(transform.GetPointer(), stage.initializer, m_Fixed.GetPointer(), m_Moving.GetPointer());
+    const bool scaleOnly=stage.kind==TransformKind::Scale,compose=stage.linearHandoff=="compose";
+    LinearTransform::Pointer linear;
+    itk::ScaleLogarithmicTransform<double,3>::Pointer scale;
+    TransformType::Pointer transform;
+    typename CompositeTransformType::Pointer chain;
+    PointType center;
+    if(scaleOnly){
+      scale=itk::ScaleLogarithmicTransform<double,3>::New();scale->SetIdentity();
+      auto reference=MakeLinearTransform(TransformKind::Similarity);
+      InitializeLinearTransform(reference.GetPointer(),stage.initializer,m_Fixed.GetPointer(),m_Fixed.GetPointer());center=reference->GetCenter();
+    }else{
+      linear=MakeLinearTransform(stage.kind);
+      if(result.linear&&!compose)CopyLinearTransform(result.linear,linear);
+      else InitializeLinearTransform(linear.GetPointer(),result.linear?Initializer::Geometry:stage.initializer,
+        m_Fixed.GetPointer(),result.linear?m_Fixed.GetPointer():m_Moving.GetPointer());
+    }
+    if(compose){
+      chain=CompositeTransformType::New();if(result.linear)chain->AddTransform(result.linear->Clone());
+      if(scaleOnly){
+        auto plus=itk::AffineTransform<double,3>::New(),minus=itk::AffineTransform<double,3>::New();
+        itk::Vector<double,3> offset;for(unsigned a=0;a<3;++a)offset[a]=center[a];plus->Translate(offset);minus->Translate(-offset);
+        chain->AddTransform(plus);chain->AddTransform(scale);chain->AddTransform(minus);
+        chain->SetAllTransformsToOptimizeOff();chain->SetNthTransformToOptimizeOn(chain->GetNumberOfTransforms()-2);
+      }else{chain->AddTransform(linear);chain->SetAllTransformsToOptimizeOff();chain->SetNthTransformToOptimizeOn(chain->GetNumberOfTransforms()-1);}
+      transform=chain;
+    }else transform=linear;
 
     const LinearOptimizerSettings & s = stage.linear;
     const bool lbfgs = s.type == LinearOptimizer::LBFGS;
-    const bool lineSearch=s.type!=LinearOptimizer::RSGD;
+    const bool gradientStep=s.type==LinearOptimizer::RSGD||s.type==LinearOptimizer::GradientDescent||s.type==LinearOptimizer::VersorRigid;
+    const bool lineSearch=!gradientStep;
     if (lineSearch && s.scales == ParameterScales::Legacy)
       throw std::invalid_argument("Registration: lbfgs needs physical_shift scales");
-    const auto scales = s.scales == ParameterScales::PhysicalShift
+    const auto scales = s.scales == ParameterScales::PhysicalShift||compose
                           ? PhysicalShiftScales(transform.GetPointer(), m_Fixed.GetPointer(), lineSearch ? 1 : 2)
-                          : LinearScales(transform, s.translationScale);
+                          : LinearScales(linear, s.translationScale);
     const auto runLevels = [&](auto * optimizer) {
       for (unsigned int l = 0; l < stage.levels.size(); ++l)
         RunLevel(stage, l, transform.GetPointer(), optimizer, m_Moving.GetPointer(), m_MovingLabels.GetPointer(),
                  result);
     };
-    if(s.type==LinearOptimizer::ConjugateGradient){auto optimizer=ConfiguredConjugateGradient::New();optimizer->SetScales(scales);optimizer->evaluations=s.iterations;optimizer->gradientTolerance=s.gradientTolerance;runLevels(optimizer.GetPointer());}
+    if(s.type==LinearOptimizer::GradientDescent){auto o=itk::GradientDescentOptimizer::New();o->MinimizeOn();o->SetScales(scales);o->SetLearningRate(s.learningRate);o->SetNumberOfIterations(s.iterations);runLevels(o.GetPointer());}
+    else if(s.type==LinearOptimizer::Amoeba){auto o=ReportedAmoebaOptimizer::New();o->MinimizeOn();o->SetScales(scales);o->SetMaximumNumberOfIterations(s.iterations);o->SetParametersConvergenceTolerance(s.parameterTolerance);o->SetFunctionConvergenceTolerance(s.valueTolerance);itk::Array<double> delta(transform->GetNumberOfParameters());for(unsigned i=0;i<delta.Size();++i)delta[i]=s.simplexDelta;o->SetInitialSimplexDelta(delta,false);o->SetOptimizeWithRestarts(false);runLevels(o.GetPointer());}
+    else if(s.type==LinearOptimizer::Powell||s.type==LinearOptimizer::FRPR){const auto configure=[&](auto * o){o->SetMaximize(false);o->SetScales(scales);o->SetMaximumIteration(s.iterations);o->SetMaximumLineIteration(s.lineIterations);o->SetStepLength(s.defaultStepLength);o->SetStepTolerance(s.parameterTolerance);o->SetValueTolerance(s.valueTolerance);runLevels(o);};if(s.type==LinearOptimizer::FRPR){auto o=itk::FRPROptimizer::New();if(s.frprMethod=="fletcher_reeves")o->SetToFletchReeves();else o->SetToPolakRibiere();configure(o.GetPointer());}else{auto o=itk::PowellOptimizer::New();configure(o.GetPointer());}}
+    else if(s.type==LinearOptimizer::Evolutionary){auto o=itk::OnePlusOneEvolutionaryOptimizer::New();auto rng=itk::Statistics::NormalVariateGenerator::New();rng->Initialize(stage.metric.seed);o->SetNormalVariateGenerator(rng);o->MinimizeOn();o->SetScales(scales);o->Initialize(s.initialRadius,s.growthFactor,s.shrinkFactor);o->SetEpsilon(s.evolutionEpsilon);o->SetMaximumIteration(s.iterations);runLevels(o.GetPointer());}
+    else if(s.type==LinearOptimizer::SPSA){auto o=SeededSPSAOptimizer::New();o->Seed(stage.metric.seed);o->MinimizeOn();o->SetScales(scales);o->SetSa(s.spsaA);o->SetSc(s.spsaC);o->SetA(s.spsaStability);o->SetAlpha(s.spsaAlpha);o->SetGamma(s.spsaGamma);o->SetTolerance(s.spsaTolerance);o->SetNumberOfPerturbations(s.spsaPerturbations);o->SetMinimumNumberOfIterations(s.spsaMinimumIterations);o->SetMaximumNumberOfIterations(s.iterations);runLevels(o.GetPointer());}
+    else if(s.type==LinearOptimizer::Exhaustive){auto o=MinimumExhaustiveOptimizer::New();o->SetScales(scales);o->SetStepLength(s.gridStep);const auto effective=s.gridSteps.empty()?LinearOptimizerSettings::DefaultGridSteps(stage.kind):s.gridSteps;itk::ExhaustiveOptimizer::StepsType steps(transform->GetNumberOfParameters());for(unsigned i=0;i<steps.Size();++i)steps[i]=effective[i];o->SetNumberOfSteps(steps);runLevels(o.GetPointer());}
+    else if(s.type==LinearOptimizer::VersorRigid){auto o=itk::VersorRigid3DTransformOptimizer::New();o->MinimizeOn();o->SetScales(scales);o->SetNumberOfIterations(s.iterations);o->SetMinimumStepLength(s.minimumStep);o->SetMaximumStepLength(s.maximumStep);o->SetRelaxationFactor(s.relaxation);o->SetGradientMagnitudeTolerance(s.gradientTolerance);runLevels(o.GetPointer());}
+    else if(s.type==LinearOptimizer::ConjugateGradient){auto optimizer=ConfiguredConjugateGradient::New();optimizer->SetScales(scales);optimizer->evaluations=s.iterations;optimizer->gradientTolerance=s.gradientTolerance;runLevels(optimizer.GetPointer());}
     else if (lbfgs)
     {
       auto optimizer = CheckedLBFGSOptimizer::New();
@@ -517,7 +592,14 @@ private:
       optimizer->SetMaximumStepLength(s.maximumStep);
       runLevels(optimizer.GetPointer());
     }
-    result.linear = transform;
+    if(compose){
+      LinearTransform::Pointer correction=linear;
+      if(scaleOnly){auto affine=itk::AffineTransform<double,3>::New();affine->SetCenter(center);auto matrix=affine->GetMatrix();matrix.Fill(0);for(unsigned a=0;a<3;++a)matrix[a][a]=scale->GetScale()[a];affine->SetMatrix(matrix);correction=affine;}
+      auto total=itk::AffineTransform<double,3>::New();
+      if(result.linear){total->SetMatrix(result.linear->GetMatrix()*correction->GetMatrix());total->SetOffset(result.linear->GetMatrix()*correction->GetOffset()+result.linear->GetOffset());}
+      else{total->SetMatrix(correction->GetMatrix());total->SetOffset(correction->GetOffset());}
+      result.linear=total;
+    }else result.linear=linear;
   }
 
   void RunBSplineStage(const Stage & stage, Result & result) const

@@ -2,6 +2,16 @@
 #include "itkLBFGSBOptimizer.h"
 #include "itkLBFGSOptimizer.h"
 #include "itkRegularStepGradientDescentOptimizer.h"
+#include "itkGradientDescentOptimizer.h"
+#include "itkAmoebaOptimizer.h"
+#include "itkPowellOptimizer.h"
+#include "itkFRPROptimizer.h"
+#include "itkOnePlusOneEvolutionaryOptimizer.h"
+#include "itkNormalVariateGenerator.h"
+#include "itkSPSAOptimizer.h"
+#include "itkExhaustiveOptimizer.h"
+#include "itkVersorRigid3DTransformOptimizer.h"
+#include "vnl/algo/vnl_amoeba.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -9,6 +19,29 @@
 #include <string>
 namespace mplus
 {
+// ITK's SPSA otherwise shares a process-global generator. Use a private seeded
+// generator without changing the algorithm or another registration's RNG state.
+class SeededSPSAOptimizer : public itk::SPSAOptimizer
+{
+public:
+ using Self=SeededSPSAOptimizer;using Superclass=itk::SPSAOptimizer;using Pointer=itk::SmartPointer<Self>;itkNewMacro(Self);
+ void Seed(unsigned seed){m_Generator=itk::Statistics::MersenneTwisterRandomVariateGenerator::New();m_Generator->SetSeed(seed);}
+};
+class ReportedAmoebaOptimizer : public itk::AmoebaOptimizer
+{
+public:
+ using Self=ReportedAmoebaOptimizer;using Superclass=itk::AmoebaOptimizer;using Pointer=itk::SmartPointer<Self>;itkNewMacro(Self);
+ // VNL exposes evaluations, not simplex iterations. The report marks this unknown.
+ unsigned GetCurrentIteration() const{return 0;}
+};
+class MinimumExhaustiveOptimizer : public itk::ExhaustiveOptimizer
+{
+public:
+ using Self=MinimumExhaustiveOptimizer;using Superclass=itk::ExhaustiveOptimizer;using Pointer=itk::SmartPointer<Self>;itkNewMacro(Self);
+ void StartOptimization() override{Superclass::StartOptimization();this->SetCurrentPosition(this->GetMinimumMetricValuePosition());}
+ double GetValue() const{return this->GetMinimumMetricValue();}
+ unsigned GetCurrentIteration() const{return static_cast<unsigned>(m_CurrentIteration);}
+};
 // Native cap/user-request text can coexist. A cap is neither failure nor convergence.
 inline bool OptimizerFailed(std::string stop){
  std::transform(stop.begin(),stop.end(),stop.begin(),[](unsigned char c){return std::tolower(c);});

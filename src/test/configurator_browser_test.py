@@ -49,6 +49,32 @@ def browser_run(page, script):
 
 @unittest.skipUnless(CHROME, 'Chromium-compatible browser is unavailable')
 class BrowserWorkflow(unittest.TestCase):
+    def test_optimizer_catalog_and_composed_scale_stage(self):
+        result = browser_run(ROOT/'mplus_configurator.html', r'''
+          const check=(x,msg)=>{if(!x)throw Error(msg)};
+          const change=(selector,value)=>{let e=document.querySelector(selector);check(e,'missing '+selector);e.value=value;e.dispatchEvent(new Event('change',{bubbles:true}))};
+          config.stages=[initialStage('rigid')];render();
+          const options=[...document.querySelector('[data-nested="optimizer.type"]').options].map(x=>x.value);
+          for(const kind of ['gradient_descent','amoeba','powell','frpr','one_plus_one','spsa','exhaustive','versor_rigid'])check(options.includes(kind),'optimizer absent '+kind);
+          change('[data-nested="optimizer.type"]','gradient_descent');
+          check(document.querySelector('[data-nested="optimizer.learning_rate"]'),'learning rate absent');
+          check(!document.querySelector('[data-nested="optimizer.gradient_tolerance"]'),'unused GD gradient tolerance shown');
+          check(document.querySelector('[data-stopping-mode="0"] option[value="motion"]').disabled,'unvalidated GD motion offered');
+          config.stages=[initialStage('scale')];render();
+          check(config.stages[0].linear_handoff==='compose','scale handoff');
+          check(document.querySelector('[data-nested="linear_handoff"]').tagName==='SELECT','handoff is not a select');
+          check(![...document.querySelector('[data-nested="optimizer.type"]').options].some(x=>x.value==='versor_rigid'),'versor offered for scale');
+          config.stages=[{transform:'scale',levels:[{shrink:1,smoothing_mm:0}]}];render();
+          check(document.querySelector('[data-nested="linear_handoff"]').value==='compose','imported scale default is not compose');
+          config.stages=[initialStage('rigid')];config.stages[0].optimizer={type:'frpr',scales:'physical_shift'};render();
+          check(document.querySelector('[data-nested="optimizer.method"]').tagName==='SELECT','FRPR method is not a select');
+          document.querySelector('#new-kind').value='rigid';addStage();
+          document.querySelector('[data-action="duplicate"]').click();
+          check(new Set(config.stages.map(s=>s.name)).size===config.stages.length,'repeated stages have ambiguous names');
+          return {status:'passed'};
+        ''')
+        self.assertEqual(result['status'], 'passed')
+
     def test_visible_stopping_and_paired_checkpoint_controls(self):
         result = browser_run(ROOT/'mplus_configurator.html', r'''
           const check=(x,msg)=>{if(!x)throw Error(msg)};

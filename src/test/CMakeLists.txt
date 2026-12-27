@@ -147,6 +147,13 @@ target_link_libraries(paired_checkpoint_regression PRIVATE Mplus::core)
 set_target_properties(paired_checkpoint_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME paired_checkpoint_regression COMMAND paired_checkpoint_regression)
 
+foreach(test linear_sequence_regression extended_optimizer_regression)
+  add_executable(${test} ${test}.cxx)
+  target_link_libraries(${test} PRIVATE Mplus::core)
+  set_target_properties(${test} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+  add_test(NAME ${test} COMMAND ${test})
+endforeach()
+
 add_executable(audit_fixes_regression audit_fixes_regression.cxx)
 target_link_libraries(audit_fixes_regression PRIVATE Mplus::core)
 set_target_properties(audit_fixes_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
