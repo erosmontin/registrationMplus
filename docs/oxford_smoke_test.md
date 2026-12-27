@@ -1,27 +1,30 @@
 # FT1025 Oxford CPU smoke test
 
-Prepared 2026-12-27 at `build-v21-validation/oxford-ft1025-01`. No build or
-registration was launched during preparation. Use this after other validation
-jobs finish:
+Updated 2026-12-27. The first owner attempt stopped during required ROI
+initialization before the requested stages. The corrected **coarse-map refinement**
+handoff is `build-v21-validation/oxford-ft1025-02`. Run:
 
 ```sh
-/data/softwares/installations/miniconda/envs/able/bin/python /data/PROJECTS/registrationSuite/build-v21-validation/oxford-ft1025-01/run.py --execute
+/data/softwares/installations/miniconda/envs/able/bin/python /data/PROJECTS/registrationSuite/build-v21-validation/oxford-ft1025-02/run.py --execute
 ```
 
 This is one new engineering test on the frozen 2 mm FT1025 pair, not a historical
 Oxford pipeline replay or a full-resolution accuracy assessment. The cache has
 36×76×76 fixed and 88×175×40 moving voxels, with matching label IDs 1 and 2.
-The configuration uses ROI initialization, rigid and similarity corrections,
+The configuration starts from the frozen Oxford historical coarse transform,
+then applies rigid and similarity corrections,
 then a 30 mm B-spline with bending regularization. Image MI and label-distance
 terms use consistent weights; guidance labels also support ROI safeguards.
 These settings are a starting example, not parameters calibrated on this case.
 
-The launcher verifies the cached input hashes, builds a private frozen source
-copy with CPU-only ITK 5.4.8, runs the targeted linear-handoff and anatomical
-safeguard regressions, then validates and executes the JSON. It neither uses the
+The `-02` launcher verifies cached inputs, the historical transform and the
+previous handoff's source/build/test fingerprints. All native sources match,
+so it reuses the existing CPU-only ITK 5.4.8 build and its two passed regression
+checks. It then validates and executes the new JSON. It neither uses the
 older installed Python Mplus nor writes into the earlier validation build.
-Compilation uses two jobs with a 30-minute cap; registration including final
-outputs has a 15-minute cap. Regression executables have 30-second caps.
+Registration including final outputs has a 15-minute cap. A handoff without
+verified build reuse compiles with two jobs and a 30-minute cap, then runs the
+two native regressions with 30-second caps.
 Dependencies are read from the existing system/ITK installation; nothing is
 installed into the environment. Python QC uses the existing NumPy/SimpleITK.
 
@@ -35,8 +38,9 @@ Inspect these paths inside the handoff directory:
 
 - `status.json` and individual job logs: current step, completion, timing and errors.
 - `registration.log`: optimizer stops, execution and `/usr/bin/time -v` resources.
-- `summary.json`: identity-versus-returned-map guidance Dice and finite sampled
-  Jacobian statistics. Completion is not automatic quality acceptance.
+- `summary.json`: identity, coarse-input and returned-map guidance Dice, finite
+  sampled Jacobian statistics, attempted-quality reports and logged fallbacks.
+  Completion is not automatic quality acceptance.
 - `result/warped.nii.gz`, `warped_labels.nii.gz`, `transform.h5`, `jacobian.nii.gz`:
   returned map artifacts. A successful process can return a safeguarded fallback.
 - `result/history/index.json`: checkpoint/event history for returned-state review.
@@ -56,9 +60,41 @@ Preparation refuses an existing output directory. A later source change requires
 a new handoff, for example:
 
 ```sh
-/data/softwares/installations/miniconda/envs/able/bin/python examples/validation/prepare_oxford_smoke.py --out build-v21-validation/oxford-ft1025-02
+/data/softwares/installations/miniconda/envs/able/bin/python examples/validation/prepare_oxford_smoke.py --out build-v21-validation/oxford-ft1025-03
 ```
 
-Preparation checks performed: all four selected cache fingerprints match; the
-existing CPU CLI accepts the JSON dry run; Python syntax parses; all 296 frozen
-file fingerprints verify. These are preparation checks, not execution evidence.
+Preparation checks performed for `-02`: all selected cache and coarse-transform
+fingerprints match; the frozen CPU CLI accepts the JSON dry run; Python syntax
+parses; all 304 frozen-file fingerprints verify. No second registration launched.
+
+## First owner attempt: initialization screening rejected
+
+Preserve `oxford-ft1025-01` unchanged. Configure/build and both native regressions
+passed; the registration process exited 1 after 0.165 s of launcher wall time
+(GNU time reported 0.11 s), with peak RSS 35,712 KiB. The error was:
+
+```text
+required ROI initialization failed: no ROI candidate passed initialization overlap/surface/motion checks
+```
+
+No requested rigid/similarity/B-spline stage completed and no final maps were
+written. History is interrupted and contains the initial identity checkpoint.
+The CLI did not export the individual initializer attempts on this exception.
+
+A read-only geometry review, without optimization, reproduces why the centroid
+translation is rejected: its per-label Dice on the 8 mm screening grid is
+0.5667/0.6374, but HD95 is 32/40 mm, exceeding the unchanged 30 mm criterion.
+At the original 2 mm grid its Dice improves from identity's 0.0487/0.1653 to
+0.5437/0.5846. Both labels exist, but only two label centroids cannot uniquely
+constrain a full 3-D rotation. This does not establish that changing the threshold
+or adding iterations would produce a suitable initializer.
+
+The frozen historical coarse transform gives guidance Dice 0.6091/0.6609 without
+reoptimizing it. It is a similarity map (scale approximately 0.999668), despite
+the legacy filename `rigid.tfm`. The repeated composed stages preserve that full
+upstream map. `-02` uses this explicit map through the existing precedence rule;
+ROI fitting, checkpoint quality, folding rejection and rollback stay enabled.
+This is a changed initialization contract, not successful from-scratch ROI
+initialization or a relaxed quality threshold. Compare the returned result with
+this coarse baseline, and do not count initializer-only fallback as a deformable
+recovery pass. General ROI candidate diagnostics/refinement remain a separate task.

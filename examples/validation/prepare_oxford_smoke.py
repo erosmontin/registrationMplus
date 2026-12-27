@@ -45,6 +45,36 @@ def prepare(args):
         if digest(p) != expected:
             raise ValueError('Frozen cache fingerprint differs: ' + str(p))
         inputs[key] = str(p)
+    initial = None
+    if args.initialization == 'cached-coarse':
+        initial = Path(record['historical']['rigid'])
+        initial = initial.resolve() if initial.is_absolute() else (cache.parent / initial).resolve()
+        if digest(initial) != meta['files'][str(initial)]['sha256']:
+            raise ValueError('Cached coarse transform fingerprint differs')
+    reused = None
+    if args.reuse_build_from:
+        previous = args.reuse_build_from.resolve()
+        old_manifest = json.loads((previous / 'manifest.json').read_text())
+        for name, expected in old_manifest['sha256'].items():
+            if digest(name) != expected:
+                raise ValueError('Previous handoff fingerprint differs: ' + name)
+        old_files = {str(p.relative_to(previous / 'source/src')): digest(p)
+                     for p in (previous / 'source/src').rglob('*') if p.is_file()}
+        new_files = {str(p.relative_to(repo / 'src')): digest(p)
+                     for p in (repo / 'src').rglob('*') if p.is_file()}
+        if old_files != new_files or old_manifest['itk_dir'] != str(args.itk_dir.resolve()):
+            raise ValueError('Build reuse requires identical native source and ITK configuration')
+        old_status = json.loads((previous / 'status.json').read_text())
+        checked = {}
+        for job in ('configure', 'build', 'linear_sequence_regression', 'anatomical_safeguards_regression'):
+            entry = old_status['jobs'][job]
+            if entry['state'] != 'completed':
+                raise ValueError('Previous native gate did not complete: ' + job)
+            for name, expected in entry['artifacts'].items():
+                if digest(name) != expected:
+                    raise ValueError('Previous built artifact differs: ' + name)
+            checked[job] = entry
+        reused = {'directory': str(previous / 'build'), 'handoff': str(previous), 'verified_jobs': checked}
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     source = out / 'source'
@@ -87,14 +117,24 @@ def prepare(args):
                       'minimum_mapped_fraction': 0.5, 'tissues': {'1': {}, '2': {}}}},
               'stages': stages}
     write(out / 'config.json', config)
+    if initial:
+        config['inputs']['initial_transform'] = str(initial)
+        write(out / 'config.json', config)
     itk = args.itk_dir.resolve() / 'ITKConfig.cmake'
     paths = [*source.rglob('*'), out / 'config.json', out / 'run.py', cache, itk,
              *map(Path, inputs.values())]
+    if initial:
+        paths.append(initial)
+    if reused:
+        paths.extend([previous / 'manifest.json', previous / 'status.json'])
+        for entry in reused['verified_jobs'].values():
+            paths.extend(map(Path, entry['artifacts']))
     fingerprints = {str(p): digest(p) for p in paths if p.is_file()}
     write(out / 'manifest.json', {'purpose': 'New FT1025 CPU engineering smoke, not historical replay',
           'commit': subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip(),
           'hostname': socket.gethostname(), 'platform': platform.platform(), 'python': sys.executable,
           'itk_dir': str(itk.parent), 'inputs': inputs, 'sha256': fingerprints,
+          'initialization': args.initialization, 'reuse_build': reused,
           'quality_scope': 'Guidance labels participate in fitting and are not independent ground truth'})
     print(f'Prepared only. Run after other validation jobs finish:\n{sys.executable} {out / "run.py"} --execute')
 
@@ -111,7 +151,9 @@ def execute():
     status_path = root / 'status.json'
     state = json.loads(status_path.read_text()) if status_path.exists() else {'jobs': {}}
     env = dict(os.environ, OMP_NUM_THREADS='4', ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS='4')
-    build, result = root / 'build', root / 'result'
+    reused = manifest.get('reuse_build')
+    build = Path(reused['directory']) if reused else root / 'build'
+    result = root / 'result'
     result.mkdir(exist_ok=True)
 
     def step(name, command, limit, outputs=(), patient=False):
@@ -153,16 +195,21 @@ def execute():
             raise RuntimeError(name + ' failed; inspect its log')
 
     native = build / 'bin/mplus'
-    step('configure', ['cmake', '-S', root / 'source/src', '-B', build,
-         '-DCMAKE_BUILD_TYPE=Release', '-DMPLUS_BUILD_LEGACY=ON', '-DMPLUS_BUILD_PYTHON=OFF',
-         '-DMPLUS_ENABLE_CUDA=OFF', '-DBUILD_TESTING=ON', '-DITK_DIR=' + manifest['itk_dir']],
-         120, [build / 'CMakeCache.txt'])
-    step('build', ['cmake', '--build', build, '--parallel', '2', '--target', 'mplus', 'mplus-debug',
-         'linear_sequence_regression', 'anatomical_safeguards_regression'], 1800,
-         [native, build / 'bin/mplus-debug', build / 'tests/linear_sequence_regression',
-          build / 'tests/anatomical_safeguards_regression'])
-    for name in ('linear_sequence_regression', 'anatomical_safeguards_regression'):
-        step(name, [build / 'tests' / name], 30)
+    if reused:
+        print('Reusing fingerprint-verified native build and passed regression checks from ' + reused['handoff'], flush=True)
+        state['reused_native_validation'] = reused
+        write(status_path, state)
+    else:
+        step('configure', ['cmake', '-S', root / 'source/src', '-B', build,
+             '-DCMAKE_BUILD_TYPE=Release', '-DMPLUS_BUILD_LEGACY=ON', '-DMPLUS_BUILD_PYTHON=OFF',
+             '-DMPLUS_ENABLE_CUDA=OFF', '-DBUILD_TESTING=ON', '-DITK_DIR=' + manifest['itk_dir']],
+             120, [build / 'CMakeCache.txt'])
+        step('build', ['cmake', '--build', build, '--parallel', '2', '--target', 'mplus', 'mplus-debug',
+             'linear_sequence_regression', 'anatomical_safeguards_regression'], 1800,
+             [native, build / 'bin/mplus-debug', build / 'tests/linear_sequence_regression',
+              build / 'tests/anatomical_safeguards_regression'])
+        for name in ('linear_sequence_regression', 'anatomical_safeguards_regression'):
+            step(name, [build / 'tests' / name], 30)
     step('config_check', [native, 'register', '-c', root / 'config.json', '--dry-run',
          '--save-config', root / 'resolved_config.json'], 30, [root / 'resolved_config.json'])
     step('registration', ['/usr/bin/time', '-v', native, 'register', '-c', root / 'resolved_config.json'],
@@ -180,19 +227,31 @@ def execute():
                            sitk.sitkNearestNeighbor, 0)
     before = sitk.Resample(sitk.ReadImage(inputs['moving_guide']), fixed, sitk.Transform(3, sitk.sitkIdentity),
                            sitk.sitkNearestNeighbor, 0)
-    a, b, c = (sitk.GetArrayFromImage(x) for x in (target, before, sitk.ReadImage(str(result / 'warped_labels.nii.gz'))))
+    initial_path = json.loads((root / 'config.json').read_text())['inputs'].get('initial_transform')
+    coarse = sitk.Resample(sitk.ReadImage(inputs['moving_guide']), fixed,
+                          sitk.ReadTransform(initial_path) if initial_path else sitk.Transform(3, sitk.sitkIdentity),
+                          sitk.sitkNearestNeighbor, 0)
+    a, b, c, d = (sitk.GetArrayFromImage(x) for x in (target, before,
+                   sitk.ReadImage(str(result / 'warped_labels.nii.gz')), coarse))
     def dice(x, y, label):
         n = int((x == label).sum() + (y == label).sum())
         return float(2 * ((x == label) & (y == label)).sum() / n) if n else None
     j = sitk.GetArrayFromImage(sitk.ReadImage(str(result / 'jacobian.nii.gz')))
     finite = np.isfinite(j)
+    lines = (root / 'registration.log').read_text().splitlines()
+    quality = [json.loads(line.split('deformation_quality:', 1)[1])
+               for line in lines if line.lstrip().startswith('deformation_quality:')]
     write(root / 'summary.json', {'processing': 'completed', 'backend': 'cpu', 'case': 'FT1025',
+          'initialization': manifest.get('initialization', 'roi'),
           'resolution_mm': 2, 'guidance_dice': {str(k): {'before_identity': dice(a, b, k),
+              'coarse_input_map': dice(a, d, k) if initial_path else None,
               'returned_map': dice(a, c, k)} for k in (1, 2)},
+          'attempt_quality_reports': quality,
+          'fallbacks': [line for line in lines if line.startswith('Mplus fallback:')],
           'jacobian': {'minimum': float(j[finite].min()) if finite.any() else None,
                        'finite_fraction': float(finite.mean()),
                        'nonpositive_fraction_all_nodes': float((finite & (j <= 0)).mean())},
-          'quality_gate': 'Not automatically accepted. Review returned checkpoint/rollback in history and PNGs; labels are fitting guidance, not held-out truth.',
+          'quality_gate': 'Not automatically accepted. Review returned checkpoint, fallback logs and PNGs; labels are fitting guidance, not held-out truth.',
           'registration_seconds_includes_outputs': state['jobs']['registration']['seconds']})
     state.update(state='completed_review_required', current_job=None)
     write(status_path, state)
@@ -205,6 +264,10 @@ if __name__ == '__main__':
     parser.add_argument('--manifest', type=Path, default=Path('/data/PROJECTS/mplus-regression/profile-cache/smoke/manifest.json'))
     parser.add_argument('--itk-dir', type=Path, default=Path('/data/SRC/itk/ITK-5.4.8-build'))
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--initialization', choices=('roi', 'cached-coarse'), default='cached-coarse',
+                        help='Oxford refinement defaults to the frozen historical coarse map; roi requests from-scratch ROI screening')
+    parser.add_argument('--reuse-build-from', type=Path,
+                        help='Reuse completed native gates only after identical-source and artifact verification')
     args = parser.parse_args()
     if args.execute:
         if Path(__file__).name != 'run.py':

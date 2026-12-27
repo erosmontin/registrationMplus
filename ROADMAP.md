@@ -1,5 +1,18 @@
 # Mplus v2.1 development roadmap
 
+### Oxford initialization failure reviewed / refinement handoff — 2026-12-27
+
+Owner `oxford-ft1025-01` built successfully and passed both selected native tests.
+Required ROI initialization rejected all candidates before the requested stages;
+no final map was written. Read-only centroid screening reproduces HD95 32/40 mm
+against the unchanged 30 mm bound. Preserve that failure. Prepared `-02` with the
+frozen historical coarse map and unchanged registration safeguards, reporting its
+coarse baseline separately. Native source/artifact hashes match, so reuse the
+passed build/tests rather than rebuilding or repeating them. New JSON dry-run
+and 304 frozen-file checks pass; no registration launched. See
+`docs/oxford_smoke_test.md`. From-scratch ROI recovery and useful final deformation
+are not accepted by this preparation.
+
 ### Oxford owner smoke handoff — 2026-12-27
 
 Prepared one new FT1025 2 mm CPU test at

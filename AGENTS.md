@@ -1,5 +1,16 @@
 # Mplus v2.1 development instructions
 
+### Oxford owner failure reviewed / corrected handoff — 2026-12-27
+
+Owner `oxford-ft1025-01` passed build and the two selected native tests, then failed
+required ROI initialization before requested stages. Preserve its manifest/status/
+history/logs. Prepared `oxford-ft1025-02` with a fingerprint-verified cached Oxford
+coarse transform and verified reuse of the identical-source build/test evidence.
+No core changes, threshold relaxation or patient rerun by agent. See
+`docs/oxford_smoke_test.md` for the owner command, diagnostic distances and scope.
+This is a coarse-map refinement test, not from-scratch ROI acceptance. Review saved
+results when supplied; do not launch/poll the registration.
+
 ### Oxford smoke requested / prepared — 2026-12-27
 
 Owner asked to test their Oxford data. One new FT1025 2 mm CPU handoff is prepared
