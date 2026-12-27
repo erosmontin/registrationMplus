@@ -10,6 +10,7 @@ namespace mplus
 struct DeformationQualitySettings
 {
   bool enabled=false,reject=true,rollback=false,rejectOptimizerFailures=false,preserveROIQuality=false,continueAfterRejection=false;
+  std::string checkpointScope="pipeline";
   // Used by preserveROIQuality. Negative: compare the mean ROI score exactly (historical).
   // Otherwise every label may lose at most this much score against the best checkpoint.
   double roiQualityTolerance=-1;
@@ -20,6 +21,8 @@ struct DeformationQualitySettings
   std::vector<short> boneLabels{1,2};
   void Validate() const
   {
+    if(checkpointScope!="pipeline"&&checkpointScope!="stage_pairs")throw std::invalid_argument("checkpoint_scope must be pipeline or stage_pairs");
+    if(checkpointScope=="stage_pairs"&&!rollback)throw std::invalid_argument("checkpoint_scope stage_pairs requires quality rollback");
     for(const auto & [label,t]:tissues){if(label==0)throw std::invalid_argument("quality tissue label must be nonzero");t.Validate();}
     if(!std::isfinite(roiQualityTolerance))throw std::invalid_argument("roi_quality_tolerance must be finite");
     if(preserveROIQuality&&(!rollback||tissues.empty()))throw std::invalid_argument("preserve_roi_quality requires rollback and explicit tissue criteria");

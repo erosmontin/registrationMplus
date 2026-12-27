@@ -142,6 +142,11 @@ target_link_libraries(anatomical_safeguards_regression PRIVATE Mplus::core)
 set_target_properties(anatomical_safeguards_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 add_test(NAME anatomical_safeguards_regression COMMAND anatomical_safeguards_regression)
 
+add_executable(paired_checkpoint_regression paired_checkpoint_regression.cxx)
+target_link_libraries(paired_checkpoint_regression PRIVATE Mplus::core)
+set_target_properties(paired_checkpoint_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+add_test(NAME paired_checkpoint_regression COMMAND paired_checkpoint_regression)
+
 add_executable(audit_fixes_regression audit_fixes_regression.cxx)
 target_link_libraries(audit_fixes_regression PRIVATE Mplus::core)
 set_target_properties(audit_fixes_regression PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)

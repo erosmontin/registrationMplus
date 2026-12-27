@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-27",
+  "status": "owner_native_validation_pending",
+  "scope": "Stage-pair transactions and safeguard usability; existing native stopping retained",
+  "checks": {
+    "browser": {
+      "status": "passed",
+      "count": 4,
+      "seconds": 3.065,
+      "log": "build-v21-validation/stage-safeguards-browser.log"
+    },
+    "python_helpers_prior_cpu_extension": {
+      "status": "passed",
+      "count": 5,
+      "test_body_seconds": 0.024,
+      "log": "build-v21-validation/stage-safeguards-python-wrapper.log",
+      "limitation": "No new native stage-pair validation"
+    },
+    "owner_cpu_build_and_native_tests": {
+      "status": "not_run"
+    },
+    "all_7_python_helper_checks_current_extension": {
+      "status": "not_run"
+    },
+    "current_cli_python_html_parity": {
+      "status": "not_run"
+    },
+    "combined_cpu_hybrid_workflow": {
+      "status": "not_run"
+    }
+  },
+  "owner_command": "python3 run_safeguard_validation.py --execute --gpu-build build-v21-gpu",
+  "source_sha256": {
+    "src/core/include/mplus/PairRegistration.h": "85ac75878126d0f96ca359630e2e8b2e507bf8430879111bd9b9e0f0b0321857",
+    "src/core/include/mplus/DeformationQuality.h": "27794e5fa7d8dda42b9c8ec9fe32eb56f38d0b6ca9f7019b957d3f7618785da2",
+    "src/core/include/mplus/Config.h": "ae583d4c06f70f2e12253e9d6ba32470d408cbc94f0d36bd8afa377a422975a4",
+    "src/python/mplus/safeguards.py": "e13c6f191de46c824a76b7493462d572b0d0ebaba9b75bf3a63ee8e4e2185949",
+    "src/test/paired_checkpoint_regression.cxx": "fe5714745af14c962ad5eb51758be8aad138470ea52b0cb26b8084ecc03ab587",
+    "src/python/tests/test_safeguards.py": "b525e67c5df32778d89f86ba3269b2605dc6bf36f4ec0015e6af54316c505041",
+    "mplus_configurator.html": "2633b567de4f0854568d85a70477a94c37bca7b13ad90ea0ce081db5a9397821",
+    "run_safeguard_validation.py": "5c9d8b29ff50b12b6e749209a0f41001625916930115faa21b002c36bf757d68",
+    "examples/validation/stage_safeguard_workflow.py": "6667766c9eac508a3a124333491869b7daf659e2efc96216548098757f159f3b"
+  },
+  "not_implemented": [
+    "General per-stage acceptance policy overrides",
+    "Ordered bounded retries",
+    "In-loop Dice plateau stopping",
+    "Lyapunov/attractor stopping"
+  ],
+  "release_acceptance": false
+}

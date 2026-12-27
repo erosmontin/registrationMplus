@@ -5,6 +5,12 @@ and calibration defects, completed the HTML calibration workflow, and checked an
 isolated installation against the current CPU CLI. It preserves the existing
 mathematical objectives, explicit registration defaults and recorded owner results.
 
+A subsequent user-authorized stage-safeguard implementation is now pending its
+own native rebuild/validation gate. Its browser/helper checks do not extend the
+older native evidence below. See [the execution tracker](stage_safeguard_execution.md)
+and `docs/validation/v21_stage_safeguards.json` before assessing current-source
+release readiness.
+
 ## Current evidence and remaining gates
 
 | Area | Evidence from this pass | Remaining acceptance |

@@ -16,6 +16,17 @@ python -c "import mplus, inspect; print(mplus.__file__); print(inspect.signature
 
 The default `able` environment contains an older installed Mplus package. The current isolated CPU package and its audit commands are documented in [the release completion review](pre_release_completion.md); the older `build-v21-gpu/python` extension also requires rebuilding before current-feature use. Select or install a matching package before using newer features. See `docs/installation_v21.md` for build/install instructions. Do not assume that different CLI and Python builds have identical features.
 
+## Safeguard and stopping workflow
+
+The visible **Acceptance and fallback plan** panel explains what is restored and
+exposes independent bidirectional stage-pair checkpoints. Each stage now has a
+visible **Stopping and monitoring** section for native gradient criteria and
+off/report-only/motion modes, with physical units and patience. Current-source
+native changes require rebuilding the CLI and Python extension; paired rollback
+acceptance is pending the [owner handoff](stage_safeguard_execution.md). Python
+users can use `mplus.configure_safeguards` and `mplus.explain_config` to produce and
+inspect the same resolved JSON without registration.
+
 ## Updating native default values
 
 The standalone page embeds defaults captured from the local native resolver. After building a newer executable, update the known templates with:

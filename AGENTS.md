@@ -1,5 +1,16 @@
 # Mplus v2.1 development instructions
 
+### User-authorized safeguard implementation — 2026-12-27
+
+Opt-in independent bidirectional stage-pair checkpoints, current Python safeguard
+helpers and visible HTML stopping/fallback controls are implemented pending native
+owner validation. Four browser and five prior-extension helper checks pass; no
+native/GPU acceptance is claimed. Owner handoff: `python3 run_safeguard_validation.py
+--execute --gpu-build build-v21-gpu` (one line). Do not launch or poll it; review
+saved manifests/reports when supplied. Follow `docs/stage_safeguard_execution.md`
+and the staged design; generalized policies/retries and new Dice/attractor stopping
+remain pending. Preserve existing defaults, patient results and release gates.
+
 ### Release stabilization pass — 2026-12-27
 
 Confirmed Python defects are corrected: primary ROIs retain in-memory channels,

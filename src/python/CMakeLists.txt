@@ -12,8 +12,9 @@ set_target_properties(_mplus PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${MPLUS_PY_DIR}
 configure_file(mplus/__init__.py ${MPLUS_PY_DIR}/__init__.py COPYONLY)
 configure_file(mplus/animate.py ${MPLUS_PY_DIR}/animate.py COPYONLY)
 configure_file(mplus/calibration.py ${MPLUS_PY_DIR}/calibration.py COPYONLY)
+configure_file(mplus/safeguards.py ${MPLUS_PY_DIR}/safeguards.py COPYONLY)
 install(TARGETS _mplus LIBRARY DESTINATION mplus COMPONENT python)
-install(FILES mplus/__init__.py mplus/animate.py mplus/calibration.py DESTINATION mplus COMPONENT python)
+install(FILES mplus/__init__.py mplus/animate.py mplus/calibration.py mplus/safeguards.py DESTINATION mplus COMPONENT python)
 install(FILES ${PROJECT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.md DESTINATION mplus/licenses COMPONENT python)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/licenses/ DESTINATION mplus/licenses COMPONENT python)
 

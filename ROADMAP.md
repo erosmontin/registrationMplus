@@ -1,5 +1,20 @@
 # Mplus v2.1 development roadmap
 
+### Stage safeguard implementation and usability — 2026-12-27
+
+User authorized implementation with owner-run validation. Added opt-in independent
+bidirectional `checkpoint_scope: stage_pairs`, preserving both accepted maps across
+rejection/continuation, plus backward-stage optimizer preflight. Added native
+forced-backward-rejection regression, Python configure/explain helpers and visible
+HTML stopping/fallback controls. Four browser and five prior-extension Python
+helper checks pass; current native rebuild, paired tests and combined CPU/GPU
+acceptance remain pending. Run `python3 run_safeguard_validation.py --execute
+--gpu-build build-v21-gpu` as one shell line. No owner batch was launched.
+See `docs/stage_safeguard_execution.md` for the complete phased plan, usability
+gates, smart-stopping sequence and saved-result review. General per-stage policies,
+ordered retries and in-loop Dice/attractor stopping are not yet implemented.
+
+
 ### Proposed composable stage safeguards — 2026-12-27
 
 Plan a shared native policy layer for explicit observations, acceptance and bounded

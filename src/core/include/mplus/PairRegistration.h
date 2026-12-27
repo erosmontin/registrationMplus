@@ -5,6 +5,7 @@
 #include "mplus/SymmetricRegistration.h"
 #include "mplus/SVFRegistration.h"
 #include "mplus/AnatomicalInitialization.h"
+#include <set>
 namespace mplus
 {
 struct PairSettings
@@ -18,6 +19,19 @@ struct PairSettings
   std::vector<ImageChannel> channels;
   std::vector<Stage> backwardStages;
 };
+// Shared by native execution and JSON preflight; no implicit pairing of unequal plans.
+inline void ValidateCheckpointPlan(const PairSettings & settings,const std::vector<Stage> & stages)
+{
+  if(settings.quality.checkpointScope!="stage_pairs")return;
+  if(!settings.bidirectional||settings.symmetric)throw std::invalid_argument("checkpoint_scope stage_pairs requires independent bidirectional registration");
+  if(!settings.backwardStages.empty()){
+    if(settings.backwardStages.size()!=stages.size())throw std::invalid_argument("stage_pairs requires equal forward/backward stage counts");
+    std::set<std::string> names;
+    for(std::size_t i=0;i<stages.size();++i)
+      if(stages[i].name.empty()||stages[i].name!=settings.backwardStages[i].name||!names.insert(stages[i].name).second)
+        throw std::invalid_argument("stage_pairs requires unique matching forward/backward stage names in the same order");
+  }
+}
 // Existing Registration remains the unidirectional implementation and default.
 template<class TImage=itk::Image<float,3>>
 class PairRegistration : public Registration<TImage>
@@ -93,6 +107,7 @@ public:
        (!settings.symmetric && settings.inverseConsistencyWeight!=0))
       throw std::invalid_argument("inverse consistency requires symmetric registration and valid weight/spacing");
     settings.quality.Validate();
+    ValidateCheckpointPlan(settings,Base::GetStages());
     const auto & forwardStages=Base::GetStages();
     auto backwardStages=settings.backwardStages.empty() ? forwardStages:settings.backwardStages;
     if(settings.backwardStages.empty())for(auto & stage:backwardStages)for(auto & term:stage.metric.physical)if(term.kind=="landmark")std::swap(term.fixedPoints,term.movingPoints);
@@ -171,7 +186,8 @@ public:
         if(backwardFlow)
         {
           TransformType::Pointer init;
-          if(initial){const auto inverse=InvertTransform(initial,fixed,FlowGrid::Padded(moving,backwardStages.back().svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("backward initialization: "+inverse.report.status);init=inverse.transform;}
+          if(backwardInitial)init=backwardInitial->Clone();
+          else if(initial){const auto inverse=InvertTransform(initial,fixed,FlowGrid::Padded(moving,backwardStages.back().svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("backward initialization: "+inverse.report.status);init=inverse.transform;}
           const auto result=runDirection(moving.GetPointer(),fixed.GetPointer(),movingLabels.GetPointer(),fixedLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),backwardStages,init.GetPointer(),mp,fp);
           out.backward=result.forward.transform;out.backwardReports=result.forward.reports;out.backwardVelocity=result.forwardFlow.velocity;out.flows.push_back(result.forwardFlow);
         }
@@ -180,7 +196,8 @@ public:
         Base reverse;reverse.SetChannels(backwardChannels);reverse.SetDebugObserver(backwardDebug); reverse.SetFixedImage(moving);reverse.SetMovingImage(fixed);
         reverse.SetFixedLabels(movingLabels);reverse.SetMovingLabels(fixedLabels);
         reverse.SetRegularizationWeights(backwardWeights);reverse.SetRegularizationLabels(backwardLabels);
-        if(initial)
+        if(backwardInitial)reverse.SetInitialTransform(backwardInitial);
+        else if(initial)
         {
           const auto inverse=InvertTransform(initial,fixed,moving,settings.inversion);
           if(!inverse.transform) throw std::invalid_argument("backward initialization: "+inverse.report.status);
@@ -242,17 +259,19 @@ private:
       accepted.backward=inv.transform;accepted.backwardKind="initialization_inverse";
     }
     haveAccepted=assess(accepted,"initialization");
-    const bool atomic=settings.symmetric||settings.bidirectional;
+    const bool paired=settings.quality.checkpointScope=="stage_pairs";
+    const bool atomic=settings.symmetric||(settings.bidirectional&&!paired);
     const auto & stages=Base::GetStages();const std::size_t count=atomic?1:stages.size();
     for(std::size_t i=0;i<count;++i)
     {
-      PairRegistration child;auto configuration=settings;configuration.quality.enabled=false;configuration.quality.rollback=false;configuration.quality.preserveROIQuality=false;configuration.quality.continueAfterRejection=false;configuration.quality.rejectOptimizerFailures=false;configuration.computeInverse=false;
+      PairRegistration child;auto configuration=settings;configuration.quality.enabled=false;configuration.quality.rollback=false;configuration.quality.checkpointScope="pipeline";configuration.quality.preserveROIQuality=false;configuration.quality.continueAfterRejection=false;configuration.quality.rejectOptimizerFailures=false;configuration.computeInverse=false;
+      if(paired&&!settings.backwardStages.empty())configuration.backwardStages={settings.backwardStages[i]};
       child.SetDebugObserver(Base::GetDebugObserver());child.backwardDebug=backwardDebug;
       child.SetPairSettings(configuration);child.SetFixedImage(fixed);child.SetMovingImage(moving);child.SetFixedLabels(fixedLabels);child.SetMovingLabels(movingLabels);
       child.SetRegularizationWeights(forwardWeights);child.SetRegularizationLabels(forwardLabels);child.SetBackwardRegularizationWeights(backwardWeights);child.SetBackwardRegularizationLabels(backwardLabels);
-      if(i==0){child.SetInitialTransform(initial);if(!fp.empty())child.SetInitialLandmarks(fp,mp);}else child.SetInitialTransform(accepted.transform);
+      if(i==0){child.SetInitialTransform(initial);if(!fp.empty())child.SetInitialLandmarks(fp,mp);}else{child.SetInitialTransform(accepted.transform);if(paired)child.backwardInitial=accepted.backward;}
       if(atomic)for(const auto & stage:stages)child.AddStage(stage);else child.AddStage(stages[i]);
-      const std::string checkpoint=atomic?"joint_final":"stage_"+std::to_string(i)+":"+stages[i].name;
+      const std::string checkpoint=atomic?"joint_final":(paired?"stage_pair_":"stage_")+std::to_string(i)+":"+stages[i].name;
       Result candidate;std::string failure;
       try{candidate=child.Run();if(!assess(candidate,checkpoint))failure="anatomical criteria rejected "+checkpoint;}
       catch(const std::runtime_error & e){failure=e.what();if(failure.find("SVF rejected:")!=0)throw;}
@@ -267,7 +286,7 @@ private:
         if(settings.quality.continueAfterRejection && !atomic && i+1<count)continue;
         break;
       }
-      if(i && !atomic){candidate.reports.insert(candidate.reports.begin(),accepted.reports.begin(),accepted.reports.end());candidate.fits.insert(candidate.fits.begin(),accepted.fits.begin(),accepted.fits.end());candidate.fallbacks.insert(candidate.fallbacks.begin(),accepted.fallbacks.begin(),accepted.fallbacks.end());}
+      if(i && !atomic){candidate.reports.insert(candidate.reports.begin(),accepted.reports.begin(),accepted.reports.end());candidate.backwardReports.insert(candidate.backwardReports.begin(),accepted.backwardReports.begin(),accepted.backwardReports.end());candidate.fits.insert(candidate.fits.begin(),accepted.fits.begin(),accepted.fits.end());candidate.fallbacks.insert(candidate.fallbacks.begin(),accepted.fallbacks.begin(),accepted.fallbacks.end());}
       accepted=std::move(candidate);haveAccepted=true;
     }
     if(!haveAccepted)throw std::runtime_error("quality rollback: no acceptable transformation");
@@ -279,7 +298,7 @@ private:
   DebugObserver backwardDebug;
   typename TImage::ConstPointer fixed,moving;
   typename LabelImageType::ConstPointer fixedLabels,movingLabels;
-  TransformType::ConstPointer initial;
+  TransformType::ConstPointer initial,backwardInitial;
   BSplineRegularizer::WeightImage::ConstPointer forwardWeights,backwardWeights;
   BSplineRegularizer::LabelImage::ConstPointer forwardLabels,backwardLabels;
   std::vector<PointType> fp,mp;

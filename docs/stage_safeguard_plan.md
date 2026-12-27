@@ -1,7 +1,10 @@
 # Composable stage safeguards and recovery — proposed design
 
-Status: design proposal, 2026-12-27. The settings and actions below are not new
-supported configuration keys. Existing defaults and release gates remain intact.
+Status: staged implementation started, 2026-12-27. See
+[execution and validation tracking](stage_safeguard_execution.md) for implemented
+interfaces, owner commands and pending gates. Most policy settings/actions below
+remain proposals, not supported configuration keys. Existing defaults and release
+gates remain intact.
 
 ## Goal and current foundation
 

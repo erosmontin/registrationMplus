@@ -772,7 +772,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     {
       detail::Object q(r.At("deformation_quality"),r.Path("deformation_quality"));
       auto & s=config.registration.quality;
-      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("rollback",s.rollback);q.Get("reject_optimizer_failures",s.rejectOptimizerFailures);q.Get("preserve_roi_quality",s.preserveROIQuality);q.Get("continue_after_rejection",s.continueAfterRejection);q.Get("roi_quality_tolerance",s.roiQualityTolerance);q.Get("spacing_mm",s.spacingMM);
+      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("rollback",s.rollback);q.Get("checkpoint_scope",s.checkpointScope);q.Get("reject_optimizer_failures",s.rejectOptimizerFailures);q.Get("preserve_roi_quality",s.preserveROIQuality);q.Get("continue_after_rejection",s.continueAfterRejection);q.Get("roi_quality_tolerance",s.roiQualityTolerance);q.Get("spacing_mm",s.spacingMM);
       if(q.Has("tissues"))
       {
         const auto & entries=q.At("tissues");if(!entries.is_object())throw ConfigError("quality tissues must be an object");s.tissues.clear();
@@ -902,6 +902,7 @@ inline void ResolveConfig(Config & config)
   if(config.registration.symmetric) config.registration.bidirectional=true;
   if(!config.registration.backwardStages.empty()) config.registration.bidirectional=true;
   if(!config.outputs.backwardTransform.empty() || !config.outputs.backwardJacobian.empty() || !config.outputs.backwardVelocity.empty() || !config.outputs.backwardDisplacement.empty()) config.registration.bidirectional=true;
+  ValidateCheckpointPlan(config.registration,config.stages);
   if(!config.outputs.inverseTransform.empty() || !config.outputs.inverseDisplacement.empty() || !config.outputs.inverseJacobian.empty()) config.registration.computeInverse=true;
   if((!config.outputs.roundTripFixed.empty() || !config.outputs.roundTripMoving.empty()) &&
      !config.registration.bidirectional && !config.registration.computeInverse)
@@ -921,9 +922,10 @@ inline void ResolveConfig(Config & config)
   {
     s.metric.threads=config.threads;s.metric.seed=config.seed;s.metric.cuda=config.backend=="cuda";
     s.metric.cudaAutomatic=config.backend=="auto";s.metric.cudaOptions=config.gpu;s.metric.cudaHybrid=config.backend=="hybrid";
-    s.metric.ValidateExecution();
+    s.metric.ValidateExecution();ValidateOptimizerCompatibility(s,config.registration.symmetric);
   }
   for(auto & c:config.registration.channels){c.metric.threads=config.threads;c.metric.seed=config.seed;c.metric.cuda=config.backend=="cuda";c.metric.cudaAutomatic=config.backend=="auto";c.metric.cudaHybrid=config.backend=="hybrid";c.metric.cudaOptions=config.gpu;c.metric.ValidateExecution();}
+  for(const auto & s:config.registration.backwardStages)ValidateChannelOptimizerCompatibility(s,config.registration.channels,config.registration.symmetric);
   bool seenBSpline = false;
   for (std::size_t i = 0; i < config.stages.size(); ++i)
   {
@@ -971,7 +973,7 @@ inline Json QualityJson(const DeformationQualitySettings & s)
     {"minimum_dice",c.minimumDice},{"maximum_hd95_mm",c.maximumHD95MM},{"maximum_assd_mm",c.maximumASSDMM},
     {"minimum_volume_ratio",c.minimumVolumeRatio},{"maximum_volume_ratio",c.maximumVolumeRatio},{"maximum_shape_change",c.maximumShapeChange},
     {"minimum_jacobian",c.minimumJacobian},{"maximum_fold_fraction",c.maximumFoldFraction},{"maximum_mean_strain",c.maximumMeanStrain}};
-  return {{"minimum_mapped_fraction",s.minimumMappedFraction},{"minimum_jacobian",s.minimumJacobian},{"maximum_mean_strain",s.maximumMeanStrain},{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"reject_optimizer_failures",s.rejectOptimizerFailures},{"preserve_roi_quality",s.preserveROIQuality},{"continue_after_rejection",s.continueAfterRejection},{"roi_quality_tolerance",s.roiQualityTolerance},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
+  return {{"minimum_mapped_fraction",s.minimumMappedFraction},{"minimum_jacobian",s.minimumJacobian},{"maximum_mean_strain",s.maximumMeanStrain},{"tissues",tissues},{"enabled",s.enabled},{"reject",s.reject},{"rollback",s.rollback},{"reject_optimizer_failures",s.rejectOptimizerFailures},{"preserve_roi_quality",s.preserveROIQuality},{"continue_after_rejection",s.continueAfterRejection},{"checkpoint_scope",s.checkpointScope},{"roi_quality_tolerance",s.roiQualityTolerance},{"spacing_mm",s.spacingMM},{"jacobian_step_mm",s.jacobianStepMM},
     {"maximum_fold_fraction",s.maximumFoldFraction},{"bone_jacobian_floor",s.boneJacobianFloor},
     {"maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction},{"maximum_bone_mean_strain",s.maximumBoneMeanStrain},{"bone_labels",s.boneLabels}};
 }

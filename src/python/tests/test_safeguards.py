@@ -1,0 +1,77 @@
+"""Configuration-only usability checks; requires matching current native extension."""
+import copy
+import unittest
+import mplus
+
+
+class Safeguards(unittest.TestCase):
+    def test_monitor_preserves_request_and_native_defaults(self):
+        request = {'preset': 'similarity+bspline'}
+        original = copy.deepcopy(request)
+        before = mplus.resolve_config(request)
+        result = mplus.configure_safeguards(request, stopping={'mode': 'monitor'})
+        self.assertEqual(request, original)
+        for prior, stage in zip(before['stages'], result['stages']):
+            self.assertEqual(prior['optimizer'], stage['optimizer'])
+            self.assertEqual(prior['metric'], stage['metric'])
+            self.assertTrue(stage['convergence']['enabled'])
+            self.assertFalse(stage['convergence']['early_stop'])
+        self.assertEqual(before['registration'], result['registration'])
+
+    def test_selected_forward_and_backward_stopping(self):
+        stages = [{'name': 'rigid', 'transform': 'rigid'}, {'name': 'deform', 'transform': 'bspline'}]
+        result = mplus.configure_safeguards({'stages': stages, 'backward_stages': stages},
+            stopping={'mode': 'motion', 'minimum_iterations': 12, 'patience': 4, 'motion_mm': .02}, stage_indices=[1])
+        for key in ('stages', 'backward_stages'):
+            self.assertFalse(result[key][0]['convergence']['enabled'])
+            self.assertTrue(result[key][1]['convergence']['early_stop'])
+            self.assertEqual(result[key][1]['convergence']['patience'], 4)
+
+    def test_stage_pairs_and_roi_paths(self):
+        request = {'preset': 'similarity+bspline', 'inputs': {'fixed_labels': 'f.nii', 'moving_labels': 'm.nii'}}
+        result = mplus.configure_safeguards(request, checkpoint_scope='stage_pairs',
+            tissues={'1': {'minimum_dice': .8}}, preserve_roi_quality=True, continue_after_rejection=True)
+        self.assertTrue(result['registration']['bidirectional'])
+        quality = result['registration']['deformation_quality']
+        self.assertEqual(quality['checkpoint_scope'], 'stage_pairs')
+        self.assertTrue(quality['enabled'] and quality['reject'] and quality['rollback'])
+        self.assertEqual(result['inputs']['fixed_labels'], 'f.nii')
+        self.assertEqual(quality['tissues']['1']['minimum_dice'], .8)
+        self.assertNotIn('registration', request)
+
+    def test_explanation_is_serializable_and_scope_is_explicit(self):
+        import json
+        result = mplus.explain_config({'preset': 'similarity+bspline'})
+        json.dumps(result, allow_nan=False)
+        self.assertEqual(result['effective_checkpoint_scope'], 'stages')
+        self.assertFalse(result['rollback_enabled'])
+        self.assertEqual(result['stages'][1]['monitoring_scope'], 'accepted_steps')
+        self.assertEqual(result['stages'][1]['optimizer_settings']['projected_gradient_tolerance'], 1e-5)
+
+    def test_unsupported_motion_rejected_before_execution(self):
+        for request in ({'preset': 'svf'}, {'preset': 'bspline', 'registration': {'symmetric': True}},
+                        {'stages': [{'transform': 'rigid', 'optimizer': {'type': 'lbfgs'}}]}):
+            with self.assertRaisesRegex(Exception, 'early_stop'):
+                mplus.configure_safeguards(request, stopping={'mode': 'motion'})
+
+    def test_invalid_options_do_not_silently_change_settings(self):
+        for stopping in ({'mode': 'lyapunov'}, {'mode': 'motion', 'dice_change': .001},
+                         {'mode': 'motion', 'patience': 1.5}, {'mode': 'monitor', 'probes': True}):
+            with self.assertRaises(ValueError):
+                mplus.configure_safeguards(stopping=stopping)
+        for indices in ([], [True], [-1], [0, 0], [99]):
+            with self.assertRaises(ValueError):
+                mplus.configure_safeguards(stopping={'mode': 'monitor'}, stage_indices=indices)
+
+    def test_incompatible_pairing_rejected(self):
+        request = {'stages': [{'name': 'a', 'transform': 'bspline'}],
+                   'backward_stages': [{'name': 'b', 'transform': 'bspline'}]}
+        with self.assertRaisesRegex(Exception, 'matching.*names'):
+            mplus.configure_safeguards(request, checkpoint_scope='stage_pairs')
+        with self.assertRaisesRegex(Exception, 'independent bidirectional'):
+            mplus.configure_safeguards({'preset': 'bspline', 'registration': {'symmetric': True}},
+                                      checkpoint_scope='stage_pairs')
+
+
+if __name__ == '__main__':
+    unittest.main()

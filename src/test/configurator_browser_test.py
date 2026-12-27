@@ -15,6 +15,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 CHROME = os.environ.get('MPLUS_CHROME') or shutil.which('google-chrome') or shutil.which('chromium')
+if os.environ.get('MPLUS_REQUIRE_BROWSER') == '1' and not CHROME:
+    raise RuntimeError('Browser validation requires Chromium; set MPLUS_CHROME to its executable')
 
 
 class ResultParser(html.parser.HTMLParser):
@@ -47,6 +49,27 @@ def browser_run(page, script):
 
 @unittest.skipUnless(CHROME, 'Chromium-compatible browser is unavailable')
 class BrowserWorkflow(unittest.TestCase):
+    def test_visible_stopping_and_paired_checkpoint_controls(self):
+        result = browser_run(ROOT/'mplus_configurator.html', r'''
+          const check=(x,msg)=>{if(!x)throw Error(msg)};
+          const change=(selector,value)=>{let e=document.querySelector(selector);check(e,'missing '+selector);e.value=value;e.dispatchEvent(new Event('change',{bubbles:true}))};
+          change('[data-stopping-mode="2"]','monitor');
+          check(config.stages[2].convergence.enabled&&!config.stages[2].convergence.early_stop,'monitor changes stopping');
+          change('[data-stopping-mode="2"]','motion');
+          check(config.stages[2].convergence.early_stop,'motion not enabled');
+          check(document.querySelector('[data-nested="convergence.motion_mm"]'),'motion threshold absent');
+          change('[data-global="registration.deformation_quality.checkpoint_scope"]','stage_pairs');
+          check(config.registration.bidirectional&&config.registration.deformation_quality.rollback,'paired rollback not enabled');
+          check(safetyIssues().length===0,'valid stage-pair policy flagged');
+          config.backward_stages=clone(config.stages);config.backward_stages[0].name='wrong';render();
+          check(safetyIssues().some(x=>x.includes('matching unique stage names')),'bad pairing not explained');
+          delete config.backward_stages;config.registration.symmetric=true;render();
+          check(document.querySelector('[data-stopping-mode="2"] option[value="motion"]').disabled,'unsupported motion offered');
+          check(safetyIssues().some(x=>x.includes('independent')),'joint restriction missing');
+          return {status:'passed'};
+        ''')
+        self.assertEqual(result['status'], 'passed')
+
     def test_calibration_request_commands_and_metric_controls(self):
         result = browser_run(ROOT/'mplus_configurator.html', r'''
           const check=(x,msg)=>{if(!x)throw Error(msg)};

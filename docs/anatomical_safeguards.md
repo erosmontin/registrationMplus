@@ -4,7 +4,23 @@ Existing tissue Dice, ASSD/HD95, volume, shape, strain, mapped coverage and samp
 Jacobian checks remain the acceptance mechanism. Thresholds and explicit registration
 defaults are unchanged. Quality reports now distinguish `deformation_quality` (all
 attempts, including rejection) from `returned_deformation_quality` (the exact returned
-checkpoint). Joint forward/backward states are accepted or rolled back atomically.
+checkpoint). Forward/backward states are accepted or rolled back atomically.
+
+Current-source independent bidirectional registration additionally accepts
+`checkpoint_scope: "stage_pairs"` under `registration.deformation_quality` with
+enabled/reject/rollback true. Each matched stage pair is committed only if both
+directions pass. Later stages start from both exact accepted maps; the backward
+map is not replaced by an inverse of the accepted forward map. Explicit backward
+plans require equal lengths and matching unique nonempty names in the same order.
+Omit backward stages to reuse the forward plan with direction-correct landmark
+correspondences. Spatial regularization priors still require separate spaces.
+
+The default `checkpoint_scope: "pipeline"` retains whole-pipeline bidirectional
+rollback and existing per-stage unidirectional rollback. Symmetric joint runs
+remain whole-pipeline atomic and reject `stage_pairs`. Current-source native
+paired-checkpoint tests and combined CPU/GPU acceptance are pending the owner
+handoff; rebuild the CLI and Python extension before use. See
+[implementation tracking](stage_safeguard_execution.md).
 
 Two optional quality settings consolidate automatic safeguards:
 
@@ -36,8 +52,11 @@ optimizer parameters or quality thresholds are tuned to make it pass.
 a rejected stage is recorded and discarded; the next stage starts from the last
 accepted complete transformation. Later stages still undergo the same quality
 checks and may also be rejected. No rejected transformation is used as input.
-Symmetric/bidirectional registration is assessed as one atomic joint operation and
-cannot skip individual stages. Initialization must pass or the run still fails.
+Symmetric registration and default bidirectional registration are assessed as one
+atomic operation and cannot skip individual stages. With independent bidirectional
+`checkpoint_scope: "stage_pairs"`, continuation skips the rejected pair and uses
+both accepted directional maps for the next pair. A failed attempt with no
+acceptable checkpoint still fails instead of returning an unacceptable map.
 Unexpected exceptions remain errors; this option only covers existing quality or
 optimizer rejection and guarded SVF failures. The option does not retry an
 optimizer or guarantee a B-spline result.

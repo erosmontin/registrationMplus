@@ -49,6 +49,16 @@ def cases():
     yield 'roi_dice', {'inputs': {'fixed_labels': 'fixed_roi.nii.gz', 'moving_labels': 'moving_roi.nii.gz'},
         'stages': [{'transform': 'rigid', 'metric': {'mi': {'weight': 0}, 'dice': {'weight': 1}}}]}, True
     yield 'bidirectional', {'preset': 'similarity+bspline', 'registration': {'bidirectional': True}}, True
+    yield 'paired_checkpoints', {'preset': 'similarity+bspline', 'registration': {'bidirectional': True,
+        'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True, 'checkpoint_scope': 'stage_pairs'}}}, True
+    yield 'paired_checkpoints_require_direction', {'preset': 'bspline', 'registration': {
+        'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True, 'checkpoint_scope': 'stage_pairs'}}}, False
+    yield 'joint_checkpoints_not_stage_pairs', {'preset': 'bspline', 'registration': {'symmetric': True,
+        'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True, 'checkpoint_scope': 'stage_pairs'}}}, False
+    yield 'motion_stopping', {'stages': [{'transform': 'bspline',
+        'convergence': {'enabled': True, 'early_stop': True}}]}, True
+    yield 'invalid_backward_stopping', {'stages': [{'transform': 'rigid'}], 'backward_stages': [
+        {'transform': 'rigid', 'optimizer': {'type': 'lbfgs'}, 'convergence': {'enabled': True, 'early_stop': True}}]}, False
     yield 'symmetric_svf', {'preset': 'svf', 'registration': {'symmetric': True}}, True
     yield 'secondary_channel', {'stages': [{'transform': 'rigid'}], 'channels': [
         {'name': 'secondary', 'fixed': 'fixed_secondary.nii.gz', 'moving': 'moving_secondary.nii.gz',
@@ -75,7 +85,8 @@ def main():
         native = importlib.import_module('mplus._mplus')
         report['package'] = {'path': module.__file__, 'version': module.__version__,
             'native_sha256': digest(native.__file__), 'wrapper_sha256': digest(module.__file__),
-            'calibration_sha256': digest(importlib.import_module('mplus.calibration').__file__)}
+            'calibration_sha256': digest(importlib.import_module('mplus.calibration').__file__),
+            'safeguards_sha256': digest(importlib.import_module('mplus.safeguards').__file__)}
         with tempfile.TemporaryDirectory(prefix='mplus-interface-audit-') as temporary:
             request = Path(temporary)/'config.json'
             for name, configuration, valid in cases():
