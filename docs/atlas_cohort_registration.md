@@ -1,5 +1,11 @@
 # Atlas water-only registration to patients and controls
 
+For the optional final 15 mm stage and a fine-only continuation of the completed
+Oxford result, see [coarse-to-fine refinement](bspline_fine_refinement.md).
+The existing `atlas_to_dixon_2mm_v1` batch is unchanged. The new four-stage batch
+is `runs/atlas_to_dixon_2mm_grid15_v2`; do not run both on the same subjects merely
+to update configuration, and do not repeat already completed stages unnecessarily.
+
 `run_atlas_cohort.py` prepares an owner-run batch using the native Mplus CLI.
 It registers the atlas `wo.nii` to each selected Dixon subject's `data/wo.nii`,
 separately for left and right hips. Defaults target
@@ -91,6 +97,9 @@ From the repository root:
 # One finer-resolution patient, both hips; prepare only.
 python run_atlas_cohort.py --subjects P08-1 --spacing-mm 1 --out runs/atlas_P08_1mm
 
+# Add a 15 mm B-spline after the default 30 mm stage (prepare only).
+python run_atlas_cohort.py --fine-grid-mm 15 --out runs/atlas_coarse_fine
+
 # Controls only, right hip, longer B-spline budget.
 python run_atlas_cohort.py --group controls --sides R --bspline-iterations 40 --bspline-evaluations 100 --out runs/atlas_controls_R
 
@@ -112,6 +121,8 @@ Common defaults:
 | --- | ---: | --- |
 | `--spacing-mm` | 2 | Working spacing floor, mm; native outputs retained |
 | `--grid-mm` | 30 | B-spline physical knot spacing, mm |
+| `--fine-grid-mm` | disabled | Optional final grid, e.g. 15 mm; must be smaller than the coarse grid |
+| `--fine-iterations` / `--fine-evaluations` | 20 / 60 | Fine stage caps; runs only at the finest working image level |
 | `--sampling` | 0.1 | MI/label sample fraction, with minimum 2,000 samples |
 | `--label-weight` | 0.2 | Label-distance contribution relative to MI weight 1 |
 | `--bending` | 500 | Existing bending penalty strength, not a calibrated tissue stiffness |

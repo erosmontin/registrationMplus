@@ -60,11 +60,19 @@ def default_template(args):
                'levels': levels, 'metric': metric,
                'optimizer': {'type': 'rsgd', 'scales': 'physical_shift', 'iterations': args.linear_iterations}}
               for kind in ('rigid', 'similarity')]
-    stages.append({'name': 'bspline_30mm', 'transform': 'bspline', 'initializer': 'approximate',
+    stages.append({'name': f'bspline_{args.grid_mm:g}mm', 'transform': 'bspline', 'initializer': 'approximate',
                    'grid': {'geometry': 'exact_spacing', 'spacing_mm': args.grid_mm, 'border_knots': 1},
                    'levels': levels, 'metric': metric, 'regularization': {'bending': args.bending},
                    'optimizer': {'type': 'lbfgsb', 'iterations': args.bspline_iterations,
                                  'evaluations': args.bspline_evaluations}})
+    if args.fine_grid_mm is not None:
+        fine = copy.deepcopy(stages[-1])
+        fine.update(name=f'bspline_{args.fine_grid_mm:g}mm',
+                    levels=[{'shrink': 1, 'smoothing_mm': 0}])
+        # Absorb the whole accepted map, including a linear fallback if needed.
+        fine['grid']['spacing_mm'] = args.fine_grid_mm
+        fine['optimizer'].update(iterations=args.fine_iterations, evaluations=args.fine_evaluations)
+        stages.append(fine)
     return {'schema': 'mplus.config', 'version': 1, 'backend': 'cpu', 'stages': stages,
             'registration': {'initialization': {'strategy': 'auto'},
                 'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True,
@@ -113,6 +121,8 @@ def prepare(args):
     if not binary.is_file():
         raise ValueError('Mplus executable is missing; supply --mplus /path/to/mplus')
     template = json.loads(args.config.read_text()) if args.config else default_template(args)
+    if args.config and args.fine_grid_mm is not None:
+        raise ValueError('With --config, add the fine stage in that JSON; --fine-grid-mm applies to built-in stages')
     if not isinstance(template, dict) or not template.get('stages'):
         raise ValueError('Configuration must contain a nonempty stages array')
     out = args.out.resolve()
@@ -452,6 +462,9 @@ def main():
     p.add_argument('--config', type=Path, help='Expert JSON from HTML; inputs/outputs/threads/seed are assigned per job; shared additional channels are rejected')
     p.add_argument('--spacing-mm', type=float, default=2, help='Working spacing floor in mm; never upsamples an input axis')
     p.add_argument('--grid-mm', type=float, default=30)
+    p.add_argument('--fine-grid-mm', type=float, help='Append a finer B-spline, e.g. 15 mm after 30 mm; disabled by default')
+    p.add_argument('--fine-iterations', type=int, default=20)
+    p.add_argument('--fine-evaluations', type=int, default=60)
     p.add_argument('--sampling', type=float, default=.1)
     p.add_argument('--label-weight', type=float, default=.2)
     p.add_argument('--bending', type=float, default=500)
@@ -475,6 +488,8 @@ def main():
         p.error('Numeric settings must be finite')
     if min(args.spacing_mm, args.grid_mm, args.threads, args.timeout_seconds, args.linear_iterations, args.bspline_iterations, args.bspline_evaluations) <= 0 or not 0 < args.sampling <= 1 or min(args.label_weight, args.bending, args.seed) < 0:
         p.error('Require positive spacing, counts and budgets; sampling (0,1]; nonnegative weights/seed')
+    if args.fine_grid_mm is not None and (not math.isfinite(args.fine_grid_mm) or not 0 < args.fine_grid_mm < args.grid_mm or min(args.fine_iterations, args.fine_evaluations) <= 0):
+        p.error('--fine-grid-mm must be positive and smaller than --grid-mm, with positive fine budgets')
     prepare(args)
     return 0
 

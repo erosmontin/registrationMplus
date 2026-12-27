@@ -75,6 +75,24 @@ class AtlasCohortTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'initial inputs'):
             batch.job_config({'inputs': {'initial_transform': 'subject1.tfm'}}, Path('/jobs/x'), {}, args)
 
+    def test_fine_stage_keeps_metrics_regularization_and_global_safeguards(self):
+        args = SimpleNamespace(sampling=.1, label_weight=.2, grid_mm=30, bending=500,
+            linear_iterations=20, bspline_iterations=15, bspline_evaluations=45,
+            fine_grid_mm=None, fine_iterations=20, fine_evaluations=60)
+        original = batch.default_template(args)
+        args.fine_grid_mm = 15
+        fine = batch.default_template(args)
+        self.assertEqual(fine['stages'][:-1], original['stages'])
+        self.assertEqual(fine['registration'], original['registration'])
+        last, coarse = fine['stages'][-1], fine['stages'][-2]
+        self.assertEqual(last['grid']['spacing_mm'], 15)
+        self.assertEqual(last['initializer'], 'approximate')
+        self.assertEqual(last['levels'], [{'shrink': 1, 'smoothing_mm': 0}])
+        self.assertEqual(last['metric'], coarse['metric'])
+        self.assertEqual(last['regularization'], coarse['regularization'])
+        self.assertIsNot(last['metric'], coarse['metric'])
+        self.assertEqual(len({s['name'] for s in fine['stages']}), 4)
+
     @unittest.skipUnless(batch.DEFAULT_BINARY.is_file(), 'Needs the existing verified native CPU CLI')
     def test_tiny_native_identity_workflow_exports_four_labels_and_resumes(self):
         with tempfile.TemporaryDirectory() as tmp:

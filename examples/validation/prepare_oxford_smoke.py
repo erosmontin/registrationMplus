@@ -46,7 +46,26 @@ def prepare(args):
             raise ValueError('Frozen cache fingerprint differs: ' + str(p))
         inputs[key] = str(p)
     initial = None
-    if args.initialization == 'cached-coarse':
+    parent_fingerprints = []
+    if args.refine_from:
+        parent = args.refine_from.resolve()
+        parent_manifest = json.loads((parent / 'manifest.json').read_text())
+        parent_status = json.loads((parent / 'status.json').read_text())
+        parent_config = json.loads((parent / 'config.json').read_text())
+        if parent_manifest['inputs'] != inputs or parent_status['jobs']['registration']['state'] != 'completed':
+            raise ValueError('Fine continuation requires a completed registration of the identical cached inputs')
+        initial = Path(parent_config['outputs']['transform'])
+        expected = parent_status['jobs']['registration']['artifacts'].get(str(initial))
+        if not expected or digest(initial) != expected:
+            raise ValueError('Parent transform fingerprint differs or is missing')
+        previous_grid = parent_config['stages'][-1].get('grid', {}).get('spacing_mm', 0)
+        if not isinstance(previous_grid, (float, int)) or not 0 < args.fine_grid_mm < previous_grid:
+            raise ValueError('Fine continuation grid must be smaller than the previous final grid')
+        for name, expected in parent_manifest['sha256'].items():
+            if digest(name) != expected:
+                raise ValueError('Parent frozen file differs: ' + name)
+        parent_fingerprints = [parent / name for name in ('manifest.json', 'status.json', 'config.json')]
+    elif args.initialization == 'cached-coarse':
         initial = Path(record['historical']['rigid'])
         initial = initial.resolve() if initial.is_absolute() else (cache.parent / initial).resolve()
         if digest(initial) != meta['files'][str(initial)]['sha256']:
@@ -58,10 +77,16 @@ def prepare(args):
         for name, expected in old_manifest['sha256'].items():
             if digest(name) != expected:
                 raise ValueError('Previous handoff fingerprint differs: ' + name)
-        old_files = {str(p.relative_to(previous / 'source/src')): digest(p)
-                     for p in (previous / 'source/src').rglob('*') if p.is_file()}
-        new_files = {str(p.relative_to(repo / 'src')): digest(p)
-                     for p in (repo / 'src').rglob('*') if p.is_file()}
+        # These gates build native targets with Python OFF. Python tests under
+        # src/test are not compilation inputs; CMake and all native files must match.
+        configure = json.loads((previous / 'status.json').read_text())['jobs']['configure']['command']
+        if '-DMPLUS_BUILD_PYTHON=OFF' not in configure:
+            raise ValueError('Native-only build reuse requires a prior Python-OFF configuration')
+        def native_files(directory):
+            return {str(p.relative_to(directory)): digest(p) for p in directory.rglob('*')
+                    if p.is_file() and not (p.suffix == '.py' and p.parent == directory / 'test')}
+        old_files = native_files(previous / 'source/src')
+        new_files = native_files(repo / 'src')
         if old_files != new_files or old_manifest['itk_dir'] != str(args.itk_dir.resolve()):
             raise ValueError('Build reuse requires identical native source and ITK configuration')
         old_status = json.loads((previous / 'status.json').read_text())
@@ -100,6 +125,11 @@ def prepare(args):
                    'grid': {'geometry': 'exact_spacing', 'spacing_mm': 30, 'border_knots': 1},
                    'regularization': {'bending': 500},
                    'optimizer': {'type': 'lbfgsb', 'iterations': 15, 'evaluations': 45}})
+    if args.refine_from:
+        stages = [stages[-1]]
+        stages[0].update(name=f'bspline_{args.fine_grid_mm:g}mm', levels=[{'shrink': 1, 'smoothing_mm': 0}])
+        stages[0]['grid']['spacing_mm'] = args.fine_grid_mm
+        stages[0]['optimizer'].update(iterations=args.fine_iterations, evaluations=args.fine_evaluations)
     config = {'schema': 'mplus.config', 'version': 1, 'backend': 'cpu', 'threads': 4, 'seed': 42,
               'inputs': {'fixed': inputs['fixed'], 'moving': inputs['moving'],
                          'fixed_labels': inputs['fixed_guide'], 'moving_labels': inputs['moving_guide']},
@@ -125,6 +155,7 @@ def prepare(args):
              *map(Path, inputs.values())]
     if initial:
         paths.append(initial)
+    paths.extend(parent_fingerprints)
     if reused:
         paths.extend([previous / 'manifest.json', previous / 'status.json'])
         for entry in reused['verified_jobs'].values():
@@ -134,7 +165,8 @@ def prepare(args):
           'commit': subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip(),
           'hostname': socket.gethostname(), 'platform': platform.platform(), 'python': sys.executable,
           'itk_dir': str(itk.parent), 'inputs': inputs, 'sha256': fingerprints,
-          'initialization': args.initialization, 'reuse_build': reused,
+          'initialization': 'previous_saved_map' if args.refine_from else args.initialization, 'reuse_build': reused,
+          'refine_from': str(args.refine_from.resolve()) if args.refine_from else None,
           'quality_scope': 'Guidance labels participate in fitting and are not independent ground truth'})
     print(f'Prepared only. Run after other validation jobs finish:\n{sys.executable} {out / "run.py"} --execute')
 
@@ -268,6 +300,10 @@ if __name__ == '__main__':
                         help='Oxford refinement defaults to the frozen historical coarse map; roi requests from-scratch ROI screening')
     parser.add_argument('--reuse-build-from', type=Path,
                         help='Reuse completed native gates only after identical-source and artifact verification')
+    parser.add_argument('--refine-from', type=Path, help='Completed Oxford handoff: run only one fine B-spline from its saved map')
+    parser.add_argument('--fine-grid-mm', type=float, default=15)
+    parser.add_argument('--fine-iterations', type=int, default=20)
+    parser.add_argument('--fine-evaluations', type=int, default=60)
     args = parser.parse_args()
     if args.execute:
         if Path(__file__).name != 'run.py':
@@ -276,4 +312,7 @@ if __name__ == '__main__':
     else:
         if args.out is None:
             parser.error('--out is required for preparation')
+        import math
+        if not math.isfinite(args.fine_grid_mm) or args.fine_grid_mm <= 0 or min(args.fine_iterations, args.fine_evaluations) <= 0:
+            parser.error('Fine grid and optimizer budgets must be positive and finite')
         prepare(args)

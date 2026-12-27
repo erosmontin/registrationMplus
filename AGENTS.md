@@ -1,5 +1,17 @@
 # Mplus v2.1 development instructions
 
+### Fine B-spline requested / prepared — 2026-12-27
+
+Owner requested a finer stage after 30 mm. Optional cohort `--fine-grid-mm 15`
+adds a finest-level B-spline with 20/60 iteration/evaluation caps and unchanged
+metrics/regularization/guards. Fine-only Oxford handoff
+`build-v21-validation/oxford-ft1025-fine15-03` starts from the saved accepted map
+and reuses the native build; no successful stages/tests repeated. New full cohort
+configuration lives at `runs/atlas_to_dixon_2mm_grid15_v2`; old batches are intact.
+Preparation hashes/JSON checks and one targeted builder test pass. No patient
+registration launched. Review owner results; prefer affected-only fine continuation
+over repeating completed pipelines. See `docs/bspline_fine_refinement.md`.
+
 ### Owner requested atlas-to-patient/control batch script — 2026-12-27
 
 `run_atlas_cohort.py` now prepares a frozen, resumable Dixon cohort wrapper. The

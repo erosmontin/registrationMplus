@@ -1,5 +1,18 @@
 # Mplus v2.1 development roadmap
 
+### Optional 15 mm final B-spline / fine-only handoff — 2026-12-27
+
+Owner requested finer local refinement. Added cohort `--fine-grid-mm` and separate
+fine budgets, keeping existing defaults/frozen batches and all safeguards. Added
+HTML/Python-compatible stage example and a fine-only Oxford continuation from the
+accepted saved 30 mm map, with verified native build reuse. New source changes
+are wrappers/config/docs only; no engine rebuild or registration launched.
+Targeted configuration check and both JSON dry runs pass; Oxford 308 and new
+130-job cohort 133 frozen hashes match. See `docs/bspline_fine_refinement.md` for
+the owner command and separate image/grid resolution, approximation and fallback
+limits. Run only affected refinement before considering another full pipeline;
+no precision improvement or release acceptance until saved results are reviewed.
+
 ### Atlas-to-Dixon cohort script prepared — 2026-12-27
 
 Owner requested atlas `wo` registration to each patient/control. Added a resumable
