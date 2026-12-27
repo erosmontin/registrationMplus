@@ -1,5 +1,33 @@
 # Mplus v2.1 development roadmap
 
+### Owner anatomical scope and ITK 5 reuse — 2026-12-27
+
+Owner requested one expert configuration layer plus guided task profiles, PRR,
+locally rigid deformation, polyrigid/polyaffine and articulated models before
+declaring the intended feature set complete. Track these as requested anatomical
+candidate milestones rather than silently treating their earlier post-release
+classification below as final. They are not implemented/accepted by this entry.
+Retain all existing numerical, useful real-data recovery, resource, installation
+and usability gates. Prefer maintained ITK 5 facilities and reviewed optional
+packages; do not rewrite available algorithms without a demonstrated missing piece.
+
+Reviewed the vector-valued optimizer question: the current consistent scalar
+multi-metric objective is appropriate for nonrigid line searches.
+`MultipleValuedNonLinearOptimizer` is not a replacement based on the number of
+metrics, and `ObjectToObjectMultiMetricv4` changes derivative combination semantics.
+Identified Polaffini and elastix rigidity components as evaluation candidates,
+not integrated features. Keep the active `stage-safeguards-02` source fingerprint
+unchanged while owner compilation runs; this pass updates documentation only.
+See `docs/anatomical_registration_and_itk5_plan.md` for evidence, interface contract,
+dependency review, implementation order and affected-only data acceptance.
+
+Integrity follow-up: 250/258 source fingerprints match the owner manifest; eight
+differ from committed HEAD with no working-tree source edits. Exact-current-source
+runtime acceptance is blocked by provenance, independently of eventual test results.
+Preserve the existing batch; reconcile sources/artifacts before preparing a fresh
+owner-controlled validation output. This documentation pass launches nothing.
+
+
 ### Optimizer catalog and repeated linear corrections — 2026-12-27
 
 User requested ITK optimizer coverage and repeated transform stages. Added eight

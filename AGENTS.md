@@ -1,5 +1,25 @@
 # Mplus v2.1 development instructions
 
+### Owner anatomical direction / active validation — 2026-12-27
+
+Owner requested guided and expert configuration over one shared implementation,
+PRR/local rigidity/polyrigid-articulated extensions, reviewed ITK 5/package reuse
+and data-based release gates. See `docs/anatomical_registration_and_itk5_plan.md`.
+These are requested milestones, not completed functionality. The vector-valued
+optimizer base does not replace the scalar weighted objective. At the read-only
+status check the owner `stage-safeguards-02` batch was compiling; preserve its
+fingerprinted sources/UI/scripts. This pass changes docs only. Do not launch/poll
+owner jobs or install/downgrade dependencies in the active environment. Review
+saved results when the owner supplies completion/failure, then continue affected
+implementation and validation. Earlier post-release scope is superseded where
+the owner explicitly requested the new anatomical candidate milestones.
+
+Final integrity review found 250/258 manifest source hashes match; eight differ
+from HEAD, while each affected working file equals HEAD. This docs-only pass did
+not change them. Do not accept `stage-safeguards-02` as exact-current-source evidence
+or infer which revision each artifact used. Preserve its records; reconcile the
+fingerprint mismatch before a new owner-controlled validation output is prepared.
+
 ### Optimizer/sequence expansion — 2026-12-27
 
 User authorized additional ITK optimizers and repeated stage handoff. Eight linear

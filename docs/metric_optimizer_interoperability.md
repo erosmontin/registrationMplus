@@ -1,5 +1,10 @@
 # Final metric and optimizer interoperability audit (RC-O)
 
+For the later `MultipleValuedNonLinearOptimizer` question, ITK 5 migration
+boundaries and anatomical provider review, see the
+[anatomical registration plan](anatomical_registration_and_itk5_plan.md).
+Multiple scalar metric terms do not require a vector-valued optimizer interface.
+
 The v2.1 defaults remain unchanged: linear RSGD, nonrigid LBFGSB,
 `weighted_sum`, independent historical derivative weights, no balancing, and
 legacy NC/label spatial derivatives. v2.0 is preserved. This owner-authorized

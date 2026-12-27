@@ -15,6 +15,11 @@ The later [optimizer/sequence expansion](optimizer_and_sequence_expansion.md) is
 also pending native runtime acceptance. Its updated owner handoff uses the `-02`
 output directory; historical checks below do not validate the added algorithms.
 
+The subsequent [anatomical registration plan](anatomical_registration_and_itk5_plan.md)
+records the owner's requested guided/expert interfaces and PRR, local-rigidity,
+polyrigid/polyaffine and articulated milestones. These remain design/provider
+evaluation work; the existing release gates below remain open.
+
 ## Current evidence and remaining gates
 
 | Area | Evidence from this pass | Remaining acceptance |
