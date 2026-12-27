@@ -1,0 +1,136 @@
+{
+  "schema": "mplus.owner_review.v1",
+  "date": "2026-12-27",
+  "case": "FT1025",
+  "batch": "build-v21-validation/oxford-ft1025-02",
+  "status": "scoped_cpu_coarse_map_refinement_pass_with_limitations",
+  "registration_repeated_during_review": false,
+  "source_fingerprint_count": 304,
+  "source_fingerprint_mismatches": 0,
+  "completed_artifact_fingerprints_checked": 8,
+  "artifact_fingerprint_mismatches": 0,
+  "backend": "cpu",
+  "resolution_mm": 2,
+  "initialization": "frozen historical coarse similarity; not from scratch",
+  "guidance_dice": {
+    "1": {
+      "before_identity": 0.04866100587851078,
+      "coarse_input_map": 0.6091374379045612,
+      "returned_map": 0.6665664235771747
+    },
+    "2": {
+      "before_identity": 0.1652695707938253,
+      "coarse_input_map": 0.6609195402298851,
+      "returned_map": 0.7199967531149803
+    }
+  },
+  "jacobian_saved_grid": {
+    "minimum": 0.7925463357144786,
+    "finite_fraction": 1.0,
+    "nonpositive_fraction_all_nodes": 0.0
+  },
+  "accepted_checkpoints": [
+    {
+      "checkpoint": "initialization",
+      "accepted": true,
+      "dice": {
+        "1": 0.6091374379045612,
+        "2": 0.6609195402298851
+      },
+      "assd_mm": {
+        "1": 5.650277152095306,
+        "2": 7.32256874519236
+      },
+      "hd95_mm": {
+        "1": 28.0,
+        "2": 38.0
+      }
+    },
+    {
+      "checkpoint": "stage_0:rigid",
+      "accepted": true,
+      "dice": {
+        "1": 0.621284973308598,
+        "2": 0.6748722316865418
+      },
+      "assd_mm": {
+        "1": 5.533847930431666,
+        "2": 7.107959059658207
+      },
+      "hd95_mm": {
+        "1": 28.0,
+        "2": 38.0
+      }
+    },
+    {
+      "checkpoint": "stage_1:similarity",
+      "accepted": true,
+      "dice": {
+        "1": 0.6355525566051882,
+        "2": 0.6752715654952076
+      },
+      "assd_mm": {
+        "1": 5.363748420677209,
+        "2": 7.1137913977864065
+      },
+      "hd95_mm": {
+        "1": 27.20294189453125,
+        "2": 38.0
+      }
+    },
+    {
+      "checkpoint": "stage_2:bspline_30mm",
+      "accepted": true,
+      "dice": {
+        "1": 0.6665664235771747,
+        "2": 0.7199967531149803
+      },
+      "assd_mm": {
+        "1": 4.652685952607457,
+        "2": 6.072433394824018
+      },
+      "hd95_mm": {
+        "1": 26.0,
+        "2": 35.66510772705078
+      }
+    }
+  ],
+  "fallbacks": [],
+  "returned_checkpoint": "stage_2:bspline_30mm",
+  "registration_and_output_seconds": 7.603521081036888,
+  "peak_rss_kib": 114636,
+  "termination_vs_saved_map_max_error_mm_27_probes": 0,
+  "returned_vs_coarse_map_rms_mm_27_probes": 6.171578170621611,
+  "saved_labels_replay_exact": true,
+  "stopping": {
+    "linear": "step below minimum",
+    "bspline": "native iteration cap at both levels; no convergence claim",
+    "configured_bspline_iterations": 15,
+    "reported_bspline_iterations_per_level": [
+      16,
+      16
+    ]
+  },
+  "history": {
+    "status": "incomplete",
+    "records": 28,
+    "rendered_records_per_axis": 18,
+    "omitted_intermediate_records": 10,
+    "termination_replayable": true
+  },
+  "visual_review": {
+    "native_panels": "moving image too dark with shared fixed-derived window",
+    "supplemental_html": "build-v21-validation/oxford-ft1025-02/review/report.html",
+    "supplemental_png": "build-v21-validation/oxford-ft1025-02/review/contrast_review.png",
+    "display_only": "separate nonzero 1st-99th percentile fixed and registered windows; central image-index slices",
+    "remaining_findings": "ROI disagreement and incomplete moving-image coverage remain visible"
+  },
+  "release_gates": {
+    "full_resolution": false,
+    "independent_accuracy": false,
+    "from_scratch_roi_initialization": false,
+    "gpu_or_symmetric": false,
+    "planned_anatomical_providers": false,
+    "release_accepted": false
+  }
+}

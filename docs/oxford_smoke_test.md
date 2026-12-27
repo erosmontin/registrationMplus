@@ -1,5 +1,11 @@
 # FT1025 Oxford CPU smoke test
 
+The owner has completed `-02`. See the
+[saved-result review](oxford_smoke_owner_review.md) before scheduling any new work.
+All three stages were accepted, with improved guidance scores and no sampled
+folding; iteration-cap, history-budget, display and accuracy limitations remain.
+Do not rerun this completed registration for visual changes.
+
 Updated 2026-12-27. The first owner attempt stopped during required ROI
 initialization before the requested stages. The corrected **coarse-map refinement**
 handoff is `build-v21-validation/oxford-ft1025-02`. Run:

@@ -1,5 +1,19 @@
 # Mplus v2.1 development roadmap
 
+### Oxford owner refinement completed / scoped pass — 2026-12-27
+
+`oxford-ft1025-02` completed: all 304 frozen fingerprints and eight artifact hashes
+match. Rigid, similarity and final B-spline accepted without fallback; guidance
+Dice improves 0.6091/0.6609 → 0.6666/0.7200, saved-grid minimum J 0.792546 with zero
+nonpositive samples. Saved labels replay exactly and the termination map matches
+the saved result at 27 probes. CPU registration/output time 7.60 s, peak RSS
+111.95 MiB. This is a scoped 2 mm coarse-map refinement pass, not independent
+accuracy or release acceptance. Both B-spline levels hit iteration caps. History
+omits ten intermediate states but retains the final map; shared display scaling
+makes native moving panels dark. Supplemental contrast-aware review uses existing
+artifacts only. See `docs/oxford_smoke_owner_review.md`; next debug work should reuse
+these artifacts for separate display windows and budget handling. No patient reruns.
+
 ### Oxford initialization failure reviewed / refinement handoff — 2026-12-27
 
 Owner `oxford-ft1025-01` built successfully and passed both selected native tests.

@@ -1,5 +1,17 @@
 # Mplus v2.1 development instructions
 
+### Oxford owner refinement reviewed — 2026-12-27
+
+`oxford-ft1025-02` completed and all frozen/artifact hashes match. All stages accepted
+and the returned B-spline improves guidance Dice to 0.6666/0.7200 with zero saved-grid
+fold samples. This is a scoped 2 mm CPU coarse-map refinement pass; no independent
+accuracy/full-resolution/release acceptance. Both B-spline levels hit their cap.
+History lacks ten intermediate states; final checkpoint/replay is intact. Shared
+image windowing makes the moving image dark; a supplemental local HTML/PNG review
+uses separate display windows without changing artifacts. Reuse saved maps/history
+for next debug-window/budget work; do not repeat the registration or passed tests.
+See `docs/oxford_smoke_owner_review.md` and structured validation evidence.
+
 ### Oxford owner failure reviewed / corrected handoff — 2026-12-27
 
 Owner `oxford-ft1025-01` passed build and the two selected native tests, then failed
