@@ -185,8 +185,21 @@ def _merge(config, preset, threads, seed) -> dict:
 
 def resolve_config(config=None, *, preset: Optional[str] = None, threads: Optional[int] = None,
                    seed: Optional[int] = None, labels: bool = False) -> dict:
-    """Validate a configuration and return it with all defaults filled in."""
-    return json.loads(_mplus.resolve_config(json.dumps(_merge(config, preset, threads, seed)), labels))
+    """Validate and fill defaults, preserving paired ROI file references.
+
+    No image files are read. ``labels=True`` instead validates an in-memory ROI
+    request, as before; the returned configuration then has no ROI file paths.
+    """
+    request = _merge(config, preset, threads, seed)
+    inputs = request.get('inputs', {})
+    paths = {key: inputs.get(key) for key in ('fixed_labels', 'moving_labels')}
+    file_labels = not labels and any(paths.values())
+    if file_labels and not all(paths.values()):
+        raise ValueError('configuration requires paired label paths')
+    resolved = json.loads(_mplus.resolve_config(json.dumps(request), labels or file_labels))
+    if file_labels:
+        resolved['inputs'].update(paths)
+    return resolved
 
 
 def register(fixed, moving, config=None, *, preset: Optional[str] = None, threads: Optional[int] = None,
@@ -197,8 +210,9 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
     """Register ``moving`` to ``fixed``; the returned transform maps fixed to moving points.
 
     ``config`` is an ``mplus.config`` v1 dict or JSON file (as used by ``mplus register -c``);
-    its input/output file entries are ignored except ``inputs.initial_transform`` and
-    ``inputs.initial_landmarks``.
+    Primary images come from the arguments. Paired ROI paths in ``inputs`` are
+    loaded when neither ROI argument is supplied. Initial transform/landmark and
+    channel/prior paths are honored; output paths are not written automatically.
 
     ``initial`` is any fixed-to-moving transform (linear, B-spline, composite or
     :func:`displacement_transform`). ``landmarks`` is a pair ``(fixed_points, moving_points)`` of
@@ -264,7 +278,7 @@ def register(fixed, moving, config=None, *, preset: Optional[str] = None, thread
         kwargs['channel_arrays'] = arrays
     if fixed_labels is not None:
         fl, ml = _image(fixed_labels), _image(moving_labels)
-        kwargs = dict(fixed_labels=_labels(fl), fixed_labels_geometry=fl.geometry,
+        kwargs.update(fixed_labels=_labels(fl), fixed_labels_geometry=fl.geometry,
                       moving_labels=_labels(ml), moving_labels_geometry=ml.geometry)
     if regularization_weights is not None:
         rw = _image(regularization_weights)

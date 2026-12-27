@@ -75,7 +75,11 @@ def _explicit_primary_guidance(configuration):
     if q.get('tissues') or q.get('maximum_bone_compressed_fraction',1)<1 or q.get('maximum_bone_mean_strain',1e30)<1e30:return True
     for stage in configuration.get('stages',[])+configuration.get('backward_stages',[]):
         metric=stage.get('metric',{});term=metric.get('label',{})
-        if term.get('weight',0) or term.get('derivative',0) or metric.get('sampler_boundary_fraction',0):return True
+        dice=metric.get('dice',{})
+        if (term.get('weight',0) or term.get('derivative',0) or
+                dice.get('weight',0) or dice.get('derivative',0) or
+                (metric.get('sampler')=='anatomical' and metric.get('sampler_boundary_fraction',0))):
+            return True
     return False
 
 
@@ -84,6 +88,23 @@ def _optimizer_failures(reports):
     from . import _mplus
     return [str(r.get('stop','')) for r in reports
             if not r.get('checkpoint_rejected',False) and _mplus.optimizer_failed(str(r.get('stop','')))]
+
+
+def _mapping_probes(transform, reference, maximum=512):
+    """Sample the same flattened grid sites without allocating a dense field."""
+    import numpy as np
+    size = tuple(reference.GetSize())  # ITK x, y, z; flattened arrays are z, y, x.
+    count = math.prod(size)
+    if count < 1 or maximum < 1:
+        raise ValueError('mapping probes require a nonempty reference and positive count')
+    indices = np.arange(0, count, max(1, math.ceil(count / maximum)), dtype=np.int64)
+    xyz = np.column_stack((indices % size[0], (indices // size[0]) % size[1],
+                           indices // (size[0] * size[1])))
+    direction = np.asarray(reference.GetDirection()).reshape(3, 3)
+    points = np.ascontiguousarray((xyz * reference.GetSpacing()) @ direction.T + reference.GetOrigin())
+    # The previous dense DisplacementField export stores float components and
+    # exposes them as doubles. Preserve that rounding in saved parity probes.
+    return (transform.transform_points(points) - points).astype(np.float32).astype(np.float64)
 
 
 def _worker(path):
@@ -146,8 +167,7 @@ def _worker(path):
     acceptable=acceptable and not failures
     tissues = [t for q in checks for t in q.get('tissues', {}).values() if t['defined']]
     domain_strain = max([q['domain']['mean_green_strain_frobenius'] for q in checks] or [0])
-    probes = np.ascontiguousarray(__import__('mplus').displacement_field(r.transform, evaluation).reshape(-1,3))
-    probes = probes[::max(1,math.ceil(len(probes)/512))]
+    probes = _mapping_probes(r.transform, evaluation)
     report = {'optimizer_failures':failures,'mapping_probe_mm':probes.tolist(), 'acceptable': acceptable, 'fold_fraction':max([q['domain']['fold_fraction'] for q in checks] or [1]),
               'minimum_jacobian':min([q['domain']['minimum_jacobian'] for q in checks if q['domain']['minimum_jacobian'] is not None] or [0]), 'image_score': image_score, 'strain': domain_strain,
               'roi_measures_available': bool(tissues), 'reports': r.reports, 'pair_report': r.pair_report,
@@ -161,7 +181,9 @@ def _worker(path):
                       assd_mm=float(np.mean([t['assd_mm'] for t in tissues])),
                       shape_change=float(np.mean([t['normalized_shape_change'] for t in tissues])),
                       log_volume_ratio=float(np.mean([abs(math.log(max(t['volume_ratio_warped_to_native_moving'],1e-30))) for t in tissues])))
-    r.transform.write(str(Path(job['result']).with_suffix('.h5')))
+    artifact = Path(job['result']).with_suffix('.h5')
+    r.transform.write(str(artifact))
+    report['transform'] = {'path': str(artifact), 'sha256': _hash(artifact)}
     report['finished_wall_utc']=time.time()
     _json(job['result'], report)
 
@@ -217,10 +239,18 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
     original_configuration=_config_dict(config)
     explicit_guidance=_explicit_primary_guidance(original_configuration)
     c = _automatic_configuration(original_configuration,profile)
+    initialization = c.get('registration', {}).get('initialization', 'legacy')
+    strategy = initialization if isinstance(initialization, str) else initialization.get('strategy', 'legacy')
+    if c.get('inputs', {}).get('initial_landmarks') and strategy != 'legacy':
+        raise ValueError('Calibration initializer probes do not support initial_landmarks; '
+                         'use an expert configuration with registration.initialization.strategy="legacy".')
     if fixed_labels is None and moving_labels is None:
         fixed_labels=c.get('inputs',{}).get('fixed_labels') or None
         moving_labels=c.get('inputs',{}).get('moving_labels') or None
     options = c.pop('calibration', {})
+    for key, minimum, maximum in (('maximum_candidates', 1, 3), ('maximum_refinements', 0, 1)):
+        if key in options and (type(options[key]) is not int or not minimum <= options[key] <= maximum):
+            raise ValueError(f'{key} must be an integer in [{minimum}, {maximum}]')
     budget = float(seconds if seconds is not None else options.get('budget_seconds', 60))
     if not math.isfinite(budget) or budget <= 0: raise ValueError('seconds must be finite and positive')
     if (fixed_labels is None) != (moving_labels is None): raise ValueError('corresponding labels required')
@@ -340,8 +370,17 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
             state.update(status='no_acceptable_configuration',selected_job=None,rejection=failure,budget_seconds=budget)
             _json(state_path,state);_json(root/'quality_report.json',state);return state
     completed = {j['name']:j for j in state['jobs']}
+    def validate_saved_transform(result):
+        artifact = result.get('transform')
+        if (not artifact or not Path(artifact['path']).is_file() or
+                _hash(artifact['path']) != artifact['sha256']):
+            raise ValueError('immutable accepted registration transform changed or missing')
+
     def run(name, configuration):
-        if name in completed: return completed[name]
+        if name in completed:
+            if completed[name].get('acceptable'):
+                validate_saved_transform(completed[name])
+            return completed[name]
         job_dir = root/name
         job_dir.mkdir(exist_ok=True)
         result_path,job_path = job_dir/'result.json',job_dir/'job.json'
@@ -378,6 +417,16 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         result = json.loads(result_path.read_text()) if result_path.exists() else {'acceptable':False}
         result.update(name=name,config=configuration,execution=execution)
         if execution['returncode'] != 0 or execution['rejection']: result['acceptable']=False
+        if result.get('acceptable'):
+            artifact = result_path.with_suffix('.h5')
+            if not artifact.is_file():
+                result['acceptable'] = False
+                result['rejection'] = 'missing_registration_transform'
+            else:
+                saved = {'path': str(artifact), 'sha256': _hash(artifact)}
+                if result.get('transform') and result['transform'] != saved:
+                    raise ValueError('immutable accepted registration transform changed or missing')
+                result['transform'] = saved
         if name == 'cuda_probe_screen':
             reference=completed.get('requested_screen')
             if not reference or not reference.get('acceptable') or 'mapping_probe_mm' not in reference or 'mapping_probe_mm' not in result:
@@ -411,13 +460,13 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
                  selected_job=selected['name'] if selected else None,
                  budget_seconds=budget,setup_cleanup_overrun_seconds=max(0,time.monotonic()-deadline))
     if selected:
+        validate_saved_transform(selected)
         settings=copy.deepcopy(selected['config'])
         settings['registration']['deformation_quality']['reject']=True
         _json(root/'selected_config.json',settings)
         state['selected_config']=str(root/'selected_config.json')
         state['selected_config_sha256']=_hash(root/'selected_config.json')
-        artifact=root/selected['name']/'result.h5'
-        if artifact.exists():state['selected_transform']={'path':str(artifact),'sha256':_hash(artifact)}
+        state['selected_transform'] = selected['transform']
         state['selection_scope']='best acceptable bounded probe, not a global optimum; subsequent full registration time is separate'
     _json(state_path,state)
     _json(root/'quality_report.json',state)
@@ -428,6 +477,8 @@ def calibrate(fixed, moving, config=None, *, output, seconds=None, fixed_labels=
               moving_labels=None, resume=False, profile=None):
     """Time-budgeted, resumable native registration calibration; see module help."""
     begin=time.monotonic()
+    if os.name != 'posix':
+        raise RuntimeError('Calibration requires POSIX process control; on Windows use WSL with a Linux Mplus installation.')
     import fcntl
     root=Path(output).resolve()
     root.mkdir(parents=True,exist_ok=True)

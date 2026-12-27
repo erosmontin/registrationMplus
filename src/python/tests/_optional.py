@@ -5,6 +5,7 @@ import inspect
 def current_pyable():
     try:
         from pyable import Imaginable
-        return 'channels' in inspect.signature(Imaginable.registerTo).parameters
+        method = getattr(Imaginable, 'registerTo', None)
+        return method is not None and 'channels' in inspect.signature(method).parameters
     except ImportError:
         return False

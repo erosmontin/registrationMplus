@@ -13,6 +13,27 @@ import mplus
 from mplus import calibration as workflow
 
 class Calibration(unittest.TestCase):
+    def test_sparse_mapping_probes_match_dense_rotated_reference(self):
+        import SimpleITK as sitk
+        reference = sitk.Image([23, 19, 17], sitk.sitkFloat32)
+        reference.SetSpacing((1.3, 2.1, .8))
+        reference.SetOrigin((12., -5., 8.))
+        angle = .2
+        reference.SetDirection((np.cos(angle), -np.sin(angle), 0.,
+                                np.sin(angle), np.cos(angle), 0., 0., 0., 1.))
+        affine = sitk.AffineTransform(3)
+        affine.SetMatrix((1.02, .03, 0., 0., .98, .02, .01, 0., 1.))
+        affine.SetTranslation((2., -3., .5))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'affine.h5'
+            sitk.WriteTransform(affine, str(path))
+            transform = mplus.read_transform(str(path))
+            dense = mplus.displacement_field(transform, reference).reshape(-1, 3)
+            expected = dense[::max(1, int(np.ceil(len(dense)/512)))]
+            sparse = workflow._mapping_probes(transform, reference)
+            self.assertLessEqual(len(sparse), 512)
+            np.testing.assert_allclose(sparse, expected, atol=5e-13, rtol=0)
+
     def test_native_optimizer_stop_classification(self):
         for code in (-1, 0, 6, 7, 8, 9, 10):
             self.assertTrue(workflow._optimizer_failures([{'stop':f'ITK conjugate_gradient: VNL termination code {code}'}]))
@@ -36,6 +57,7 @@ class Calibration(unittest.TestCase):
         resources={'cpu_threads':2,'ram_available_bytes':1024*1048576,'cuda_available':False}
         def execute(job_path,deadline,memory,state,state_path):
             job=json.loads(Path(job_path).read_text())
+            Path(job['result']).with_suffix('.h5').write_bytes(b'mock accepted map')
             # Deliberately bad Dice winner is rejected before ranking.
             bad='smooth_screen' in str(job_path)
             result={'acceptable':not bad,'image_score':.5,'overlap_score':1 if bad else .7,
@@ -59,13 +81,24 @@ class Calibration(unittest.TestCase):
     def test_auto_gpu_probe_rejects_trajectory_mismatch(self):
         f=mplus.Image(np.ones((4,4,4),dtype='float32'))
         resources={'cpu_threads':2,'ram_available_bytes':1024*1048576,'cuda_available':True,'cuda':{'free_bytes':1024*1048576}}
+        native_plan = mplus._mplus.calibration_plan
+        def hypothetical_probe_plan(*args):
+            # Exercise coordinator policy on CPU-only builds too; no CUDA work
+            # is performed by the mocked workers in this orchestration test.
+            args = list(args)
+            hardware = json.loads(args[5]); hardware['cuda_available'] = False
+            args[5] = json.dumps(hardware)
+            plan = json.loads(native_plan(*args))
+            plan['candidates'][1]['name'] = 'cuda_probe'
+            return json.dumps(plan)
         def execute(job_path,deadline,memory,state,state_path):
             job=json.loads(Path(job_path).read_text());gpu='cuda_probe' in str(job_path)
+            Path(job['result']).with_suffix('.h5').write_bytes(b'mock accepted map')
             workflow._json(job['result'],{'acceptable':True,'image_score':.9 if gpu else .5,
                 'elapsed_seconds':.01 if gpu else .1,'mapping_probe_mm':[[1 if gpu else 0,0,0]],'fold_fraction':0})
             return {'returncode':0,'rejection':None,'sampled_peak_rss_mb':100,'log':'mock'}
         c={'registration':{'initialization':'legacy'},'backend':'auto','calibration':{'budget_seconds':5,'maximum_candidates':2,'maximum_refinements':0}}
-        with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=execute):
+        with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=execute),patch.object(mplus._mplus,'calibration_plan',side_effect=hypothetical_probe_plan):
             result=mplus.calibrate(f,f,c,output=directory)
             self.assertEqual(result['selected_job'],'requested_screen')
             gpu=next(j for j in result['jobs'] if j['name']=='cuda_probe_screen')
@@ -75,7 +108,7 @@ class Calibration(unittest.TestCase):
             if 'cuda_probe' in str(job_path): raise AssertionError('invalid CPU trajectory was accelerated')
             job=json.loads(Path(job_path).read_text());workflow._json(job['result'],{'acceptable':False,'elapsed_seconds':.1})
             return {'returncode':0,'rejection':None,'sampled_peak_rss_mb':100,'log':'mock'}
-        with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=failed_reference) as worker:
+        with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=failed_reference) as worker,patch.object(mplus._mplus,'calibration_plan',side_effect=hypothetical_probe_plan):
             result=mplus.calibrate(f,f,c,output=directory)
             self.assertEqual(worker.call_count,1)
             gpu=next(j for j in result['jobs'] if j['name']=='cuda_probe_screen')
@@ -90,6 +123,7 @@ class Calibration(unittest.TestCase):
             job=json.loads(Path(job_path).read_text())
             workflow._json(job['result'],{'acceptable':True,'image_score':.5,'elapsed_seconds':.1,
                 'peak_rss_mb':100,'fingerprint':workflow._fingerprint()})
+            Path(job['result']).with_suffix('.h5').write_bytes(b'mock completed map')
             state['running']={'pid':99999999,'job':str(job_path)}
             workflow._json(state_path,state)
             raise RuntimeError('simulated coordinator interruption')
@@ -121,6 +155,69 @@ class Calibration(unittest.TestCase):
             self.assertEqual(worker.call_count,1)
             self.assertEqual(result['status'],'no_acceptable_configuration')
             self.assertIn('saved_transform_without_complete_report',result['jobs'][0]['execution']['rejection'])
+
+    def test_quality_report_without_map_cannot_win(self):
+        image = mplus.Image(np.ones((4,4,4), dtype='float32'))
+        resources = {'cpu_threads': 1, 'ram_available_bytes': 1024*1048576, 'cuda_available': False}
+        config = {'registration': {'initialization': 'legacy'}, 'calibration': {
+            'budget_seconds': 5, 'maximum_candidates': 1, 'maximum_refinements': 0}}
+        def execute(job_path, deadline, memory, state, state_path):
+            job = json.loads(Path(job_path).read_text())
+            workflow._json(job['result'], {'acceptable': True, 'image_score': .9,
+                'elapsed_seconds': .01, 'peak_rss_mb': 1, 'fold_fraction': 0})
+            return {'returncode': 0, 'rejection': None, 'sampled_peak_rss_mb': 1, 'log': 'mock'}
+        with tempfile.TemporaryDirectory() as directory, patch.object(mplus._mplus,
+                'calibration_hardware', return_value=json.dumps(resources)), patch.object(
+                workflow, '_execute', side_effect=execute):
+            result = mplus.calibrate(image, image, config, output=directory)
+            self.assertEqual(result['status'], 'no_acceptable_configuration')
+            self.assertEqual(result['jobs'][0]['rejection'], 'missing_registration_transform')
+            self.assertNotIn('selected_config', result)
+
+    def test_explicit_dice_guidance_is_required(self):
+        self.assertTrue(workflow._explicit_primary_guidance({'stages': [
+            {'metric': {'dice': {'weight': 1}}}]}))
+        self.assertTrue(workflow._explicit_primary_guidance({'backward_stages': [
+            {'metric': {'dice': {'weight': 0, 'derivative': 1}}}]}))
+        self.assertFalse(workflow._explicit_primary_guidance({'stages': [
+            {'metric': {'sampler': 'random', 'sampler_boundary_fraction': .25}}]}))
+
+    def test_fractional_candidate_limit_is_not_truncated(self):
+        image = mplus.Image(np.ones((4,4,4), dtype='float32'))
+        config = {'registration': {'initialization': 'legacy'},
+                  'calibration': {'maximum_candidates': 1.5}}
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, 'maximum_candidates must be an integer'):
+                mplus.calibrate(image, image, config, output=directory)
+
+    def test_initializer_probe_does_not_ignore_explicit_landmarks(self):
+        image = mplus.Image(np.ones((4,4,4), dtype='float32'))
+        config = {'inputs': {'initial_landmarks': 'landmarks.json'}, 'stages': [
+            {'transform': 'rigid'}], 'registration': {'initialization': {'strategy': 'auto'}}}
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, 'initializer probes do not support initial_landmarks'):
+                mplus.calibrate(image, image, config, output=directory)
+
+    def test_changed_worker_map_cannot_be_selected(self):
+        image = mplus.Image(np.ones((4,4,4), dtype='float32'))
+        resources = {'cpu_threads': 1, 'ram_available_bytes': 1024*1048576, 'cuda_available': False}
+        config = {'registration': {'initialization': 'legacy'}, 'calibration': {
+            'budget_seconds': 5, 'maximum_candidates': 1, 'maximum_refinements': 0}}
+        def execute(job_path, deadline, memory, state, state_path):
+            job = json.loads(Path(job_path).read_text())
+            artifact = Path(job['result']).with_suffix('.h5')
+            artifact.write_bytes(b'original fixture map')
+            workflow._json(job['result'], {'acceptable': True, 'image_score': .9,
+                'elapsed_seconds': .01, 'peak_rss_mb': 1, 'fold_fraction': 0,
+                'transform': {'path': str(artifact), 'sha256': workflow._hash(artifact)}})
+            artifact.write_bytes(b'changed fixture map')
+            return {'returncode': 0, 'rejection': None, 'sampled_peak_rss_mb': 1, 'log': 'mock'}
+        with tempfile.TemporaryDirectory() as directory, patch.object(mplus._mplus,
+                'calibration_hardware', return_value=json.dumps(resources)), patch.object(
+                workflow, '_execute', side_effect=execute):
+            with self.assertRaisesRegex(ValueError, 'immutable accepted registration transform'):
+                mplus.calibrate(image, image, config, output=directory)
+            self.assertFalse((Path(directory)/'selected_config.json').exists())
 
     def test_worker_deadline(self):
         original=subprocess.Popen

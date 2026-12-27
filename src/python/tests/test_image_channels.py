@@ -6,6 +6,39 @@ import numpy as np
 import mplus
 
 class Channels(unittest.TestCase):
+    def test_resolver_preserves_paired_roi_paths(self):
+        config = {'inputs': {'fixed_labels': 'fixed_roi.nii.gz', 'moving_labels': 'moving_roi.nii.gz'},
+                  'stages': [{'transform': 'rigid', 'metric': {
+                      'mi': {'weight': 0}, 'dice': {'weight': 1}}}]}
+        resolved = mplus.resolve_config(config)
+        self.assertEqual(resolved['inputs']['fixed_labels'], config['inputs']['fixed_labels'])
+        self.assertEqual(resolved['inputs']['moving_labels'], config['inputs']['moving_labels'])
+        self.assertNotIn('version', config)  # caller configuration is untouched
+        arrays = mplus.resolve_config(config, labels=True)
+        self.assertFalse(arrays['inputs']['fixed_labels'])
+        with self.assertRaisesRegex(ValueError, 'paired label paths'):
+            mplus.resolve_config({'inputs': {'fixed_labels': 'one.nii.gz'}})
+
+    def test_primary_rois_and_in_memory_channels_together(self):
+        """Primary guidance must not discard a secondary channel's arrays."""
+        z, y, x = np.mgrid[-1:1:8j, -1:1:8j, -1:1:8j]
+        values = np.exp(-3 * (x*x + 2*y*y + z*z)).astype('float32')
+        image = mplus.Image(values, (2,)*3, (-7,)*3)
+        labels = mplus.Image((values > .15).astype('int16'), image.spacing, image.origin)
+        channel = {'name': 'secondary', 'fixed': image, 'moving': image,
+                   'metric': {'mi': {'weight': 0}, 'mse': {'weight': 1, 'sampling': 1}}}
+        config = {'threads': 1, 'backend': 'cpu', 'stages': [{
+            'transform': 'rigid', 'initializer': 'identity',
+            'levels': [{'shrink': 1, 'smoothing_mm': 0}],
+            'metric': {'mi': {'weight': 0}, 'mse': {'weight': 1, 'sampling': 1}},
+            'optimizer': {'iterations': 0}}]}
+        result = mplus.register(image, image, config, fixed_labels=labels,
+                                moving_labels=labels, channels=[channel])
+        self.assertIn('channel secondary:', result.reports[0]['execution'])
+        self.assertEqual(len(result.pair_report['channel_provenance']), 2)
+        np.testing.assert_allclose(result.transform.transform_points(np.array([[1., 2., 3.]])),
+                                   [[1., 2., 3.]], atol=1e-12)
+
     @unittest.skipUnless(current_pyable(), "matching optional Pyable integration unavailable")
     def test_pyable_arrays(self):
         from pyable import Imaginable
