@@ -25,6 +25,8 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_BINARY = ROOT / 'build-v21-validation/oxford-ft1025-01/build/bin/mplus'
+SAMPLED_METRICS = {'mi', 'nmi', 'mse', 'label', 'dice', 'huber', 'charbonnier',
+                   'lncc', 'mind', 'ants_nc', 'joint_histogram_mi'}
 
 
 def sha(path):
@@ -40,6 +42,153 @@ def save(path, value):
     tmp = path.with_suffix(path.suffix + '.tmp')
     tmp.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n')
     tmp.replace(path)
+
+
+def sampling_attempts(stage, fractions):
+    """Return the baseline then distinct denser sampling profiles; never retune weights."""
+    attempts = [(copy.deepcopy(stage), {})]
+    if stage['transform'] != 'bspline':
+        return attempts
+    previous = copy.deepcopy(stage)
+    for fraction in fractions:
+        retry = copy.deepcopy(stage)
+        changes = {}
+        for key, term in retry.get('metric', {}).items():
+            if key not in SAMPLED_METRICS or not isinstance(term, dict):
+                continue
+            if not (term.get('weight', 0) or term.get('derivative', term.get('weight', 0))):
+                continue
+            # Caller passes the native resolved config, including effective defaults.
+            if 'sampling' not in term:
+                raise ValueError('Sampling recovery requires native-resolved metric defaults')
+            before = term['sampling']
+            if before > 0 and before < fraction:
+                term['sampling'] = fraction
+                changes[key] = {'from': before, 'to': fraction}
+        if retry != previous:
+            attempts.append((retry, changes))
+            previous = retry
+    return attempts
+
+
+def validate_sampling_recovery(config, fractions):
+    import math
+    if not isinstance(fractions, (list, tuple)) or len(fractions) > 3 or any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or not 0 < x <= 1 for x in fractions) or any(a >= b for a,b in zip(fractions, fractions[1:])):
+        raise ValueError('Sampling recovery requires at most three strictly increasing fractions in (0,1]')
+    if not fractions:
+        return
+    registration = config.get('registration', {})
+    quality = registration.get('deformation_quality', {})
+    if not all(quality.get(key) for key in ('enabled', 'reject', 'rollback')):
+        raise ValueError('Sampling retries require enabled/reject/rollback quality safeguards')
+    if registration.get('bidirectional') or registration.get('symmetric') or registration.get('compute_inverse') or config.get('backward_stages'):
+        raise ValueError('Sampling retries currently require independent forward registration without inverse generation')
+    if quality.get('checkpoint_scope', 'pipeline') != 'pipeline':
+        raise ValueError('Sampling retries currently require pipeline checkpoints')
+    if any(s['transform'] == 'svf' for s in config['stages']) or config.get('inputs', {}).get('initial_landmarks'):
+        raise ValueError('Sampling retries do not yet support SVF or landmark-file initialization')
+
+
+def run_sampling_recovery(binary, config, folder, fractions, run=None):
+    """Restart native stages transactionally; no failed candidate is a retry seed.
+
+    The owner worker supplies one process-tree deadline around this whole function.
+    Only a completed native quality rejection triggers another sampling attempt.
+    Unexpected process/configuration failures remain fatal.
+    """
+    validate_sampling_recovery(config, fractions)
+    audit = {'schema': 'mplus.sampling_recovery.v1', 'fractions': fractions,
+             'state': 'running', 'attempts': [], 'rejected_stages_after_attempts': [],
+             'returned_checkpoint': 'initialization'}
+    directory = folder / 'attempts'
+    directory.mkdir(exist_ok=False)
+    index = directory / 'index.json'
+    combined_log = folder / 'registration.log'
+    current = config.get('inputs', {}).get('initial_transform')
+    selected = None
+    should_stop = False
+    for stage_index, stage in enumerate(config['stages']):
+        start_map = current
+        profiles = sampling_attempts(stage, fractions)
+        for attempt_index, (variant, changes) in enumerate(profiles):
+            attempt_dir = directory / f'stage_{stage_index:02d}_attempt_{attempt_index:02d}'
+            attempt_dir.mkdir()
+            attempt = copy.deepcopy(config)
+            attempt['stages'] = [variant]
+            if start_map:
+                attempt['inputs']['initial_transform'] = str(start_map)
+            if attempt['registration'].get('debug', {}).get('enabled'):
+                attempt['registration']['debug']['directory'] = str(attempt_dir / 'history')
+            attempt['outputs'] = {key: str(attempt_dir / Path(value).name) if value else value
+                                  for key, value in config['outputs'].items()}
+            save(attempt_dir / 'config.json', attempt)
+            item = {'stage_index': stage_index, 'stage': stage['name'], 'attempt': attempt_index,
+                    'planned_attempts_for_stage': len(profiles),
+                    'state': 'running', 'sampling_changes': changes,
+                    'start_map': str(start_map) if start_map else None,
+                    'start_map_sha256': sha(start_map) if start_map else None,
+                    'config': str(attempt_dir / 'config.json')}
+            audit['attempts'].append(item)
+            save(index, audit)
+            started = time.monotonic()
+            try:
+                if run is not None:
+                    code, lines = run(attempt, attempt_dir)
+                else:
+                    command = [str(binary), 'register', '-c', str(attempt_dir / 'config.json'),
+                               '--save-config', str(attempt_dir / 'resolved_config.json')]
+                    if Path('/usr/bin/time').is_file(): command = ['/usr/bin/time', '-v', *command]
+                    with (attempt_dir / 'registration.log').open('w') as log:
+                        code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT).returncode
+                    lines = (attempt_dir / 'registration.log').read_text().splitlines()
+                with combined_log.open('a') as log:
+                    log.write('Mplus sampling_attempt: ' + json.dumps(item) + '\n' + '\n'.join(lines) + '\n')
+                if code:
+                    raise RuntimeError(f'Native attempt exited {code}; no quality retry for an unexpected process failure')
+                quality = [json.loads(line.split('deformation_quality:', 1)[1])
+                           for line in lines if line.lstrip().startswith('deformation_quality:')]
+                stage_quality = [q for q in quality if q.get('direction') == 'forward'
+                                 and q.get('checkpoint', '').startswith('stage_0:')]
+                if not stage_quality:
+                    raise RuntimeError('Native attempt lacks stage quality evidence; recovery cannot infer acceptance')
+                passed = all(q['accepted'] for q in stage_quality)
+                returned = Path(attempt['outputs']['transform'])
+                if not returned.is_file(): raise RuntimeError('Native attempt did not save its returned map')
+                # For an initial stage without an explicit map, native rejection
+                # returns its accepted initializer. Keep that as the retry seed.
+                if start_map is None and not passed:
+                    if not any(q.get('checkpoint') == 'initialization' and q.get('accepted') for q in quality):
+                        raise RuntimeError('No accepted initialization checkpoint for retry')
+                    start_map = str(returned)
+                item.update(state='accepted' if passed else 'rejected', seconds=time.monotonic()-started,
+                            quality=quality, returned_map=str(returned), returned_map_sha256=sha(returned))
+                selected = attempt['outputs']
+                current = str(returned)
+                save(index, audit)
+                if passed:
+                    audit['returned_checkpoint'] = f'stage_{stage_index}:' + stage['name']
+                    break
+            except Exception as error:
+                item.update(state='error', reason=str(error), seconds=time.monotonic()-started)
+                audit['state'] = 'failed'
+                save(index, audit)
+                raise
+        else:
+            audit['rejected_stages_after_attempts'].append(stage_index)
+            should_stop = not config['registration']['deformation_quality'].get('continue_after_rejection', False)
+        if should_stop: break
+    if selected is None:
+        raise RuntimeError('Sampling recovery did not produce a returned map')
+    for key, value in config['outputs'].items():
+        if value:
+            source = Path(selected[key])
+            if not source.is_file(): raise RuntimeError('Missing selected output: ' + str(source))
+            shutil.copy2(source, value)
+    audit.update(state='completed', attempts_used=len(audit['attempts']),
+                 accepted_new_bspline=any(a['state'] == 'accepted' and config['stages'][a['stage_index']]['transform'] == 'bspline'
+                                          for a in audit['attempts']))
+    save(index, audit)
+    return audit
 
 
 def discover(root, subjects=None, group='all'):
@@ -161,6 +310,12 @@ def cached_job(parent, source_job, status, inputs, args):
     template = copy.deepcopy(config)
     template.pop('inputs', None)
     template['stages'] = [fine]
+    if not returned_bspline and args.include_cached_fallbacks and getattr(args, 'retry_sampling', []):
+        profiles = sampling_attempts(coarse, args.retry_sampling)
+        if len(profiles) > 1:
+            recovery_coarse = profiles[1][0]
+            recovery_coarse.update(name='recovery_' + coarse.get('name', 'bspline'), initializer='approximate')
+            template['stages'].insert(0, recovery_coarse)
     inputs['initial_transform'] = str(transform)
     return template, {'root': str(parent), 'job': source_job['id'],
             'completion': str(completed_path), 'completion_sha256': sha(completed_path),
@@ -229,24 +384,27 @@ def prepare(args):
         folder = out / record['id']
         folder.mkdir()
         path = folder / 'config.json'
-        save(path, job_config(cached_templates.get(record['id'], template), folder, record['inputs'], args))
+        config = job_config(cached_templates.get(record['id'], template), folder, record['inputs'], args)
+        validate_sampling_recovery(config, args.retry_sampling)
+        save(path, config)
         fingerprints[str(path)] = sha(path)
         if record['cached_parent']:
             name = record['cached_parent']['completion']
             fingerprints[name] = record['cached_parent']['completion_sha256']
     if cached:
-        save(out / 'registration_template.json', {'mode': 'fine-only cached continuation',
+        save(out / 'registration_template.json', {'mode': 'cached B-spline continuation',
             'note': 'Each job inherits its own parent metric, regularization and safeguard settings; see its config.json'})
         fingerprints[str(out / 'registration_template.json')] = sha(out / 'registration_template.json')
         for name in ('manifest.json', 'manifest.sha256'):
             fingerprints[str(cached[0] / name)] = sha(cached[0] / name)
     version = subprocess.run([str(out / 'bin/mplus'), '--version'], capture_output=True, text=True, timeout=10)
     manifest = {'schema': 'mplus.atlas_cohort.v1', 'jobs': records, 'sha256': fingerprints,
-                'mode': 'cached_fine_only' if cached else 'full_pipeline',
+                'mode': ('cached_bspline_recovery' if args.retry_sampling else 'cached_fine_only') if cached else 'full_pipeline',
                 'cached_parent': str(cached[0]) if cached else None,
                 'cached_eligibility': {'minimum_guidance_dice': args.minimum_cached_dice,
                     'include_earlier_fallbacks': args.include_cached_fallbacks} if cached else None,
                 'settings': {'spacing_mm': args.spacing_mm, 'timeout_seconds': args.timeout_seconds,
+                             'retry_sampling': args.retry_sampling,
                              'native_outputs': not args.no_native_outputs},
                 'environment': {'hostname': socket.gethostname(), 'platform': platform.platform(),
                     'python': sys.version, 'python_executable': sys.executable,
@@ -377,6 +535,13 @@ def make_report(folder, fixed, warped, fixed_labels, warped_labels, summary):
             before, delta = baseline['guidance_dice'].get(key), summary['guidance_dice_change'].get(key)
             comparison += '<tr>' + ''.join('<td>' + html.escape(str(x)) + '</td>' for x in (key, before, value, delta)) + '</tr>'
         comparison += '</table><details><summary>Cached baseline image/ROI panels</summary><img src="baseline_overlays.png" alt="Cached baseline overlays"></details>'
+    if summary.get('sampling_recovery'):
+        recovery = summary['sampling_recovery']
+        comparison += '<h2>Sampling recovery attempts</h2><p>Each retry restarts its stage from the accepted map. Quality thresholds remain unchanged.</p><table><tr><th>Stage</th><th>Attempt</th><th>Sampling changes</th><th>Result</th></tr>'
+        for attempt in recovery['attempts']:
+            comparison += '<tr>' + ''.join('<td>' + html.escape(str(x)) + '</td>' for x in
+                (attempt['stage'], attempt['attempt'], attempt['sampling_changes'] or 'configured baseline', attempt['state'])) + '</tr>'
+        comparison += '</table><p><a href="attempts/index.json">Complete attempt audit and native quality reports</a></p>'
     (folder / 'report.html').write_text('<!doctype html><meta charset="utf-8"><title>' + html.escape(folder.name) +
         '</title><style>body{font:16px system-ui;max-width:1200px;margin:32px auto;padding:20px}img{max-width:100%}pre{white-space:pre-wrap}</style><h1>' +
         html.escape(folder.name) + '</h1><p>Fixed ROIs: cyan/yellow solid; registered ROIs: orange/green dashed. Central image-index slices; independent display windows.</p>' +
@@ -427,10 +592,16 @@ def worker(root, job_id):
         subprocess.run([str(binary), 'register', '-c', str(config_path), '--dry-run', '--save-config', str(folder / 'resolved_config.json')],
                        stdout=log, stderr=subprocess.STDOUT, check=True)
     start = time.monotonic()
-    command = [str(binary), 'register', '-c', str(folder / 'resolved_config.json')]
-    if Path('/usr/bin/time').is_file(): command = ['/usr/bin/time', '-v', *command]
-    with (folder / 'registration.log').open('a') as log:
-        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
+    retry_report = None
+    retry_sampling = manifest['settings'].get('retry_sampling', [])
+    if retry_sampling:
+        resolved = json.loads((folder / 'resolved_config.json').read_text())
+        retry_report = run_sampling_recovery(binary, resolved, folder, retry_sampling)
+    else:
+        command = [str(binary), 'register', '-c', str(folder / 'resolved_config.json')]
+        if Path('/usr/bin/time').is_file(): command = ['/usr/bin/time', '-v', *command]
+        with (folder / 'registration.log').open('a') as log:
+            subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
     seconds = time.monotonic() - start
     transform = sitk.ReadTransform(str(folder / 'transform.h5'))
     warped = sitk.ReadImage(str(folder / 'registered_working.nii.gz'))
@@ -458,6 +629,9 @@ def worker(root, job_id):
         'transform_convention': 'fixed/patient physical point -> moving/atlas physical point, mm',
         'native_outputs_grid': 'LPS-oriented native patient half-volume' if manifest['settings']['native_outputs'] else None,
         'quality_gate': 'Review required; label-guided fit, sampled topology, no automatic accuracy acceptance'}
+    if retry_report:
+        summary['sampling_recovery'] = retry_report
+        summary['returned_checkpoint'] = retry_report['returned_checkpoint']
     if parent:
         summary['cached_baseline'] = {'batch': parent['root'], 'job': parent['job'],
             'guidance_dice': parent['guidance_dice'], 'returned_checkpoint': parent['returned_checkpoint'],
@@ -476,6 +650,8 @@ def worker(root, job_id):
         artifacts += [folder / 'registered_native.nii.gz', folder / 'atlas_labels_native.nii.gz']
     if parent:
         artifacts.append(folder / 'baseline_overlays.png')
+    if retry_report:
+        artifacts.extend(p for p in (folder / 'attempts').rglob('*') if p.is_file())
     save(folder / 'completed.json', {'inputs_sha256': fingerprints, 'artifacts': {str(p): sha(p) for p in artifacts}})
 
 
@@ -587,6 +763,8 @@ def main():
     p.add_argument('--refine-cached', type=Path, help='Fine-only continuation of a completed cohort; inherit its spacing/objective/guards and use its saved maps')
     p.add_argument('--minimum-cached-dice', type=float, default=.1, help='Cached-run eligibility screen per guidance label, not a new optimization acceptance threshold')
     p.add_argument('--include-cached-fallbacks', action='store_true', help='Allow fine attempts from earlier accepted linear/initializer maps after review')
+    p.add_argument('--retry-sampling', type=float, nargs='+', default=[],
+                   help='Up to three increasing retry fractions after B-spline quality rejection, e.g. .25 .5 1; defaults off')
     p.add_argument('--sampling', type=float, default=.1)
     p.add_argument('--label-weight', type=float, default=.2)
     p.add_argument('--bending', type=float, default=500)
@@ -606,6 +784,8 @@ def main():
             return 0
         return execute(args)
     import math
+    if len(args.retry_sampling) > 3 or any(not math.isfinite(x) or not 0 < x <= 1 for x in args.retry_sampling) or any(a >= b for a,b in zip(args.retry_sampling, args.retry_sampling[1:])):
+        p.error('--retry-sampling needs at most three strictly increasing fractions in (0,1]')
     if args.refine_cached and args.fine_grid_mm is None:
         args.fine_grid_mm = 15
     if not math.isfinite(args.minimum_cached_dice) or not 0 <= args.minimum_cached_dice <= 1:

@@ -1,5 +1,10 @@
 # Fine-only B-spline from cached cohort results
 
+The later opt-in [sampling recovery batch](sampling_retry_recovery.md) adds denser
+retries after native QC rejection. Its `atlas_cached_sampling_retry_v4` handoff
+has 110 eligible / 20 held hips and coarse recovery for four earlier-map cases.
+The v3 batch documented below remains frozen with its original fine-only behavior.
+
 Prepared 2026-12-27 following the owner's request to add refinement using the
 cached registrations. The original `atlas_to_dixon_2mm_v1` completed all 130 hip
 jobs. This does not mean all 130 produced acceptable deformable alignment:

@@ -1,5 +1,20 @@
 # Mplus v2.1 development roadmap
 
+### Bounded sampling retries / cached recovery prepared — 2026-12-27
+
+Added opt-in cohort `--retry-sampling .25 .5 1`: retry only completed native
+B-spline quality rejections from the stage's accepted starting map, stop on
+acceptance, and preserve the last acceptable map after exhaustion. Retain weights,
+priors, thresholds, seed/backends and per-attempt optimizer caps under the shared
+worker deadline. Focused deterministic and tiny native workflow checks pass;
+no patient retries launched. New frozen `runs/atlas_cached_sampling_retry_v4`
+has 110 eligible / 20 low-overlap held hips: four eligible earlier maps get
+30 mm recovery starting at 25% before 15 mm refinement; 106 get fine-only stages.
+All 265 frozen hashes match. See `docs/sampling_retry_recovery.md`. Native policy,
+HTML/Nanobind retry controls, paired recovery and global resource/evaluation
+budgets remain pending; this wrapper delivery is not universal recovery or release
+acceptance. Preserve all old batches and owner-run affected jobs only.
+
 ### Cached cohort continuation / mixed parent results reviewed — 2026-12-27
 
 Owner reported cached results available. All 130 original hip jobs completed;

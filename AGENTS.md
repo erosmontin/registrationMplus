@@ -1,5 +1,17 @@
 # Mplus v2.1 development instructions
 
+### Sampling retry recovery prepared — 2026-12-27
+
+Owner requested denser sampling after B-spline fallback. Added opt-in bounded
+cohort-wrapper retries from accepted maps, retaining native QC/priors/caps and
+one outer worker deadline. Focused deterministic and tiny native tests pass;
+no native source/build or patient registrations changed. New frozen
+`runs/atlas_cached_sampling_retry_v4`: 110 eligible / 20 low-overlap held;
+four eligible earlier-map cases get 30 mm recovery at 25% before the 15 mm stage.
+All 265 frozen hashes match. Preserve old batches; do not launch/poll owner jobs
+or repeat completed refinements. Native/HTML/Nanobind shared retry policies and
+global resource counters remain pending. See `docs/sampling_retry_recovery.md`.
+
 ### Cached cohort refinement prepared — 2026-12-27
 
 Owner requested another B-spline from cached results. Reviewed the completed

@@ -4,6 +4,12 @@ Updated 2026-12-27. User authorized staged implementation and owner-run validati
 The [design](stage_safeguard_plan.md) remains the architectural target. This document
 distinguishes code changes, checked behavior and future work.
 
+The cohort wrapper now offers [bounded sampling recovery](sampling_retry_recovery.md)
+for independent forward B-splines after native QC rejection. Focused checks pass;
+the real cached cohort remains owner-run. This scoped CLI orchestration does not
+implement the shared native retry schema, paired retries or global memory/history
+and evaluation budgets described below.
+
 The subsequent [optimizer and sequence expansion](optimizer_and_sequence_expansion.md)
 adds repeated composed linear stages and eight linear optimizer families. Its owner
 handoff now defaults to `build-v21-validation/stage-safeguards-02`; earlier `-01`

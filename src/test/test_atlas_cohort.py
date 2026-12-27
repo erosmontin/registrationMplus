@@ -18,6 +18,93 @@ spec.loader.exec_module(batch)
 
 
 class AtlasCohortTests(unittest.TestCase):
+    def test_sampling_retries_restart_same_map_and_stop_on_acceptance(self):
+        import copy
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seed = root / 'seed.h5'
+            seed.write_bytes(b'accepted baseline')
+            config = {'inputs': {'initial_transform': str(seed)},
+                'outputs': {k: str(root / name) for k,name in {'transform': 'final.h5', 'image': 'final.nii'}.items()},
+                'stages': [{'name': 'local', 'transform': 'bspline', 'metric': {
+                    'mi': {'weight': 1, 'sampling': .1}, 'label': {'weight': .2, 'sampling': .1},
+                    'ngf': {'weight': .3, 'sampling': .1}, 'nmi': {'weight': 0, 'sampling': .1}},
+                    'regularization': {'bending': 500}, 'optimizer': {'iterations': 20, 'evaluations': 60}}],
+                'registration': {'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True,
+                    'minimum_jacobian': .1, 'maximum_fold_fraction': 0}}}
+            original = copy.deepcopy(config)
+            calls = []
+            def fake(attempt, directory):
+                calls.append(attempt)
+                self.assertEqual(attempt['inputs']['initial_transform'], str(seed))
+                self.assertEqual(attempt['stages'][0]['regularization'], {'bending': 500})
+                self.assertEqual(attempt['registration'], config['registration'])
+                self.assertEqual(attempt['stages'][0]['metric']['ngf']['sampling'], .1)
+                self.assertEqual(attempt['stages'][0]['metric']['nmi']['sampling'], .1)
+                accepted = len(calls) == 2
+                for value in attempt['outputs'].values(): Path(value).write_bytes(b'refined' if accepted else b'fallback')
+                q = {'direction': 'forward', 'checkpoint': 'stage_0:local', 'accepted': accepted,
+                     'reason': '' if accepted else 'ROI regression'}
+                return 0, ['deformation_quality: ' + json.dumps(q)]
+            report = batch.run_sampling_recovery(None, config, root, [.25, .5, 1], run=fake)
+            self.assertEqual([c['stages'][0]['metric']['mi']['sampling'] for c in calls], [.1, .25])
+            self.assertEqual([a['state'] for a in report['attempts']], ['rejected', 'accepted'])
+            self.assertEqual((root / 'final.h5').read_bytes(), b'refined')
+            self.assertEqual(config, original)
+
+    def test_sampling_recovery_exhaustion_dense_dedup_and_fatal_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seed = root / 'seed.h5'
+            seed.write_bytes(b'safe')
+            config = {'inputs': {'initial_transform': str(seed)}, 'outputs': {'transform': str(root / 'out.h5')},
+                'stages': [{'name': 'local', 'transform': 'bspline', 'metric': {'mi': {'weight': 1, 'sampling': .1}}}],
+                'registration': {'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True}}}
+            def reject(attempt, directory):
+                Path(attempt['outputs']['transform']).write_bytes(b'safe')
+                return 0, ['deformation_quality: ' + json.dumps({'direction': 'forward',
+                    'checkpoint': 'stage_0:local', 'accepted': False, 'reason': 'folding'})]
+            report = batch.run_sampling_recovery(None, config, root, [.25, .5, 1], run=reject)
+            self.assertEqual(len(report['attempts']), 4)
+            self.assertFalse(report['accepted_new_bspline'])
+            self.assertEqual(report['returned_checkpoint'], 'initialization')
+            self.assertEqual((root / 'out.h5').read_bytes(), b'safe')
+            config['stages'][0]['metric']['mi']['sampling'] = 1
+            self.assertEqual(len(batch.sampling_attempts(config['stages'][0], [.25, .5, 1])), 1)
+            fatal = root / 'fatal'
+            fatal.mkdir()
+            with self.assertRaisesRegex(RuntimeError, 'unexpected process failure'):
+                batch.run_sampling_recovery(None, config, fatal, [.25, .5, 1], run=lambda *_: (1, ['allocation failed']))
+            audit = json.loads((fatal / 'attempts/index.json').read_text())
+            self.assertEqual(audit['state'], 'failed')
+            self.assertEqual(len(audit['attempts']), 1)
+            config['registration']['symmetric'] = True
+            with self.assertRaisesRegex(ValueError, 'independent forward'):
+                batch.validate_sampling_recovery(config, [.25])
+            with self.assertRaisesRegex(ValueError, 'strictly increasing'):
+                batch.validate_sampling_recovery(config, [.5, .25])
+
+    def test_retry_later_stage_keeps_prior_accepted_bspline_when_exhausted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seed = root / 'seed.h5'
+            seed.write_bytes(b'initial')
+            stages = [{'name': name, 'transform': 'bspline', 'metric': {'mi': {'weight': 1, 'sampling': .1}}}
+                      for name in ('coarse', 'fine')]
+            config = {'inputs': {'initial_transform': str(seed)}, 'outputs': {'transform': str(root / 'out.h5')},
+                      'stages': stages, 'registration': {'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True}}}
+            def fake(attempt, directory):
+                coarse = attempt['stages'][0]['name'] == 'coarse'
+                if not coarse:
+                    self.assertEqual(Path(attempt['inputs']['initial_transform']).read_bytes(), b'accepted coarse')
+                Path(attempt['outputs']['transform']).write_bytes(b'accepted coarse')
+                return 0, ['deformation_quality: ' + json.dumps({'direction': 'forward',
+                    'checkpoint': 'stage_0:' + attempt['stages'][0]['name'], 'accepted': coarse})]
+            report = batch.run_sampling_recovery(None, config, root, [.25, .5, 1], run=fake)
+            self.assertEqual(len(report['attempts']), 5)
+            self.assertEqual(report['returned_checkpoint'], 'stage_0:coarse')
+            self.assertEqual((root / 'out.h5').read_bytes(), b'accepted coarse')
+
     def test_discovery_excludes_unrelated_folders_and_keeps_sessions(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -100,7 +187,7 @@ class AtlasCohortTests(unittest.TestCase):
             folder.mkdir()
             config = {'stages': [{'name': 'local_shape', 'transform': 'bspline',
                 'grid': {'spacing_mm': 30}, 'optimizer': {'type': 'lbfgsb'},
-                'metric': {'mse': {'weight': 1}}}]}
+                'metric': {'mse': {'weight': 1, 'sampling': .1}}}]}
             batch.save(folder / 'config.json', config)
             batch.save(folder / 'summary.json', {'returned_checkpoint': 'stage_0:local_shape',
                 'guidance_dice': {'1': .8, '2': .7}, 'jacobian': {'minimum': 1}})
@@ -117,6 +204,20 @@ class AtlasCohortTests(unittest.TestCase):
             self.assertEqual(parent['returned_checkpoint'], 'stage_0:local_shape')
             with self.assertRaisesRegex(ValueError, 'association differs'):
                 batch.cached_job(root, job, {'state': 'completed'}, dict(inputs, fixed='/wrong_subject'), args)
+            summary = json.loads((folder / 'summary.json').read_text())
+            summary['returned_checkpoint'] = 'initialization'
+            batch.save(folder / 'summary.json', summary)
+            completion = json.loads((folder / 'completed.json').read_text())
+            completion['artifacts'][str(folder / 'summary.json')] = batch.sha(folder / 'summary.json')
+            batch.save(folder / 'completed.json', completion)
+            args.include_cached_fallbacks = True
+            args.retry_sampling = [.25, .5, 1]
+            recovery, _, reason = batch.cached_job(root, job, {'state': 'completed'}, dict(inputs), args)
+            self.assertFalse(reason)
+            self.assertEqual(len(recovery['stages']), 2)
+            self.assertEqual(recovery['stages'][0]['metric']['mse']['sampling'], .25)
+            self.assertEqual(recovery['stages'][0]['grid']['spacing_mm'], 30)
+            self.assertEqual(recovery['stages'][1]['grid']['spacing_mm'], 15)
 
     @unittest.skipUnless(batch.DEFAULT_BINARY.is_file(), 'Needs the existing verified native CPU CLI')
     def test_tiny_native_identity_workflow_exports_four_labels_and_resumes(self):
@@ -175,7 +276,7 @@ class AtlasCohortTests(unittest.TestCase):
                 '--refine-cached', str(out), '--data-root', str(root / 'data'),
                 '--template-image', str(root / 'atlas.nii'),
                 '--template-label-pattern', str(root / 'combined{side}.nii.gz'), '--sides', 'L',
-                '--fine-iterations', '1', '--fine-evaluations', '3']
+                '--fine-iterations', '1', '--fine-evaluations', '3', '--retry-sampling', '.25', '.5', '1']
             subprocess.run(prepare_fine, check=True, capture_output=True, timeout=10)
             cfg = json.loads((fine_out / 'C-1_L/config.json').read_text())
             self.assertEqual(len(cfg['stages']), 1)
@@ -186,6 +287,8 @@ class AtlasCohortTests(unittest.TestCase):
             refined = json.loads((fine_out / 'C-1_L/summary.json').read_text())
             self.assertEqual(refined['guidance_dice_change'], {'1': 0.0, '2': 0.0})
             self.assertEqual(refined['cached_baseline']['guidance_dice'], {'1': 1.0, '2': 1.0})
+            self.assertEqual(refined['sampling_recovery']['attempts_used'], 1)
+            self.assertEqual(refined['sampling_recovery']['attempts'][0]['state'], 'accepted')
             self.assertEqual((out / 'C-1_L/completed.json').read_bytes(), finished)
             # The baseline eligibility decision is separate from native QC.
             parent_summary = out / 'C-1_L/summary.json'
