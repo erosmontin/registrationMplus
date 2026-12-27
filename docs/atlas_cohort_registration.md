@@ -1,5 +1,10 @@
 # Atlas water-only registration to patients and controls
 
+The original cohort has now completed. For an additional B-spline without
+repeating its earlier stages, use the
+[cached fine-only continuation](cached_cohort_refinement.md). Original processing
+completed for 130 hips, but 24 cached baselines need review before local refinement.
+
 For the optional final 15 mm stage and a fine-only continuation of the completed
 Oxford result, see [coarse-to-fine refinement](bspline_fine_refinement.md).
 The existing `atlas_to_dixon_2mm_v1` batch is unchanged. The new four-stage batch

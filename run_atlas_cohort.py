@@ -108,6 +108,67 @@ def job_config(template, folder, inputs, args):
     return config
 
 
+def cached_source(args):
+    """Read a finished parent batch once; never poll or modify its jobs."""
+    parent = args.refine_cached.resolve()
+    path = parent / 'manifest.json'
+    if sha(path) != (parent / 'manifest.sha256').read_text().strip():
+        raise ValueError('Cached parent manifest changed')
+    manifest = json.loads(path.read_text())
+    for name, expected in manifest['sha256'].items():
+        if sha(name) != expected:
+            raise ValueError('Cached parent frozen file changed: ' + name)
+    status = json.loads((parent / 'status.json').read_text())
+    return parent, manifest, status
+
+
+def cached_job(parent, source_job, status, inputs, args):
+    """Build one fine-only stage, retaining the parent objective and quality rules."""
+    folder = parent / source_job['id']
+    config = json.loads((folder / 'config.json').read_text())
+    for key in ('fixed', 'fixed_labels', 'moving', 'atlas_labels'):
+        if Path(source_job['inputs'][key]).resolve() != Path(inputs[key]).resolve():
+            raise ValueError('Cached subject/side/input association differs: ' + source_job['id'])
+    completed_path, summary_path = folder / 'completed.json', folder / 'summary.json'
+    if status.get('state') != 'completed' or not completed_path.is_file() or not summary_path.is_file():
+        raise ValueError('Cached parent job is not completed: ' + source_job['id'])
+    completed = json.loads(completed_path.read_text())
+    if sha(summary_path) != completed['artifacts'].get(str(summary_path)):
+        raise ValueError('Cached summary fingerprint differs: ' + source_job['id'])
+    summary = json.loads(summary_path.read_text())
+    transform = folder / 'transform.h5'
+    if sha(transform) != completed['artifacts'].get(str(transform)):
+        raise ValueError('Cached transform fingerprint differs: ' + source_job['id'])
+    coarse = next((s for s in reversed(config['stages']) if s['transform'] == 'bspline'), None)
+    if coarse is None or not 0 < args.fine_grid_mm < coarse['grid']['spacing_mm']:
+        raise ValueError('Fine grid must be smaller than the cached B-spline grid')
+    reasons = []
+    checkpoint = re.match(r'^stage_(\d+):', summary['returned_checkpoint'])
+    index = int(checkpoint.group(1)) if checkpoint else -1
+    returned_bspline = 0 <= index < len(config['stages']) and config['stages'][index]['transform'] == 'bspline'
+    if not returned_bspline and not args.include_cached_fallbacks:
+        reasons.append('Parent returned an earlier fallback, not a B-spline')
+    dice = summary.get('guidance_dice', {})
+    if not all(dice.get(str(k)) is not None and dice[str(k)] >= args.minimum_cached_dice for k in (1, 2)):
+        reasons.append(f'Parent guidance Dice below {args.minimum_cached_dice:g}; review initialization/ROI correspondence')
+    fine = copy.deepcopy(coarse)
+    fine.update(name=f'bspline_{args.fine_grid_mm:g}mm', initializer='approximate',
+                levels=[{'shrink': 1, 'smoothing_mm': 0}])
+    fine['grid']['spacing_mm'] = args.fine_grid_mm
+    fine['optimizer']['iterations'] = args.fine_iterations
+    if fine['optimizer'].get('type', 'lbfgsb') == 'lbfgsb':
+        fine['optimizer']['evaluations'] = args.fine_evaluations
+    template = copy.deepcopy(config)
+    template.pop('inputs', None)
+    template['stages'] = [fine]
+    inputs['initial_transform'] = str(transform)
+    return template, {'root': str(parent), 'job': source_job['id'],
+            'completion': str(completed_path), 'completion_sha256': sha(completed_path),
+            'inputs_sha256': completed['inputs_sha256'], 'artifacts': completed['artifacts'],
+            'guidance_dice': dice, 'returned_checkpoint': summary['returned_checkpoint'],
+            'jacobian': summary.get('jacobian'), 'overlay': str(folder / 'overlays.png')}, '; '.join(reasons)
+
+
 def prepare(args):
     import SimpleITK as sitk
     import numpy as np
@@ -117,7 +178,12 @@ def prepare(args):
         raise ValueError('No matching patient/control folders')
     if len(set(args.sides)) != len(args.sides):
         raise ValueError('Duplicate sides')
-    binary = args.mplus.resolve()
+    cached = cached_source(args) if args.refine_cached else None
+    if cached and (args.config or args.initial_transform_pattern):
+        raise ValueError('--refine-cached inherits parent configurations; do not combine with --config/--initial-transform-pattern')
+    if cached:
+        args.spacing_mm = cached[1]['settings']['spacing_mm']
+    binary = cached[0] / 'bin/mplus' if cached else args.mplus.resolve()
     if not binary.is_file():
         raise ValueError('Mplus executable is missing; supply --mplus /path/to/mplus')
     template = json.loads(args.config.read_text()) if args.config else default_template(args)
@@ -128,6 +194,8 @@ def prepare(args):
     out = args.out.resolve()
     # Check all discovery failures before creating a batch; no image processing here.
     records = []
+    cached_templates = {}
+    cached_jobs = {j['id']: j for j in cached[1]['jobs']} if cached else {}
     for subject in folders:
         for side in args.sides:
             inputs = {'fixed': str(subject / args.image_relative),
@@ -136,10 +204,19 @@ def prepare(args):
                       'atlas_labels': str(Path(args.template_label_pattern.format(side=side)).resolve())}
             if args.initial_transform_pattern:
                 inputs['initial_transform'] = str(Path(args.initial_transform_pattern.format(subject=subject.name, side=side)).resolve())
+            parent_info, review_reason = None, ''
+            job_id = subject.name + '_' + side
+            if cached:
+                if job_id not in cached_jobs:
+                    raise ValueError('Subject/side is absent from the cached batch: ' + job_id)
+                stage_template, parent_info, review_reason = cached_job(cached[0], cached_jobs[job_id],
+                    cached[2]['jobs'].get(job_id, {}), inputs, args)
+                cached_templates[job_id] = stage_template
             missing = [k for k, p in inputs.items() if not Path(p).is_file()]
-            records.append({'id': subject.name + '_' + side, 'subject': subject.name, 'side': side,
+            reasons = [reason for reason in (review_reason, 'Missing: ' + ', '.join(missing) if missing else '') if reason]
+            records.append({'id': job_id, 'subject': subject.name, 'side': side,
                             'group': 'control' if subject.name.startswith('C-') else 'patient',
-                            'inputs': inputs, 'blocked': 'Missing: ' + ', '.join(missing) if missing else '',
+                            'inputs': inputs, 'blocked': '; '.join(reasons), 'cached_parent': parent_info,
                             'input_stats': {p: [Path(p).stat().st_size, Path(p).stat().st_mtime_ns]
                                             for p in inputs.values() if Path(p).is_file()}})
     out.mkdir(parents=True, exist_ok=False)
@@ -152,10 +229,23 @@ def prepare(args):
         folder = out / record['id']
         folder.mkdir()
         path = folder / 'config.json'
-        save(path, job_config(template, folder, record['inputs'], args))
+        save(path, job_config(cached_templates.get(record['id'], template), folder, record['inputs'], args))
         fingerprints[str(path)] = sha(path)
+        if record['cached_parent']:
+            name = record['cached_parent']['completion']
+            fingerprints[name] = record['cached_parent']['completion_sha256']
+    if cached:
+        save(out / 'registration_template.json', {'mode': 'fine-only cached continuation',
+            'note': 'Each job inherits its own parent metric, regularization and safeguard settings; see its config.json'})
+        fingerprints[str(out / 'registration_template.json')] = sha(out / 'registration_template.json')
+        for name in ('manifest.json', 'manifest.sha256'):
+            fingerprints[str(cached[0] / name)] = sha(cached[0] / name)
     version = subprocess.run([str(out / 'bin/mplus'), '--version'], capture_output=True, text=True, timeout=10)
     manifest = {'schema': 'mplus.atlas_cohort.v1', 'jobs': records, 'sha256': fingerprints,
+                'mode': 'cached_fine_only' if cached else 'full_pipeline',
+                'cached_parent': str(cached[0]) if cached else None,
+                'cached_eligibility': {'minimum_guidance_dice': args.minimum_cached_dice,
+                    'include_earlier_fallbacks': args.include_cached_fallbacks} if cached else None,
                 'settings': {'spacing_mm': args.spacing_mm, 'timeout_seconds': args.timeout_seconds,
                              'native_outputs': not args.no_native_outputs},
                 'environment': {'hostname': socket.gethostname(), 'platform': platform.platform(),
@@ -279,10 +369,18 @@ def make_report(folder, fixed, warped, fixed_labels, warped_labels, summary):
     plt.close(fig)
     summary['display_windows'] = {'fixed': fw, 'registered': mw, 'scope': 'independent nonzero 1st-99th percentiles; display only'}
     text = html.escape(json.dumps(summary, indent=2))
+    baseline = summary.get('cached_baseline')
+    comparison = ''
+    if baseline:
+        comparison = '<h2>Cached baseline → returned map</h2><table><tr><th>Label</th><th>Before</th><th>After</th><th>Change</th></tr>'
+        for key, value in summary['guidance_dice'].items():
+            before, delta = baseline['guidance_dice'].get(key), summary['guidance_dice_change'].get(key)
+            comparison += '<tr>' + ''.join('<td>' + html.escape(str(x)) + '</td>' for x in (key, before, value, delta)) + '</tr>'
+        comparison += '</table><details><summary>Cached baseline image/ROI panels</summary><img src="baseline_overlays.png" alt="Cached baseline overlays"></details>'
     (folder / 'report.html').write_text('<!doctype html><meta charset="utf-8"><title>' + html.escape(folder.name) +
         '</title><style>body{font:16px system-ui;max-width:1200px;margin:32px auto;padding:20px}img{max-width:100%}pre{white-space:pre-wrap}</style><h1>' +
         html.escape(folder.name) + '</h1><p>Fixed ROIs: cyan/yellow solid; registered ROIs: orange/green dashed. Central image-index slices; independent display windows.</p>' +
-        '<p>Processing completion is not accuracy acceptance. Guidance labels participate in fitting; inspect returned checkpoints, fallback and coverage.</p><img src="overlays.png" alt="Image and bone ROI comparison"><pre>' + text + '</pre>')
+        '<p>Processing completion is not accuracy acceptance. Guidance labels participate in fitting; inspect returned checkpoints, fallback and coverage.</p>' + comparison + '<img src="overlays.png" alt="Image and bone ROI comparison"><pre>' + text + '</pre>')
 
 
 def worker(root, job_id):
@@ -293,6 +391,15 @@ def worker(root, job_id):
     folder = root / job_id
     inputs = job['inputs']
     fingerprints = {p: sha(p) for p in inputs.values()}
+    parent = job.get('cached_parent')
+    if parent:
+        for name, expected in parent['inputs_sha256'].items():
+            actual = fingerprints[name] if name in fingerprints else sha(name)
+            if actual != expected:
+                raise ValueError('Cached parent input changed: ' + name)
+        for name, expected in parent['artifacts'].items():
+            if sha(name) != expected:
+                raise ValueError('Cached parent artifact changed: ' + name)
     save(folder / 'inputs_sha256.json', fingerprints)
     work = folder / 'work'
     work.mkdir(exist_ok=False)
@@ -351,6 +458,14 @@ def worker(root, job_id):
         'transform_convention': 'fixed/patient physical point -> moving/atlas physical point, mm',
         'native_outputs_grid': 'LPS-oriented native patient half-volume' if manifest['settings']['native_outputs'] else None,
         'quality_gate': 'Review required; label-guided fit, sampled topology, no automatic accuracy acceptance'}
+    if parent:
+        summary['cached_baseline'] = {'batch': parent['root'], 'job': parent['job'],
+            'guidance_dice': parent['guidance_dice'], 'returned_checkpoint': parent['returned_checkpoint'],
+            'jacobian': parent['jacobian']}
+        summary['guidance_dice_change'] = {k: summary['guidance_dice'][k] - value
+            if summary['guidance_dice'][k] is not None and value is not None else None
+            for k, value in parent['guidance_dice'].items()}
+        shutil.copy2(parent['overlay'], folder / 'baseline_overlays.png')
     make_report(folder, fixed, warped, fixed_labels, warped_labels, summary)
     if any(sha(p) != h for p, h in fingerprints.items()):
         raise ValueError('An input changed during this job')
@@ -359,6 +474,8 @@ def worker(root, job_id):
                  'jacobian_working.nii.gz', 'atlas_labels_working.nii.gz', 'overlays.png', 'report.html', 'summary.json')]
     if manifest['settings']['native_outputs']:
         artifacts += [folder / 'registered_native.nii.gz', folder / 'atlas_labels_native.nii.gz']
+    if parent:
+        artifacts.append(folder / 'baseline_overlays.png')
     save(folder / 'completed.json', {'inputs_sha256': fingerprints, 'artifacts': {str(p): sha(p) for p in artifacts}})
 
 
@@ -370,11 +487,13 @@ def batch_index(root, manifest, state):
         summary = json.loads(summary_path.read_text()) if current['state'] == 'completed' and summary_path.is_file() else {}
         rows.append({'job': job['id'], 'group': job['group'], 'state': current['state'],
                      'reason': current.get('reason', job['blocked']), 'dice': summary.get('guidance_dice'),
+                     'baseline_dice': (job.get('cached_parent') or {}).get('guidance_dice'),
+                     'dice_change': summary.get('guidance_dice_change'),
                      'returned_checkpoint': summary.get('returned_checkpoint')})
     save(root / 'summary.json', {'jobs': rows, 'quality_gate': 'Owner review required; processing completion is not accuracy acceptance'})
     body = ''.join('<tr><td><a href="' + html.escape(row['job']) + '/report.html">' + html.escape(row['job']) +
-                   '</a></td><td>' + html.escape(row['state']) + '</td><td>' + html.escape(str(row['dice'] or row['reason'])) + '</td></tr>' for row in rows)
-    (root / 'report.html').write_text('<!doctype html><meta charset="utf-8"><title>Atlas cohort</title><style>body{font:16px system-ui;margin:30px}td,th{padding:7px;border:1px solid #ccc}table{border-collapse:collapse}input{padding:8px;margin-bottom:15px}</style><h1>Atlas to patients and controls</h1><p>Each link opens its image/ROI report when completed. Guidance labels are not held-out truth.</p><input id="search" aria-label="Filter hip jobs" placeholder="Search subject, state, Dice or reason"><table><thead><tr><th>Hip job</th><th>Processing</th><th>Dice / reason</th></tr></thead><tbody>' + body + '</tbody></table><script>document.querySelector("#search").addEventListener("input",e=>{for(const r of document.querySelectorAll("tbody tr"))r.hidden=!r.textContent.toLowerCase().includes(e.target.value.toLowerCase())})</script>')
+                   '</a></td><td>' + html.escape(row['state']) + '</td><td>' + html.escape(str(row['baseline_dice'] or '')) + '</td><td>' + html.escape(str(row['dice'] or row['reason'])) + '</td><td>' + html.escape(str(row['dice_change'] or '')) + '</td></tr>' for row in rows)
+    (root / 'report.html').write_text('<!doctype html><meta charset="utf-8"><title>Atlas cohort</title><style>body{font:16px system-ui;margin:30px}td,th{padding:7px;border:1px solid #ccc}table{border-collapse:collapse}input{padding:8px;margin-bottom:15px}</style><h1>Atlas to patients and controls</h1><p>Each link opens its image/ROI report when completed. Guidance labels are not held-out truth.</p><input id="search" aria-label="Filter hip jobs" placeholder="Search subject, state, Dice or reason"><table><thead><tr><th>Hip job</th><th>Processing</th><th>Cached Dice</th><th>Returned Dice / reason</th><th>Change</th></tr></thead><tbody>' + body + '</tbody></table><script>document.querySelector("#search").addEventListener("input",e=>{for(const r of document.querySelectorAll("tbody tr"))r.hidden=!r.textContent.toLowerCase().includes(e.target.value.toLowerCase())})</script>')
 
 
 def execute(args):
@@ -465,6 +584,9 @@ def main():
     p.add_argument('--fine-grid-mm', type=float, help='Append a finer B-spline, e.g. 15 mm after 30 mm; disabled by default')
     p.add_argument('--fine-iterations', type=int, default=20)
     p.add_argument('--fine-evaluations', type=int, default=60)
+    p.add_argument('--refine-cached', type=Path, help='Fine-only continuation of a completed cohort; inherit its spacing/objective/guards and use its saved maps')
+    p.add_argument('--minimum-cached-dice', type=float, default=.1, help='Cached-run eligibility screen per guidance label, not a new optimization acceptance threshold')
+    p.add_argument('--include-cached-fallbacks', action='store_true', help='Allow fine attempts from earlier accepted linear/initializer maps after review')
     p.add_argument('--sampling', type=float, default=.1)
     p.add_argument('--label-weight', type=float, default=.2)
     p.add_argument('--bending', type=float, default=500)
@@ -484,11 +606,15 @@ def main():
             return 0
         return execute(args)
     import math
+    if args.refine_cached and args.fine_grid_mm is None:
+        args.fine_grid_mm = 15
+    if not math.isfinite(args.minimum_cached_dice) or not 0 <= args.minimum_cached_dice <= 1:
+        p.error('--minimum-cached-dice must be in [0,1]')
     if not all(math.isfinite(v) for v in (args.spacing_mm, args.grid_mm, args.sampling, args.label_weight, args.bending)):
         p.error('Numeric settings must be finite')
     if min(args.spacing_mm, args.grid_mm, args.threads, args.timeout_seconds, args.linear_iterations, args.bspline_iterations, args.bspline_evaluations) <= 0 or not 0 < args.sampling <= 1 or min(args.label_weight, args.bending, args.seed) < 0:
         p.error('Require positive spacing, counts and budgets; sampling (0,1]; nonnegative weights/seed')
-    if args.fine_grid_mm is not None and (not math.isfinite(args.fine_grid_mm) or not 0 < args.fine_grid_mm < args.grid_mm or min(args.fine_iterations, args.fine_evaluations) <= 0):
+    if args.fine_grid_mm is not None and (not math.isfinite(args.fine_grid_mm) or args.fine_grid_mm <= 0 or (not args.refine_cached and args.fine_grid_mm >= args.grid_mm) or min(args.fine_iterations, args.fine_evaluations) <= 0):
         p.error('--fine-grid-mm must be positive and smaller than --grid-mm, with positive fine budgets')
     prepare(args)
     return 0

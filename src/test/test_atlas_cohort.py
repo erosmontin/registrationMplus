@@ -93,6 +93,31 @@ class AtlasCohortTests(unittest.TestCase):
         self.assertIsNot(last['metric'], coarse['metric'])
         self.assertEqual(len({s['name'] for s in fine['stages']}), 4)
 
+    def test_cached_map_association_and_custom_stage_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / 'C-1_L'
+            folder.mkdir()
+            config = {'stages': [{'name': 'local_shape', 'transform': 'bspline',
+                'grid': {'spacing_mm': 30}, 'optimizer': {'type': 'lbfgsb'},
+                'metric': {'mse': {'weight': 1}}}]}
+            batch.save(folder / 'config.json', config)
+            batch.save(folder / 'summary.json', {'returned_checkpoint': 'stage_0:local_shape',
+                'guidance_dice': {'1': .8, '2': .7}, 'jacobian': {'minimum': 1}})
+            (folder / 'transform.h5').write_bytes(b'fixture metadata only; never passed to ITK')
+            batch.save(folder / 'completed.json', {'inputs_sha256': {}, 'artifacts': {
+                str(folder / name): batch.sha(folder / name) for name in ('summary.json', 'transform.h5')}})
+            inputs = {k: str(root / k) for k in ('fixed', 'moving', 'fixed_labels', 'atlas_labels')}
+            job = {'id': 'C-1_L', 'inputs': inputs}
+            args = SimpleNamespace(fine_grid_mm=15, fine_iterations=20, fine_evaluations=60,
+                                   minimum_cached_dice=.1, include_cached_fallbacks=False)
+            fine, parent, reason = batch.cached_job(root, job, {'state': 'completed'}, dict(inputs), args)
+            self.assertFalse(reason)
+            self.assertEqual(fine['stages'][0]['metric'], config['stages'][0]['metric'])
+            self.assertEqual(parent['returned_checkpoint'], 'stage_0:local_shape')
+            with self.assertRaisesRegex(ValueError, 'association differs'):
+                batch.cached_job(root, job, {'state': 'completed'}, dict(inputs, fixed='/wrong_subject'), args)
+
     @unittest.skipUnless(batch.DEFAULT_BINARY.is_file(), 'Needs the existing verified native CPU CLI')
     def test_tiny_native_identity_workflow_exports_four_labels_and_resumes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -118,8 +143,17 @@ class AtlasCohortTests(unittest.TestCase):
             template = {'stages': [{'name': 'identity', 'transform': 'rigid', 'initializer': 'identity',
                 'linear_handoff': 'compose', 'levels': [{'shrink': 1, 'smoothing_mm': 0}],
                 'metric': {'mi': {'weight': 0}, 'mse': {'weight': 1, 'sampling': 1}},
-                'optimizer': {'iterations': 0, 'scales': 'physical_shift'}}],
-                'registration': {'initialization': {'strategy': 'image', 'iterations': 0}}}
+                'optimizer': {'iterations': 0, 'scales': 'physical_shift'}},
+                {'name': 'bspline_30mm', 'transform': 'bspline', 'initializer': 'approximate',
+                 'grid': {'spacing_mm': 30, 'geometry': 'exact_spacing', 'border_knots': 1},
+                 'levels': [{'shrink': 1, 'smoothing_mm': 0}],
+                 'metric': {'mi': {'weight': 0}, 'mse': {'weight': 1, 'sampling': 1}},
+                 'regularization': {'bending': .05},
+                 'optimizer': {'type': 'lbfgsb', 'iterations': 1, 'evaluations': 3}}],
+                'registration': {'initialization': {'strategy': 'image', 'iterations': 0},
+                    'deformation_quality': {'enabled': True, 'reject': True, 'rollback': True,
+                        'preserve_roi_quality': True, 'maximum_fold_fraction': 0,
+                        'tissues': {'1': {}, '2': {}}}}}
             (root / 'config.json').write_text(json.dumps(template))
             out = root / 'batch'
             cmd = [sys.executable, str(ROOT / 'run_atlas_cohort.py'), '--out', str(out),
@@ -136,6 +170,37 @@ class AtlasCohortTests(unittest.TestCase):
             resumed = subprocess.run(run, check=True, capture_output=True, timeout=10)
             self.assertIn('Reusing C-1_L', resumed.stdout.decode())
             self.assertEqual((out / 'C-1_L/completed.json').read_bytes(), finished)
+            fine_out = root / 'fine'
+            prepare_fine = [sys.executable, str(ROOT / 'run_atlas_cohort.py'), '--out', str(fine_out),
+                '--refine-cached', str(out), '--data-root', str(root / 'data'),
+                '--template-image', str(root / 'atlas.nii'),
+                '--template-label-pattern', str(root / 'combined{side}.nii.gz'), '--sides', 'L',
+                '--fine-iterations', '1', '--fine-evaluations', '3']
+            subprocess.run(prepare_fine, check=True, capture_output=True, timeout=10)
+            cfg = json.loads((fine_out / 'C-1_L/config.json').read_text())
+            self.assertEqual(len(cfg['stages']), 1)
+            self.assertEqual(cfg['stages'][0]['grid']['spacing_mm'], 15)
+            self.assertEqual(cfg['inputs']['initial_transform'], str(out / 'C-1_L/transform.h5'))
+            subprocess.run([sys.executable, str(fine_out / 'run.py'), '--execute'], check=True,
+                           capture_output=True, timeout=15)
+            refined = json.loads((fine_out / 'C-1_L/summary.json').read_text())
+            self.assertEqual(refined['guidance_dice_change'], {'1': 0.0, '2': 0.0})
+            self.assertEqual(refined['cached_baseline']['guidance_dice'], {'1': 1.0, '2': 1.0})
+            self.assertEqual((out / 'C-1_L/completed.json').read_bytes(), finished)
+            # The baseline eligibility decision is separate from native QC.
+            parent_summary = out / 'C-1_L/summary.json'
+            source_summary = json.loads(parent_summary.read_text())
+            source_summary['guidance_dice']['1'] = 0
+            batch.save(parent_summary, source_summary)
+            completion = json.loads((out / 'C-1_L/completed.json').read_text())
+            completion['artifacts'][str(parent_summary)] = batch.sha(parent_summary)
+            batch.save(out / 'C-1_L/completed.json', completion)
+            args = SimpleNamespace(fine_grid_mm=15, fine_iterations=1, fine_evaluations=3,
+                                   minimum_cached_dice=.1, include_cached_fallbacks=False)
+            parent_job = json.loads((out / 'manifest.json').read_text())['jobs'][0]
+            _, _, reason = batch.cached_job(out, parent_job, {'state': 'completed'},
+                                            dict(parent_job['inputs']), args)
+            self.assertIn('guidance Dice below', reason)
             # Mutating an accepted artifact must reject resume, not rerun registration.
             with (out / 'C-1_L/transform.h5').open('ab') as stream: stream.write(b'changed')
             rejected = subprocess.run(run, capture_output=True, timeout=10)

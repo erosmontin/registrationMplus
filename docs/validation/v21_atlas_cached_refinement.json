@@ -1,0 +1,39 @@
+{
+  "schema": "mplus.cached_refinement_preparation.v1",
+  "date": "2026-12-27",
+  "parent_batch": "runs/atlas_to_dixon_2mm_v1",
+  "parent_processing_completed": 130,
+  "parent_returned_checkpoints": {
+    "stage_2:bspline_30mm": 125,
+    "stage_0:rigid": 1,
+    "stage_1:similarity": 2,
+    "initialization": 2
+  },
+  "parent_jobs_with_any_fallback_record": 58,
+  "parent_jobs_with_guidance_dice_below_0_1": 20,
+  "parent_saved_summary_minimum_jacobian": 0.25512077432956964,
+  "parent_saved_summary_nonpositive_jacobian_cases": 0,
+  "parent_quality_gate": "Mixed results; processing completion is not universal accuracy acceptance",
+  "prepared_batch": "runs/atlas_cached_fine15_v3",
+  "mode": "cached_fine_only",
+  "fine_grid_mm": 15,
+  "fine_iterations": 20,
+  "fine_evaluations": 60,
+  "working_spacing_mm": 2,
+  "eligible": 106,
+  "held_for_review": 24,
+  "eligibility": {
+    "minimum_guidance_dice": 0.1,
+    "include_earlier_fallbacks": false
+  },
+  "frozen_files_checked": 265,
+  "frozen_file_mismatches": 0,
+  "raw_input_and_full_parent_artifact_verification": "Owner worker before registration; not a claim all raw/native output bytes were reread during preparation",
+  "tests": {
+    "changed_tiny_native_workflow": "PASS; cached-map continuation, exact identity label propagation, before/after Dice, resume, weak-baseline screening and corruption rejection",
+    "seconds": 4.295
+  },
+  "earlier_optimizations_repeated": false,
+  "patient_fine_registration_launched": false,
+  "release_accepted": false
+}

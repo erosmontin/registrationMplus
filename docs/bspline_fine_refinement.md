@@ -1,5 +1,10 @@
 # Optional finer B-spline stage
 
+The owner has now completed the original 130-job cohort. Use the new
+[cached-only cohort continuation](cached_cohort_refinement.md) for these subjects;
+the full four-stage example below is for new registrations. The cached batch
+adds only the fine stage and preserves all previous outputs.
+
 Updated 2026-12-27. Owner requested finer local refinement after the existing
 30 mm B-spline. Added optional `--fine-grid-mm 15` to the cohort builder, with
 20 iterations / 60 evaluations and a single finest-working-image level by

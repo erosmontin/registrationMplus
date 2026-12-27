@@ -1,5 +1,18 @@
 # Mplus v2.1 development instructions
 
+### Cached cohort refinement prepared — 2026-12-27
+
+Owner requested another B-spline from cached results. Reviewed the completed
+130-job v1 cohort: 125 final B-splines, five earlier returned maps, twenty with
+guidance Dice below .1. Do not equate all process exits with useful accuracy.
+`--refine-cached` now inherits each parent's map/objective/guards and runs only
+the fine stage. `runs/atlas_cached_fine15_v3` prepares 106 eligible / 24 held jobs;
+265 frozen hashes and fine-only configs pass. Tiny native cached continuation,
+comparison/resume/eligibility/corruption workflow passes (4.295 s). No real fine
+worker launched; preserve all old results and do not launch/poll owner jobs.
+Review the 24 weak/fallback baselines before further local deformation; use
+`docs/cached_cohort_refinement.md` for the owner handoff and scope.
+
 ### Fine B-spline requested / prepared — 2026-12-27
 
 Owner requested a finer stage after 30 mm. Optional cohort `--fine-grid-mm 15`

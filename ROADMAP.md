@@ -1,5 +1,20 @@
 # Mplus v2.1 development roadmap
 
+### Cached cohort continuation / mixed parent results reviewed — 2026-12-27
+
+Owner reported cached results available. All 130 original hip jobs completed;
+125 returned B-spline, five an earlier checkpoint. Twenty have a guidance Dice
+below .1, so do not declare universal recovery acceptance. Added `--refine-cached`
+to prepare per-hip fine-only continuation from verified parent maps/configs, with
+before/after image/ROI reporting and runtime full parent-artifact verification.
+Preserve native acceptance rules; explicit baseline eligibility holds 24 jobs
+(union of low overlap / earlier maps) for ROI/geometry/initialization review.
+Prepared `runs/atlas_cached_fine15_v3`: 106 eligible, 24 held, 265 frozen hashes
+and fine-only config checks pass. Changed tiny native workflow passes in 4.295 s;
+no earlier optimization or patient refinement launched by the agent. Use this
+instead of full-pipeline v2 for completed subjects. See
+`docs/cached_cohort_refinement.md`; quality/resource/release gates stay open.
+
 ### Optional 15 mm final B-spline / fine-only handoff — 2026-12-27
 
 Owner requested finer local refinement. Added cohort `--fine-grid-mm` and separate
