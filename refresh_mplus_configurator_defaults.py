@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Refresh the configurator's displayed native defaults from a built mplus binary.
+
+The page is standalone. New features still need a UI review and compatibility
+checks; this updates the known templates, it does not discover new feature names.
+"""
+import argparse
+import json
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+METRICS = ('huber', 'charbonnier', 'lncc', 'mind', 'ants_nc', 'joint_histogram_mi', 'landmark')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--mplus', type=Path, default=ROOT / 'build-v21-cpu-gate/bin/mplus')
+    parser.add_argument('--html', type=Path, default=ROOT / 'mplus_configurator.html')
+    args = parser.parse_args()
+    exe = args.mplus.resolve()
+    templates = {}
+    with tempfile.TemporaryDirectory(prefix='mplus-ui-defaults-') as tmp:
+        cfgpath = Path(tmp) / 'config.json'
+        def resolve(stage):
+            cfgpath.write_text(json.dumps({'schema': 'mplus.config', 'version': 1, 'stages': [stage]}))
+            result = subprocess.run([str(exe), 'config', '-c', str(cfgpath)], capture_output=True, text=True, check=True)
+            return json.loads(result.stdout)
+        for transform in ('rigid', 'similarity', 'affine', 'bspline', 'svf'):
+            result = resolve({'transform': transform})
+            templates[transform] = result['stages'][0]
+            if transform == 'rigid':
+                templates['global'] = {k: v for k, v in result.items() if k != 'stages'}
+        for transform, names in {'rigid': ('rsgd', 'lbfgs', 'conjugate_gradient'),
+                                 'bspline': ('rsgd', 'lbfgs', 'lbfgsb')}.items():
+            for name in names:
+                templates[transform + '_' + name] = resolve({'transform': transform, 'optimizer': {'type': name}})['stages'][0]['optimizer']
+        for metric in METRICS:
+            term = {'weight': 1}
+            if metric == 'landmark':
+                term.update(fixed_points_mm=[[0, 0, 0]], moving_points_mm=[[0, 0, 0]])
+            value = resolve({'transform': 'rigid', 'metric': {'mi': {'weight': 0}, metric: term}})['stages'][0]['metric'][metric]
+            value.update(weight=0, derivative=0)
+            if metric == 'landmark':
+                value.update(fixed_points_mm=[], moving_points_mm=[])
+            templates[metric] = value
+    templates['global']['channels'] = []
+    templates['global']['backward_stages'] = []
+    templates['global']['registration']['deformation_quality']['tissues'] = {}
+    templates['global']['inputs']['initial_landmarks'] = None
+    path = args.html.resolve()
+    page = path.read_text()
+    pattern = r'(const nativeDefaults=).*?(;\nlet config=)'
+    page, count = re.subn(pattern, lambda m: m[1] + json.dumps(templates, separators=(',', ':')) + m[2], page, count=1, flags=re.DOTALL)
+    if count != 1:
+        raise SystemExit('Could not locate the nativeDefaults section in the HTML; no changes written.')
+    path.write_text(page)
+    print(f'Refreshed known native defaults in {path} from {exe}. Review the UI for new features separately.')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,359 @@
+================================================================================
+CPU vs CUDA BENCHMARK - COMPLETE PACKAGE
+================================================================================
+
+LOCATION: /data/PROJECTS/registrationSuite/
+
+Three files created:
+  1. test_cuda_vs_cpu.sh              (11 KB) - Main benchmark script
+  2. analyze_cuda_cpu_results.py      (6.7 KB) - Results analysis script
+  3. CPU_CUDA_BENCHMARK_README.md     (4.7 KB) - Full documentation
+
+================================================================================
+WHAT THIS BENCHMARK DOES
+================================================================================
+
+Compares CPU vs CUDA performance for Mplus v2.1 registration on:
+  
+  Fixed image:  C-5 Dixon MRI (32 MB, 256×256×256 voxels)
+  Moving image: C-6 Dixon MRI (32 MB, 256×256×256 voxels)
+  
+Three-stage registration:
+  Stage 1: Similarity (7-DOF) - MI metric, 3-level pyramid
+  Stage 2: B-spline 32mm - MI + NGF, 2-level pyramid
+  Stage 3: B-spline 16mm - MI + NGF, 2-level pyramid (refined grid)
+
+Expected duration:
+  CPU:   20-45 minutes
+  CUDA:  15-45 minutes
+  Total: 50-90 minutes (both run sequentially)
+
+================================================================================
+HOW TO RUN
+================================================================================
+
+STEP 1: Start the benchmark
+─────────────────────────────
+  cd /data/PROJECTS/registrationSuite
+  ./test_cuda_vs_cpu.sh
+
+This will:
+  ✓ Run CPU registration (saves to cpu_registration.log)
+  ✓ Run CUDA registration (saves to cuda_registration.log)
+  ✓ Create benchmark.log with timing comparison
+  ✓ Save output transformations (.tfm files)
+
+STEP 2: (Optional) Run in background
+─────────────────────────────────────
+  nohup ./test_cuda_vs_cpu.sh > benchmark_run.txt 2>&1 &
+  tail -f benchmark_run.txt  # Monitor progress
+
+STEP 3: Analyze results (after benchmark completes)
+─────────────────────────────────────────────────────
+  python3 analyze_cuda_cpu_results.py
+
+This will show:
+  ✓ Execution time comparison
+  ✓ Speedup or slowdown factor
+  ✓ GPU memory usage
+  ✓ Metric values (MI, NGF, etc.)
+  ✓ Convergence status
+
+================================================================================
+OUTPUT STRUCTURE
+================================================================================
+
+After running test_cuda_vs_cpu.sh:
+
+test_cuda_cpu_results/
+├── benchmark.log                 Main summary (timing, comparison)
+├── cpu_registration.log          CPU registration detailed log
+├── cuda_registration.log         CUDA registration detailed log
+├── cpu_registration.tfm          CPU output transformation
+├── cuda_registration.tfm         CUDA output transformation
+├── cpu_config.json              CPU configuration used
+└── cuda_config.json             CUDA configuration used
+
+Quick view:
+  cat test_cuda_cpu_results/benchmark.log
+  python3 analyze_cuda_cpu_results.py
+
+================================================================================
+WHAT WE'RE MEASURING
+================================================================================
+
+1. TIMING (Most Important)
+   ├─ CPU execution time (seconds)
+   ├─ CUDA execution time (seconds)
+   └─ Speedup or slowdown ratio
+
+2. RELIABILITY
+   ├─ Both registrations complete successfully
+   ├─ Metric values match (MI, NGF, etc.)
+   └─ Output transformations are valid
+
+3. RESOURCE USAGE
+   ├─ GPU memory consumed (MB)
+   ├─ CPU threads used
+   └─ Wall-clock time vs computation time
+
+4. QUALITY METRICS
+   ├─ Final MI value
+   ├─ Final NGF value
+   ├─ Convergence iterations
+   └─ Termination status
+
+================================================================================
+EXPECTED OUTCOMES
+================================================================================
+
+SCENARIO 1: GPU is Faster ✓ (BEST CASE)
+  CPU time:   1200 seconds
+  CUDA time:   450 seconds
+  Speedup:    2.67x
+  Verdict:    GPU beneficial for this workload
+
+SCENARIO 2: GPU is Slower ✗ (LIKELY CASE)
+  CPU time:   1200 seconds
+  CUDA time:  1850 seconds
+  Slowdown:   1.54x
+  Reason:     MI histogram is CPU-heavy, transfer overhead dominates
+  Verdict:    Keep GPU as experimental only
+
+SCENARIO 3: GPU Fails ✗ (WORST CASE)
+  CPU time:   1200 seconds (succeeds)
+  CUDA time:  Error/timeout
+  Reason:     GPU driver issue, insufficient VRAM, CUDA not installed
+  Verdict:    Debug GPU setup
+
+NUMERICAL RELIABILITY (Expected)
+  Metric value differences: < 1% (small floating-point variations)
+  Convergence behavior:     Similar (both hit iteration caps)
+  Transformation quality:   Equivalent (numerical parity ✓)
+
+================================================================================
+HOW TO INTERPRET RESULTS
+================================================================================
+
+If analysis script shows:
+─────────────────────────
+
+"✓ CUDA is faster: 2.50x speedup"
+  → GPU is beneficial for this hardware/image size
+  → Worth enabling GPU for similar workloads
+  → Recommend: Set execution="cuda" for large images
+
+"✗ CUDA is slower: 1.54x slowdown"
+  → GPU is not beneficial (transfer overhead dominates)
+  → Keep GPU as experimental only
+  → Recommend: Keep execution="auto" → CPU
+
+"⚠️ Both registrations may have issues"
+  → Check detailed logs for errors
+  → Verify GPU is working (nvidia-smi)
+  → Ensure mplus is built with CUDA support
+
+"Metric differences: 1.2e-05" (small)
+  → Numerical parity ✓
+  → Results are reliable and equivalent
+
+"Metric differences: 0.1" (large)
+  → Potential numerical issue
+  → May indicate bug in CUDA code
+  → Need investigation
+
+================================================================================
+FILES INCLUDED
+================================================================================
+
+1. test_cuda_vs_cpu.sh
+   - Main benchmark script
+   - Runs CPU registration (20-45 min)
+   - Runs CUDA registration (15-45 min)
+   - Automatically creates benchmark.log
+   - Usage: ./test_cuda_vs_cpu.sh
+
+2. analyze_cuda_cpu_results.py
+   - Python analysis script
+   - Parses log files
+   - Extracts timing, memory, metrics
+   - Compares results
+   - Usage: python3 analyze_cuda_cpu_results.py
+
+3. CPU_CUDA_BENCHMARK_README.md
+   - Full documentation
+   - Detailed explanation of benchmark
+   - Troubleshooting guide
+   - Expected results breakdown
+   - Usage: cat CPU_CUDA_BENCHMARK_README.md
+
+4. BENCHMARK_SUMMARY.txt (this file)
+   - Quick reference guide
+   - Instructions and overview
+
+================================================================================
+QUICK REFERENCE COMMANDS
+================================================================================
+
+Start benchmark (foreground):
+  ./test_cuda_vs_cpu.sh
+
+Start benchmark (background):
+  nohup ./test_cuda_vs_cpu.sh > benchmark_run.txt 2>&1 &
+
+Monitor progress:
+  tail -f benchmark_run.txt
+
+Analyze results:
+  python3 analyze_cuda_cpu_results.py
+
+View summary:
+  cat test_cuda_cpu_results/benchmark.log
+
+View CPU details:
+  tail -100 test_cuda_cpu_results/cpu_registration.log
+
+View CUDA details:
+  tail -100 test_cuda_cpu_results/cuda_registration.log
+
+Clean up:
+  rm -rf test_cuda_cpu_results/
+
+Check GPU:
+  nvidia-smi
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+Problem: "mplus: command not found"
+Solution: Rebuild v2.1-dev
+  cd /data/PROJECTS/registrationSuite/build-integrate
+  make install
+
+Problem: "Permission denied"
+Solution: Make script executable
+  chmod +x test_cuda_vs_cpu.sh
+  chmod +x analyze_cuda_cpu_results.py
+
+Problem: "CUDA test fails but CPU succeeds"
+Solution: Check GPU
+  nvidia-smi  # Should show GPU info
+  mplus register --help | grep cuda  # Should show cuda option
+
+Problem: "Script running very long (>2 hours)"
+Solution: This is expected for 32 MB images
+  Typical: 50-90 minutes
+  Check: top or nvidia-smi for resource usage
+
+Problem: "Out of memory error"
+Solution: Reduce iterations or image size
+  Edit test_cuda_vs_cpu.sh, change "iterations": 100 to 50
+
+Problem: "No metric values in results"
+Solution: Check log files for errors
+  tail -50 test_cuda_cpu_results/cpu_registration.log
+  tail -50 test_cuda_cpu_results/cuda_registration.log
+
+================================================================================
+NEXT STEPS (After Benchmark)
+================================================================================
+
+1. Run the benchmark:
+   ./test_cuda_vs_cpu.sh
+
+2. Wait for completion (50-90 minutes)
+
+3. Analyze results:
+   python3 analyze_cuda_cpu_results.py
+
+4. Review findings:
+   - Is CUDA faster?
+   - Are results reliable?
+   - What's the speedup/slowdown?
+
+5. Share results:
+   - Copy test_cuda_cpu_results/ directory
+   - Include analysis output
+   - Document GPU findings
+
+6. Update Mplus v2.1 status:
+   - If GPU is faster: Consider enabling GPU
+   - If GPU is slower: Keep as experimental
+   - If GPU fails: Document GPU limitations
+
+================================================================================
+TECHNICAL NOTES
+================================================================================
+
+Benchmark Configuration:
+  - Fixed image: C-5 (Dixon water-only)
+  - Moving image: C-6 (Dixon water-only)
+  - Similarity: 7-DOF (rotation, translation, scaling)
+  - Metrics: Mattes MI + NGF
+  - Multi-resolution: 3-level (similarity), 2-level (B-spline)
+  - Grid refinement: 32mm → 16mm
+
+Execution Modes:
+  - CPU: All computations on host CPU
+  - CUDA: GPU-accelerated where possible
+    * B-spline evaluation: GPU
+    * MSE metric: GPU
+    * MI/NGF: Mixed or CPU (depends on implementation)
+    * Regularization: CPU
+
+Numerical Expectations:
+  - Small differences are normal (floating-point arithmetic)
+  - Differences < 1% are acceptable
+  - Convergence behavior should be similar
+  - Output transformations should be equivalent
+
+Performance Factors:
+  - GPU memory transfer overhead
+  - CPU-GPU synchronization cost
+  - Image size (larger = GPU advantage)
+  - Metric computation cost (MI is expensive)
+  - System load and hardware
+
+================================================================================
+RESOURCES
+================================================================================
+
+Documentation:
+  - CPU_CUDA_BENCHMARK_README.md (this directory)
+  - /data/PROJECTS/registrationSuite/ROADMAP.md
+  - /data/PROJECTS/registrationSuite/AGENTS.md
+
+Mplus Documentation:
+  - mplus register --help
+  - examples/config/ (JSON configurations)
+  - docs/ (detailed documentation)
+
+GPU Utilities:
+  - nvidia-smi (GPU status)
+  - nvidia-smi --query-gpu=memory.used,memory.total --format=csv (GPU memory)
+
+Log Analysis:
+  - grep "time" *.log (find timing info)
+  - grep "MI value" *.log (find metric values)
+  - grep "CUDA" *.log (find CUDA-specific messages)
+
+================================================================================
+SIGN-OFF
+================================================================================
+
+Benchmark Package Created: 2026-12-25 15:15:00 UTC
+
+Ready to test CPU vs CUDA performance on Mplus v2.1 with real Dixon data.
+
+Files:
+  ✓ test_cuda_vs_cpu.sh
+  ✓ analyze_cuda_cpu_results.py
+  ✓ CPU_CUDA_BENCHMARK_README.md
+  ✓ BENCHMARK_SUMMARY.txt (this file)
+
+To start: cd /data/PROJECTS/registrationSuite && ./test_cuda_vs_cpu.sh
+
+Questions? See CPU_CUDA_BENCHMARK_README.md for full details.
+
+================================================================================

@@ -112,7 +112,7 @@ The registration executables and calibration utility are placed in `build/bin/`:
 
 ### Native numerical regression tests
 
-The `v2-integration` branch requires ITK 5.4.8 and C++17 (branch `1.3` keeps ITK 4.13).
+The `v2.1-dev` branch requires ITK 5.4.8 and C++17 (branch `1.3` keeps ITK 4.13).
 Build ITK 5.4.8 with `-DModule_ITKReview=ON` and use a separate build tree to preserve historical executables:
 
 ```bash
@@ -193,7 +193,10 @@ speed comparison. Both trajectories need repeated line-search restarts from
 iteration 16, where the sampled MI term (about 97% of the gradient norm) is
 unchanged; the benchmark accepts the stage from quality QC and does not yet
 record the optimizer stop reason. These results do not replace regression or
-full-resolution validation.
+full-resolution validation, and do not establish optimizer convergence or
+registration-quality acceptance. In particular, a successful quality-QC
+comparison is not evidence that a registration completed successfully when its
+optimizer reports a line-search failure.
 
 The NMI derivative aggregation now precomputes joint-entropy weights and
 traverses the parameter-contiguous joint-PDF derivative buffer while preserving

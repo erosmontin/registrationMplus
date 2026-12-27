@@ -256,11 +256,11 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   ReadTerm(o, "gd", m.gd);
   ReadTerm(o, "nc", m.nc);
   ReadTerm(o, "nmi", m.nmi);
-  for(const char * kind:{"huber","charbonnier","lncc","mind","landmark"})
+  for(const char * kind:{"huber","charbonnier","lncc","mind","landmark","ants_nc","joint_histogram_mi"})
   {
-    if(!o.Has(kind)){o.Mark(kind);continue;}Object term(o.At(kind),o.Path(kind));PhysicalMetricSettings s;s.kind=kind;
+    if(!o.Has(kind)){o.Mark(kind);continue;}Object term(o.At(kind),o.Path(kind));PhysicalMetricSettings s;s.kind=kind;if(s.kind=="ants_nc"||s.kind=="joint_histogram_mi")s.sampling=.2;
     term.Get("weight",s.weight);s.derivative=s.weight;term.Get("derivative",s.derivative);term.Get("sampling",s.sampling);
-    term.Get("delta",s.delta);term.Get("epsilon",s.epsilon);term.Get("radius_mm",s.radiusMM);term.Get("step_mm",s.stepMM);term.Get("descriptor_mm",s.descriptorMM);term.Get("outside_penalty",s.outside);
+    term.Get("delta",s.delta);term.Get("epsilon",s.epsilon);term.Get("radius_mm",s.radiusMM);term.Get("step_mm",s.stepMM);term.Get("descriptor_mm",s.descriptorMM);term.Get("outside_penalty",s.outside);term.Get("radius_voxels",s.neighborhoodRadius);term.Get("histogram_bins",s.histogramBins);
     for(const auto & key:{"fixed_points_mm","moving_points_mm"})if(term.Has(key)){const auto & points=term.At(key);if(!points.is_array())throw ConfigError(term.Path(key)+": expected point array");auto & set=std::string(key)=="fixed_points_mm"?s.fixedPoints:s.movingPoints;for(const auto & p:points){if(!p.is_array()||p.size()!=3)throw ConfigError(term.Path(key)+": expected Nx3");itk::Point<double,3> point;for(int a=0;a<3;++a)point[a]=p[a].get<double>();set.push_back(point);}}
     term.Mark("fixed_points_mm");term.Mark("moving_points_mm");term.Finish();s.Validate();m.physical.erase(std::remove_if(m.physical.begin(),m.physical.end(),[&](const auto & old){return old.kind==s.kind;}),m.physical.end());m.physical.push_back(s);
   }
@@ -432,7 +432,7 @@ inline Json MetricJson(const MetricSettings & m)
     diceLabels[std::to_string(k)] = v;
   result["dice"] = { { "weight", m.dice.weight }, { "sampling", m.dice.sampling }, { "smoothing_mm", m.dice.smoothingMM },
                      { "margin_mm", m.dice.marginMM }, { "label_weights", diceLabels } };
-  for(const auto & s:m.physical){Json f=Json::array(),m=Json::array();for(const auto & p:s.fixedPoints)f.push_back({p[0],p[1],p[2]});for(const auto & p:s.movingPoints)m.push_back({p[0],p[1],p[2]});result[s.kind]={{"weight",s.weight},{"derivative",s.derivative},{"sampling",s.sampling},{"delta",s.delta},{"epsilon",s.epsilon},{"radius_mm",s.radiusMM},{"step_mm",s.stepMM},{"descriptor_mm",s.descriptorMM},{"outside_penalty",s.outside},{"fixed_points_mm",f},{"moving_points_mm",m}};}
+  for(const auto & s:m.physical){Json f=Json::array(),m=Json::array();for(const auto & p:s.fixedPoints)f.push_back({p[0],p[1],p[2]});for(const auto & p:s.movingPoints)m.push_back({p[0],p[1],p[2]});result[s.kind]={{"weight",s.weight},{"derivative",s.derivative},{"sampling",s.sampling},{"delta",s.delta},{"epsilon",s.epsilon},{"radius_mm",s.radiusMM},{"step_mm",s.stepMM},{"descriptor_mm",s.descriptorMM},{"outside_penalty",s.outside},{"radius_voxels",s.neighborhoodRadius},{"histogram_bins",s.histogramBins},{"fixed_points_mm",f},{"moving_points_mm",m}};}
   return result;
 }
 

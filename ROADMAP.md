@@ -466,10 +466,37 @@ targeted evidence. Reuse them; do not repeat their three short timing executions
 
 These are valuable extensions, but none are required for stable v2.1:
 
-- Adaptive residual/ROI sampling throughout optimization; dynamic convergence
-  control, metric weights, step-size and optimizer switching at safe checkpoints.
-  Reuse the registration history and preserve accepted anatomy and objective
-  consistency. Experimental Lyapunov-based stability analysis is a later study.
+- **Attractor-inspired registration stability monitoring and optional pyramid
+  advancement.** BioLearner's `AttractorMonitor` / `StabilityMonitor`
+  ([source](https://github.com/erosmontin/biolerner/tree/main/training)) classify
+  rolling training-loss variance, gradient norm, parameter velocity and validation
+  trend; they do not calculate a Lyapunov exponent or establish a strange attractor.
+  Adapt only the transferable signals to registration: rolling objective progress
+  or variance, accepted physical transform motion and step reversal, plus cached
+  gradient diagnostics when already available. Registration has no independent
+  validation-loss stream, so do not synthesize or label one as validation loss.
+  First deliver an opt-in stability/plateau report and stop rule for supported
+  independent optimizers. A stable plateau may end the current level early and
+  proceed to the next already configured finer pyramid level; preserve current
+  defaults, optimizer state rules, QC/rollback and unsupported-mode rejection.
+  Treat oscillatory/unstable classifications as diagnostics initially; defer
+  step-size, metric-weight and optimizer changes until separately bounded and
+  validated. Call this attractor-inspired stability monitoring, not a Lyapunov
+  test. Existing `ConvergenceMonitor` and accepted-step observer are the C++ base;
+  the rolling monitor is cheap on CPU and does not require new GPU kernels.
+
+  Available algorithm references are [TISEAN](https://www.pks.mpg.de/tisean/Tisean_3.0.1/docs/contents.html),
+  which estimates Lyapunov exponents from time series; [ChaosTools](https://juliadynamics.github.io/DynamicalSystemsDocs.jl/chaostools/stable/lyapunovs/),
+  which documents tangent-space exponent calculations; and [UVaFTLE](https://link.springer.com/article/10.1007/s11227-022-05017-x),
+  whose C/OpenMP/CUDA implementation computes finite-time Lyapunov fields from flow
+  maps. These are research references, not drop-in optimizer stop rules: their
+  state/flow-map assumptions differ from Mplus's optimizer trajectory and pyramid.
+  A genuine optimizer Lyapunov estimate would require a defined update-map tangent
+  or controlled nearby optimizer trajectories, including optimizer history, and
+  must be evaluated separately for cost and usefulness.
+- Adaptive residual/ROI sampling throughout optimization; dynamic metric weights,
+  step-size and optimizer switching at safe checkpoints. Reuse registration history
+  and preserve accepted anatomy and objective consistency.
 - Budgeted automatic transformation-sequence selection, including rotation-only,
   translation-only, scaling and repeated stage probes.
 - ROI-driven polyrigid and articulated initialization, mesh/point-set registration
@@ -640,6 +667,29 @@ and publication remain owner-controlled.
 | 21.6c | Optional automatic time-budgeted calibration, provenance and diagnostics | Pending, opt-in; preserve defaults |
 | 21.7 | Complete registration parity/performance, interfaces, CPU-only build and owner-run frozen cases | Pending |
 | Release | Owner approval before merge/tag/publication | Not requested / not granted |
+
+## Follow-up metric expansion (after the v2.1 feature freeze)
+
+Owner-approved direction: expose selected maintained ITKv4 metrics as CPU Mplus
+terms, starting with ANTS neighborhood correlation and joint-histogram mutual
+information. ITK 5.4.8 is already the project dependency. Mplus currently composes
+legacy metric interfaces, so add thin adapters that preserve its transform,
+sampling, mask, derivative-sign, and objective conventions; do not bypass the
+composite or silently change defaults. Keep these terms CPU-only initially and
+report their execution placement explicitly.
+
+Working-tree prototype now wires ANTS neighborhood correlation (radius default2)
+and joint-histogram MI (20 bins default) through C++/JSON/CLI/Nanobind/Pyable metric
+configuration, image channels, masks and the composite objective. Targeted CPU
+build and phantom/config tests pass. Finite differences expose approximate ITK
+derivatives (about0.008 ANTS and0.27 joint-MI on the current small B-spline fixture);
+these options are restricted to RSGD and remain experimental. Spatial weight maps,
+residual upstream chains, SVF and line-search optimizers are rejected. Compare with
+NC/Mattes MI for runtime and alignment before broader use; no patient runs, GPU
+claim, or default changes. ITK Demons is a later separate decision because its
+documented local-support transform requirement does not match all current Mplus
+transform families. Revisit GPU support only after CPU correctness and measured
+benefit are established.
 
 Work sequentially; commit each completed component independently and continue
 unless a genuine blocking issue exists. New math requires CPU/GPU values/derivatives and finite differences

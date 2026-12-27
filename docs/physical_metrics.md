@@ -1,8 +1,8 @@
 # Additional physical-space metrics
 
-The v2.1 shared registration adapter supports `metric.huber`, `charbonnier`,
-`lncc`, `mind` and `landmark`. Defaults are disabled. Disable default MI explicitly
-when requesting one alone, for example:
+The shared registration adapter supports `metric.huber`, `charbonnier`, `lncc`,
+`mind`, `landmark`, `ants_nc` and `joint_histogram_mi`. Defaults are disabled.
+Disable default MI explicitly when requesting one alone, for example:
 
 ```json
 {"metric":{"mi":{"weight":0},"lncc":{"weight":1,"sampling":0.125,
@@ -12,9 +12,42 @@ when requesting one alone, for example:
 All are minimization costs, summed with existing metrics and physical regularization.
 `derivative` defaults to `weight`; independent derivative weights remain explicit
 approximate modes. `weight_mode:"consistent"` requires equality. New terms require
-`derivative_mode:0`. The same C++ adapter supplies CLI/JSON/Nanobind/Pyable and SVF
-integration pullbacks. These implementations are CPU components, including inside
-CUDA/hybrid objectives; execution reports say so. No GPU acceleration is claimed.
+`derivative_mode:0`. The shared C++ adapter supplies CLI/JSON/Nanobind/Pyable
+configuration. Existing physical terms support SVF integration pullbacks. These
+metrics run on CPU inside CUDA/hybrid objectives; execution reports say so. No GPU
+acceleration is claimed.
+
+The two ITKv4 entries use ITK's maintained metric classes directly in the CPU
+composite: `ants_nc` is `ANTSNeighborhoodCorrelationImageToImageMetricv4`, with
+`radius_voxels` default2, and `joint_histogram_mi` is
+`JointHistogramMutualInformationImageToImageMetricv4`, with `histogram_bins`
+default20 (ITK permits a minimum of5). Both use deterministic fixed-grid sampled
+points and the active fixed/moving spatial masks. In JSON configuration their
+`sampling` default is0.2; set it explicitly when comparing runs. These settings
+are returned in saved configs and can be combined with other terms. ITK returns
+minimization costs for both metrics. Their ITKv4 descent-direction derivatives
+are negated by the adapter to match Mplus's mathematical-gradient convention.
+ITK's ANTS neighborhood derivative is an approximation to the scalar objective
+derivative: the small B-spline phantom's directional finite-difference discrepancy
+was about0.008. Joint-histogram MI also showed a local value/derivative mismatch
+(about0.27 on that fixture, with nearly flat sampled values). Both are therefore
+restricted to RSGD; LBFGS/LBFGSB and other line-search optimizers reject them.
+SVF stages are also rejected. These ITK terms currently do not support spatial
+weight images or residual chained upstream transforms; attempting either fails
+clearly instead of silently changing their objective. Use them experimentally
+and inspect the registration result. The ANTS term is separate from custom LNCC,
+which uses physical-mm patch spacing and full patch-point derivatives.
+
+Example metric section (set the stage optimizer to `rsgd` when either ITK term
+is active):
+
+```json
+{
+  "mi": {"weight": 0},
+  "ants_nc": {"weight": 0.5, "sampling": 0.2, "radius_voxels": 2},
+  "joint_histogram_mi": {"weight": 0.5, "sampling": 0.2, "histogram_bins": 20}
+}
+```
 
 For residuals `r=I_m(T(x))-I_f(x)`, Huber uses `r²/2` within `delta` and
 `delta*(abs(r)-delta/2)` outside. Charbonnier uses `sqrt(r²+delta²)-delta`.
@@ -27,8 +60,8 @@ to its positive counterpart, spaced by `step_mm` in mm. The cost is
 moments. Fixed constant patches and incomplete fixed patches are excluded once at
 initialization. **Every warped patch point** contributes through its own sparse
 transform Jacobian. The maintained [ITK ANTS neighborhood metric](https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1ANTSNeighborhoodCorrelationImageToImageMetricv4.html)
-was reviewed: its documented center-only derivative approximation does not match
-this requested objective. It is not silently substituted or described as exact.
+is available separately as `ants_nc`; its native ITK neighborhood definition and
+derivative are preserved. It is not substituted for the custom LNCC objective.
 
 MIND is a six-neighbor physical-offset descriptor based on
 [Heinrich et al., 2012](https://pubmed.ncbi.nlm.nih.gov/22722056/), not MIND-SSC.

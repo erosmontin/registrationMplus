@@ -5,6 +5,9 @@
 #include <limits>
 #include "itkSparseTransformJacobian.h"
 #include "itkImageRegionConstIteratorWithIndex.h"
+#include "itkANTSNeighborhoodCorrelationImageToImageMetricv4.h"
+#include "itkJointHistogramMutualInformationImageToImageMetricv4.h"
+#include "itkLinearInterpolateImageFunction.h"
 #include <array>
 #include <vector>
 #include <map>
@@ -15,14 +18,17 @@ struct PhysicalMetricSettings
 {
   std::string kind="huber";
   double weight=0,derivative=0,sampling=1,delta=1,epsilon=1e-6,radiusMM=2,stepMM=2,descriptorMM=2,outside=1;
+  unsigned int neighborhoodRadius=2,histogramBins=20;
   std::vector<itk::Point<double,3>> fixedPoints,movingPoints;
   bool Enabled() const {return weight!=0||derivative!=0;}
   void Validate() const
   {
-    if(kind!="lncc"&&kind!="mind"&&kind!="huber"&&kind!="charbonnier"&&kind!="landmark")throw std::invalid_argument("unknown physical metric "+kind);
+    if(kind!="lncc"&&kind!="mind"&&kind!="huber"&&kind!="charbonnier"&&kind!="landmark"&&kind!="ants_nc"&&kind!="joint_histogram_mi")throw std::invalid_argument("unknown physical metric "+kind);
     for(double x:{weight,derivative,sampling,delta,epsilon,radiusMM,stepMM,descriptorMM,outside})if(!std::isfinite(x)||x<0)throw std::invalid_argument("physical metric settings must be finite nonnegative");
     if(sampling<=0||sampling>1||delta<=0||epsilon<=0||stepMM<=0||descriptorMM<=0||radiusMM/stepMM>4)throw std::invalid_argument("physical metric invalid sampling/scale/patch (radius/step <=4 required)");
     if(kind=="landmark"&&(fixedPoints.empty()||fixedPoints.size()!=movingPoints.size()))throw std::invalid_argument("landmark metric needs corresponding physical points");
+    if(kind=="ants_nc"&&neighborhoodRadius<1)throw std::invalid_argument("ANTS neighborhood radius must be at least 1");
+    if(kind=="joint_histogram_mi"&&histogramBins<5)throw std::invalid_argument("joint MI histogram bins must be at least 5");
     for(const auto * set:{&fixedPoints,&movingPoints})for(const auto & p:*set)for(double v:p)if(!std::isfinite(v))throw std::invalid_argument("nonfinite landmark");
   }
 };
@@ -63,12 +69,17 @@ inline void Scatter(const TransformType * transform,const itk::Point<double,3> &
 template<class TImage> class PhysicalMetric
 {
   using Point=itk::Point<double,3>;using Pixel=physical_metric_detail::Pixel;using Feature=itk::Image<float,3>;
+  using Interpolator=itk::LinearInterpolateImageFunction<TImage,double>;
+  using ANTSMetric=itk::ANTSNeighborhoodCorrelationImageToImageMetricv4<TImage,TImage>;
+  using JointMetric=itk::JointHistogramMutualInformationImageToImageMetricv4<TImage,TImage>;
   struct Site {Point center;double weight;double fixed=0;};
   itk::Image<float,3>::ConstPointer movingMask;std::vector<double> landmarkWeights;
   TransformType::ConstPointer upstream,imageUpstream;
   PhysicalMetricSettings settings;typename TImage::ConstPointer fixed,moving;
   std::vector<Site> sites;double mass=0;
   std::array<typename Feature::Pointer,6> fixedFeatures,movingFeatures;
+  typename ANTSMetric::Pointer antsMetric;
+  typename JointMetric::Pointer jointMetric;
   std::vector<itk::Vector<double,3>> Offsets() const
   {std::vector<itk::Vector<double,3>> offsets;int r=std::floor(settings.radiusMM/settings.stepMM);for(int z=-r;z<=r;++z)for(int y=-r;y<=r;++y)for(int x=-r;x<=r;++x)offsets.push_back(itk::Vector<double,3>({{x*settings.stepMM,y*settings.stepMM,z*settings.stepMM}}));return offsets;}
   auto Features(const TImage * image) const
@@ -83,15 +94,49 @@ template<class TImage> class PhysicalMetric
 public:
   void ScaleWeights(double f){settings.weight*=f;settings.derivative*=f;}
   void SetLandmarkUpstream(const TransformType * t){upstream=t;}
-  void SetImageUpstream(const TransformType * t){imageUpstream=t;}
+  void SetImageUpstream(const TransformType * t){if(t&&(settings.kind=="ants_nc"||settings.kind=="joint_histogram_mi"))throw std::invalid_argument(settings.kind+" does not yet support a chained upstream image transform");imageUpstream=t;}
   bool Mapped(const TransformType * transform,const Point & point,Point & out) const
   {out=transform->TransformPoint(point);if(imageUpstream){if(!DefinedAt(imageUpstream,out))return false;out=imageUpstream->TransformPoint(out);}return true;}
   void Initialize(const TImage * f,const TImage * m,const PhysicalMetricSettings & s,
-    const itk::Image<float,3> * fixedMask=nullptr,const itk::Image<float,3> * weights=nullptr,const itk::Image<float,3> * maskMoving=nullptr,double insetMM=0)
+    const itk::Image<float,3> * fixedMask=nullptr,const itk::Image<float,3> * weights=nullptr,const itk::Image<float,3> * maskMoving=nullptr,double insetMM=0,
+    const TransformType * transform=nullptr,unsigned int threads=1,const itk::SpatialObject<3> * fixedSpatialMask=nullptr,
+    const itk::SpatialObject<3> * movingSpatialMask=nullptr)
   {
     s.Validate();settings=s;fixed=f;moving=m;movingMask=maskMoving;sites.clear();mass=0;if(!s.Enabled())return;if(!f||!m)throw std::invalid_argument("physical metric requires images");
     if(s.kind=="landmark"){landmarkWeights.clear();for(unsigned i=0;i<s.fixedPoints.size();++i){const auto & p=s.fixedPoints[i];double w=(physical_metric_detail::MaskInside(fixedMask,p)&&physical_metric_detail::MaskInside(maskMoving,s.movingPoints[i]))?1:0;if(weights){Pixel v;if(!physical_metric_detail::Sample(weights,p,v,false)||v.value<0)throw std::invalid_argument("landmark spatial weights require nonnegative covered points");w*=v.value;}landmarkWeights.push_back(w);mass+=w;}if(mass<=0)throw std::invalid_argument("no weighted landmarks");return;}
     for(const auto * image:{f,m})for(itk::ImageRegionConstIterator<TImage> it(image,image->GetLargestPossibleRegion());!it.IsAtEnd();++it)if(!std::isfinite(it.Get()))throw std::invalid_argument("physical image metrics require finite input intensities");
+    if(s.kind=="ants_nc"||s.kind=="joint_histogram_mi")
+    {
+      if(weights)throw std::invalid_argument(s.kind+" does not support spatial contribution weights yet");
+      using PointSet=typename ANTSMetric::FixedSampledPointSetType;
+      auto points=PointSet::New();
+      const long stride=std::max(1L,long(std::round(std::cbrt(1./s.sampling))));
+      typename PointSet::PointIdentifier pointId=0;
+      for(itk::ImageRegionConstIteratorWithIndex<TImage> it(f,f->GetLargestPossibleRegion());!it.IsAtEnd();++it)
+      {
+        bool selected=true;const auto index=it.GetIndex();const auto region=f->GetLargestPossibleRegion();
+        for(int a=0;a<3;++a){const long inset=static_cast<long>(std::ceil(std::max(0.,insetMM)/f->GetSpacing()[a]));selected=selected&&index[a]>=region.GetIndex()[a]+inset&&index[a]<=region.GetUpperIndex()[a]-inset&&(index[a]-region.GetIndex()[a])%stride==0;}
+        Point p;f->TransformIndexToPhysicalPoint(index,p);
+        if(selected&&physical_metric_detail::MaskInside(fixedMask,p))
+          points->SetPoint(pointId++,p);
+      }
+      if(pointId==0)throw std::invalid_argument("ITK metric has no fixed samples after masking");
+      if(!transform)throw std::invalid_argument("ITK metric adapter requires the active transform");
+      auto configure=[&](auto * metric){
+        metric->SetFixedImage(f);metric->SetMovingImage(m);
+        metric->SetMovingTransform(const_cast<TransformType *>(transform));
+        metric->SetMovingInterpolator(Interpolator::New());metric->SetVirtualDomainFromImage(f);
+        metric->SetFixedSampledPointSet(points);metric->SetUseSampledPointSet(true);
+        metric->SetFixedImageMask(fixedSpatialMask);metric->SetMovingImageMask(movingSpatialMask);metric->SetMaximumNumberOfWorkUnits(std::max(1u,threads));
+      };
+      if(s.kind=="ants_nc")
+      {
+        antsMetric=ANTSMetric::New();configure(antsMetric.GetPointer());typename ANTSMetric::RadiusType radius;radius.Fill(s.neighborhoodRadius);antsMetric->SetRadius(radius);antsMetric->Initialize();
+      }
+      else
+      {jointMetric=JointMetric::New();configure(jointMetric.GetPointer());jointMetric->SetNumberOfHistogramBins(s.histogramBins);jointMetric->Initialize();}
+      return;
+    }
     if(s.kind=="mind"){fixedFeatures=Features(f);movingFeatures=Features(m);}
     const auto offsets=Offsets();const long stride=std::max(1L,long(std::round(std::cbrt(1./s.sampling))));
     for(itk::ImageRegionConstIteratorWithIndex<TImage> it(f,f->GetLargestPossibleRegion());!it.IsAtEnd();++it)
@@ -108,6 +153,20 @@ public:
   double Evaluate(const TransformType * transform,itk::Array<double> * gradient=nullptr,bool rawGradient=false) const
   {
     const double derivativeWeight=rawGradient?1:settings.derivative;const auto offsets=Offsets();double value=0;const auto scatter=[&](const Point & point,const Pixel & pixel,double factor){if(gradient){auto force=pixel.gradient*factor;if(imageUpstream){const auto j=ExactSpatialJacobian(imageUpstream,transform->TransformPoint(point));const auto original=force;force.Fill(0);for(int a=0;a<3;++a)for(int b=0;b<3;++b)force[a]+=j[b][a]*original[b];}physical_metric_detail::Scatter(transform,point,force,*gradient);}};
+    if(settings.kind=="ants_nc"||settings.kind=="joint_histogram_mi")
+    {
+      if(gradient)
+      {
+        itk::Array<double> raw;
+        if(antsMetric)antsMetric->GetValueAndDerivative(value,raw);else jointMetric->GetValueAndDerivative(value,raw);
+        if(raw.Size()!=gradient->Size())throw std::runtime_error("ITK metric adapter derivative size mismatch");
+        // ITKv4 returns an optimizer descent direction. Mplus optimizers consume
+        // the mathematical derivative of this minimization cost.
+        for(unsigned i=0;i<raw.Size();++i)(*gradient)[i]-=derivativeWeight*raw[i];
+      }
+      else value=antsMetric?antsMetric->GetValue():jointMetric->GetValue();
+      return value*settings.weight;
+    }
     if(settings.kind=="landmark"){for(unsigned i=0;i<settings.fixedPoints.size();++i){auto mapped=transform->TransformPoint(settings.fixedPoints[i]);auto error=(upstream?upstream->TransformPoint(mapped):mapped)-settings.movingPoints[i];value+=landmarkWeights[i]*.5*error.GetSquaredNorm()/mass;if(gradient){auto force=error*(landmarkWeights[i]*derivativeWeight/mass);if(upstream){const auto j=ExactSpatialJacobian(upstream,mapped);auto original=force;force.Fill(0);for(int a=0;a<3;++a)for(int b=0;b<3;++b)force[a]+=j[b][a]*original[b];}physical_metric_detail::Scatter(transform,settings.fixedPoints[i],force,*gradient);}}return value*settings.weight;}
     for(const auto & site:sites)
     {

@@ -14,8 +14,11 @@ def animate(directory, output, fps=4, direction='forward'):
     for record in index['frames']:
         if record['direction'] != direction:
             continue
-        if 'bmp' in record:
-            frames.append(Image.open(directory / record.get('annotated_bmp',record['bmp'])).convert('RGB'))
+        if 'png' in record or 'bmp' in record:
+            name = (record.get('annotated_png') or record.get('png')
+                    or record.get('annotated_bmp') or record['bmp'])
+            with Image.open(directory / name) as image:
+                frames.append(image.convert('RGB'))
             continue
         import SimpleITK as sitk
         stem = record['stem']

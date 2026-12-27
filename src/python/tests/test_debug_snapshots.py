@@ -39,7 +39,7 @@ class DebugSnapshots(unittest.TestCase):
                 subprocess.run([binary,str(history),'--out',str(frames),'--annotate'],check=True,timeout=15)
                 rendered=json.loads((frames/'index.json').read_text())
                 self.assertTrue(rendered['frames'])
-                self.assertTrue((frames/rendered['frames'][-1]['bmp']).is_file())
+                self.assertTrue((frames/rendered['frames'][-1]['png']).is_file())
                 from mplus.animate import animate
                 self.assertGreater(animate(frames,str(Path(directory)/'movie.gif')),0)
             resolved=mplus.resolve_config(c)

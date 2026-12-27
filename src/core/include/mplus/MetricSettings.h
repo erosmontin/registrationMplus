@@ -82,11 +82,12 @@ struct MetricSettings
     {
       if(item.first!="mi" && item.first!="nmi" && item.first!="mse" && item.first!="ngf" &&
          item.first!="gd" && item.first!="nc" && item.first!="label" && item.first!="regularization" &&
-         item.first!="huber" && item.first!="charbonnier" && item.first!="lncc" && item.first!="mind" && item.first!="landmark")
+         item.first!="huber" && item.first!="charbonnier" && item.first!="lncc" && item.first!="mind" && item.first!="landmark" &&
+         item.first!="ants_nc" && item.first!="joint_histogram_mi")
         throw std::invalid_argument("metric.backends: unknown component "+item.first);
       if(item.second!="cpu" && item.second!="cuda")
         throw std::invalid_argument("metric.backends: expected cpu or cuda for "+item.first);
-      if(item.second=="cuda" && (item.first=="huber"||item.first=="charbonnier"||item.first=="lncc"||item.first=="mind"||item.first=="landmark"))throw std::invalid_argument("CUDA unsupported for physical metric "+item.first);
+      if(item.second=="cuda" && (item.first=="huber"||item.first=="charbonnier"||item.first=="lncc"||item.first=="mind"||item.first=="landmark"||item.first=="ants_nc"||item.first=="joint_histogram_mi"))throw std::invalid_argument("CUDA unsupported for physical metric "+item.first);
       if(!cudaHybrid) throw std::invalid_argument("metric.backends requires backend hybrid");
     }
     if(consistentWeights||balancing.enabled)

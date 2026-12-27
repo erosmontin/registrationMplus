@@ -36,11 +36,45 @@ selects a central physical image plane (default axial image axes); planes and fi
 intensity windows remain constant across stages. `--window LO HI` overrides the
 window. Rendering normally resamples only the requested thin slice from the
 original moving image. Labels use nearest-neighbor interpolation; intensity images
-use linear interpolation. `--direction forward|backward|all` selects chronology.
+use linear interpolation. `--direction forward|backward|all` selects chronology. With `--slice-index N`,
+select an integer image index along the selected axis instead of the central slice.
+The index is interpreted in the reference image for each direction and must be in
+range for every direction being rendered. For images with different dimensions,
+leave it unspecified or render each direction separately.
 
-BMP layout and the annotation font reuse the historical branch 1.3 design:
+When either recorded ROI is available, two additional panels are shown below the
+four image panels: a filled fixed/warped ROI comparison and both ROI contours on
+the registered image. Fixed labels 1/2 are cyan/yellow, warped labels 1/2 are
+orange/green, coincident same-label pixels are white, and different-label overlaps
+are magenta; other positive labels use purple/pink. `--no-roi-panels` disables the
+extra row. `--roi-contours` explicitly requests it and warns if inputs are missing.
+Inputs must match recorded geometry and pixel fingerprints.
+
+B-spline checkpoints show the local B-spline lattice in green, evaluated at its
+control-node positions as in the historical renderer. The nearest lattice plane is
+projected onto the selected image plane; it is not an exact slice through the 3D lattice.
+The lattice is the local
+B-spline component of a composite transform, not the full composed displacement
+field. A dim yellow border marks the image extent. A 30 mm display margin (capped
+at half the image dimension) leaves room for nodes beyond the image; nodes outside
+the margin are clipped. Other checkpoints show an antialiased regular warped grid.
+The rendered index records `deformation_view` per frame. These views are qualitative;
+use `--fields` to export the full composed displacement and sampled Jacobian.
+
+The [configurator](../mplus_configurator.html) has a **Debug images and registration
+history** panel. Enable history before running registration, choose a new history
+directory, then use the generated renderer and optional GIF commands. Open
+[the local debug viewer](../mplus_debug_viewer.html) and choose the rendered frames
+folder to filter and play images with their stage/event information. Rendering
+choices are page-local and are not saved in registration JSON. The native executable
+must be rebuilt and available in `PATH` for the new renderer options; the Python-only
+wheel does not include it. Use a new frames directory for each render because the
+renderer refuses to overwrite an existing output index. The viewer and GIF utility
+also read BMP frames from previous renderings.
+
+Panel styling and annotation font reuse the historical branch 1.3 design:
 fixed / registered above checkerboard / registered with green deformation grid.
-Clean numbered BMPs remain separate from optional annotated BMPs and text sidecars.
+When ROI panels are available, they form a third row. Clean numbered PNGs remain separate from optional annotated PNGs and text sidecars.
 Optional warped NIfTI, nearest-neighbor labels, displacement fields and sampled
 Jacobian maps are computed only by this executable. Jacobians are numerical samples,
 not proof of global topology.
@@ -102,9 +136,28 @@ cmake --build build-v21-cpu-gate --target mplus-debug -j1
 cmake --install build-v21-cpu-gate --prefix "$HOME/.local" --component visualization
 ```
 
-ITK must provide BMP, transform-HDF5 and requested image IO modules. The Python-only
+ITK must provide PNG, transform-HDF5 and requested image IO modules. The Python-only
 wheel does not bundle this standalone executable; install the native visualization
 component separately. Tiny targeted evidence is in
 [the validation record](validation/v21_offline_history.json). That fixture measured
 ~47.5 ms total recording overhead and 213,074 artifact bytes; BMP replay of 30 events
 took 0.277 s. These single tiny timings are not patient-scale performance claims.
+
+## Focused workflow check
+
+After building the native CLI and renderer, this optional local test uses tiny
+synthetic images and requires NumPy and SimpleITK:
+
+```sh
+python3 src/test/debug_renderer_workflow_test.py -v
+```
+
+It checks both directions, contour colors, explicit slice selection, legacy
+rendering, missing ROIs, output-overwrite protection and input fingerprint
+validation. Set `MPLUS_BINARY` and `MPLUS_DEBUG_BINARY` to use other builds.
+The optional browser workflow test covers the configurator, quoted debug commands
+and local viewer (requires Chromium; set `MPLUS_CHROME` if needed):
+
+```sh
+python3 src/test/configurator_browser_test.py -v
+```

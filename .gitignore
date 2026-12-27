@@ -14,3 +14,14 @@ build*/
 *.pyc
 python/mplus_registration.egg-info/
 runs/
+metric_tests_all/
+real_metric_optimizer_matrix_v1/
+test_cuda_cpu_results_20261225_162403/
+test_cuda_cpu_*/
+real_registration_example*/
+metric_benchmark_*/
+metric_comparison_*/
+metric_pipeline_*/
+benchmark_run_fixed.log
+BENCHMARK_FINAL_REPORT.txt
+benchmark_run.log

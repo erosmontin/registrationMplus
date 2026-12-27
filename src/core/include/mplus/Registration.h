@@ -117,6 +117,8 @@ inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
 {
  stage.convergence.Validate();stage.metric.ValidateExecution();const bool nonlinear=stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF;
  const bool rsgd=nonlinear?stage.bspline.type==NonrigidOptimizer::RSGD:stage.linear.type==LinearOptimizer::RSGD;
+ const bool itkApproximate=std::any_of(stage.metric.physical.begin(),stage.metric.physical.end(),[](const auto & metric){return (metric.kind=="ants_nc"||metric.kind=="joint_histogram_mi")&&metric.Enabled();});
+ if(itkApproximate&&(!rsgd||stage.kind==TransformKind::SVF))throw std::invalid_argument("ITK ANTS neighborhood correlation and joint-histogram MI use approximate neighborhood/PDF derivatives; use independent non-SVF rsgd (line-search and SVF are unsupported)");
  if(stage.metric.GetDerivativeComposition()==DerivativeComposition::NormalizedDirection&&(!rsgd||joint))throw std::invalid_argument("normalized_direction requires independent rsgd; it is not a scalar-objective derivative");
  if(stage.convergence.earlyStop&&(joint||stage.kind==TransformKind::SVF||(!rsgd&&(!nonlinear||stage.bspline.type!=NonrigidOptimizer::LBFGSB))))throw std::invalid_argument("convergence early_stop requires independent native lbfgsb B-spline or rsgd linear/B-spline; SVF and joint stopping remain unsupported");
  if(nonlinear&&stage.bspline.type!=NonrigidOptimizer::LBFGSB&&stage.bspline.bound)throw std::invalid_argument("nonrigid bounds require lbfgsb");
