@@ -47,6 +47,36 @@ def browser_run(page, script):
 
 @unittest.skipUnless(CHROME, 'Chromium-compatible browser is unavailable')
 class BrowserWorkflow(unittest.TestCase):
+    def test_calibration_request_commands_and_metric_controls(self):
+        result = browser_run(ROOT/'mplus_configurator.html', r'''
+          const check=(x,msg)=>{if(!x)throw Error(msg)};
+          const change=(key,value)=>{const e=document.querySelector('[data-calibration-option="'+key+'"]');e.value=value;e.dispatchEvent(new Event('change',{bubbles:true}))};
+          config.inputs.fixed="/tmp/fixed's image.nii";config.inputs.moving='/tmp/moving $(literal).nii';
+          config.inputs.fixed_labels='/tmp/fixed_roi.nii';config.inputs.moving_labels='/tmp/moving_roi.nii';
+          config.registration.deformation_quality.tissues={'1':{minimum_dice:.9}};render();
+          change('output',"/tmp/calibration's folder");change('profile','accurate');change('seconds','12');
+          let automatic=calibrationConfiguration(),command=document.querySelector('#calibration-shell').value;
+          check(!automatic.stages&&!automatic.preset,'automatic request retained expert stages');
+          check(config.stages.length===3,'calibration mutated registration stages');
+          check(automatic.registration.deformation_quality.tissues['1'].minimum_dice===.9,'owner thresholds lost');
+          change('mode','expert');change('resume','true');
+          let expert=calibrationConfiguration(),python=document.querySelector('#calibration-python').value;
+          check(expert.stages.length===3&&!expert.calibration.automatic,'expert stages lost');
+          check(document.querySelector('#calibration-shell').value.includes('--resume'),'resume missing');
+          config.stages=[{transform:'rigid',metric:{mi:{weight:0},charbonnier:{weight:1,sampling:1}}}];render();
+          check(document.querySelector('[data-nested="metric.charbonnier.delta"]'),'Charbonnier delta absent');
+          check(!document.querySelector('[data-nested="metric.charbonnier.epsilon"]'),'unused Charbonnier epsilon shown');
+          return {automatic,expert,command,python};
+        ''')
+        args = shlex.split(result['command'])
+        self.assertEqual(args[1:3], ['-m', 'mplus.calibration'])
+        self.assertEqual(args[3:5], ["/tmp/fixed's image.nii", '/tmp/moving $(literal).nii'])
+        self.assertEqual(args[args.index('--output')+1], "/tmp/calibration's folder")
+        self.assertEqual(result['automatic']['calibration']['maximum_candidates'], 3)
+        self.assertEqual(result['automatic']['calibration']['budget_seconds'], 12)
+        self.assertEqual(result['expert']['calibration']['profile'], 'expert')
+        compile(result['python'], '<generated calibration Python>', 'exec')
+
     def test_configuration_and_safe_debug_commands(self):
         result = browser_run(ROOT/'mplus_configurator.html', r'''
           const check=(x,msg)=>{if(!x)throw Error(msg)};

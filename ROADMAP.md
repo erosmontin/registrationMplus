@@ -1,5 +1,21 @@
 # Mplus v2.1 development roadmap
 
+### Release stabilization pass — 2026-12-27
+
+Confirmed Python defects are corrected: primary ROIs retain in-memory channels,
+and config resolution preserves paired ROI file references. Calibration validates
+accepted map artifacts/fingerprints, explicit Dice guidance and integer caps;
+unsupported landmark initializer probes reject clearly. The HTML now exports
+separate automatic/expert calibration requests and commands with metric-specific
+controls. One sparse-probe export comparison preserved values exactly while
+avoiding a discarded dense field; no whole-registration speed claim. A fresh
+isolated CPU Python installation passes 33 config-parity checks and 20 targeted
+Python/Pyable tests; 3 browser checks pass. The default environment remains older.
+Core numerical/owner evidence is retained. Supported real-image recovery/resources,
+matching GPU/final wheel acceptance and owner usability remain release gates.
+See `docs/pre_release_completion.md`; no release approval or patient reruns.
+
+
 ### Optional continuation after a rejected stage — targeted native check
 
 Owner requested that a rejected stage be skipped so subsequent independent stages

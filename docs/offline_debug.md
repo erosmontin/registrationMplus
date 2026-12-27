@@ -74,7 +74,8 @@ also read BMP frames from previous renderings.
 
 Panel styling and annotation font reuse the historical branch 1.3 design:
 fixed / registered above checkerboard / registered with green deformation grid.
-When ROI panels are available, they form a third row. Clean numbered PNGs remain separate from optional annotated PNGs and text sidecars.
+Use `--orientation landscape` for 2 rows × 3 columns with ROIs, or
+`--orientation portrait` for 3 rows × 2 columns. Without ROI panels both use 2 × 2. Clean numbered PNGs remain separate from optional annotated PNGs and text sidecars.
 Optional warped NIfTI, nearest-neighbor labels, displacement fields and sampled
 Jacobian maps are computed only by this executable. Jacobians are numerical samples,
 not proof of global topology.

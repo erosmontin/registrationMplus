@@ -15,12 +15,8 @@ ROOT = Path(__file__).resolve().parent
 METRICS = ('huber', 'charbonnier', 'lncc', 'mind', 'ants_nc', 'joint_histogram_mi', 'landmark')
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mplus', type=Path, default=ROOT / 'build-v21-cpu-gate/bin/mplus')
-    parser.add_argument('--html', type=Path, default=ROOT / 'mplus_configurator.html')
-    args = parser.parse_args()
-    exe = args.mplus.resolve()
+def collect_templates(exe):
+    """Resolve the same templates used by the form without running registration."""
     templates = {}
     with tempfile.TemporaryDirectory(prefix='mplus-ui-defaults-') as tmp:
         cfgpath = Path(tmp) / 'config.json'
@@ -50,8 +46,57 @@ def main():
     templates['global']['backward_stages'] = []
     templates['global']['registration']['deformation_quality']['tissues'] = {}
     templates['global']['inputs']['initial_landmarks'] = None
+    return templates
+
+
+def read_templates(page):
+    match = re.search(r'const nativeDefaults=(.*?);\nlet config=', page, re.DOTALL)
+    if not match:
+        raise ValueError('Could not locate the nativeDefaults section in the HTML.')
+    return json.loads(match.group(1))
+
+
+def differences(expected, actual, path=''):
+    """Return fields that drifted, including added/removed native options."""
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        changed = []
+        for key in sorted(expected.keys() | actual.keys()):
+            field = path + '.' + key if path else key
+            if key not in expected or key not in actual:
+                changed.append(field)
+            else:
+                changed.extend(differences(expected[key], actual[key], field))
+        return changed
+    if isinstance(expected, list) and isinstance(actual, list):
+        if len(expected) != len(actual):
+            return [path]
+        return [field for index, (left, right) in enumerate(zip(expected, actual))
+                for field in differences(left, right, f'{path}[{index}]')]
+    return [] if expected == actual else [path]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--mplus', type=Path, default=ROOT / 'build-v21-cpu-gate/bin/mplus')
+    parser.add_argument('--html', type=Path, default=ROOT / 'mplus_configurator.html')
+    parser.add_argument('--check', action='store_true', help='Check for stale defaults without modifying the page')
+    parser.add_argument('--report', type=Path, help='Write a machine-readable comparison report')
+    args = parser.parse_args()
+    exe = args.mplus.resolve()
+    templates = collect_templates(exe)
     path = args.html.resolve()
     page = path.read_text()
+    changed = differences(templates, read_templates(page))
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps({'mplus': str(exe), 'html': str(path),
+            'status': 'stale' if changed else 'current', 'differences': changed}, indent=2) + '\n')
+    if args.check:
+        if changed:
+            print('Configurator defaults differ from the native resolver:\n' + '\n'.join(changed))
+            raise SystemExit(1)
+        print(f'Configurator defaults match {exe}.')
+        return
     pattern = r'(const nativeDefaults=).*?(;\nlet config=)'
     page, count = re.subn(pattern, lambda m: m[1] + json.dumps(templates, separators=(',', ':')) + m[2], page, count=1, flags=re.DOTALL)
     if count != 1:

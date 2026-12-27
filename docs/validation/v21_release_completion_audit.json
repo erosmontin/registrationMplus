@@ -1,0 +1,97 @@
+{
+  "schema": "mplus.release-completion-audit.v1",
+  "date": "2026-12-27",
+  "base_revision": "12f069be63dfdf33d84b2c97b62ab2a2dc32822e",
+  "scope": "confirmed Python/calibration corrections, configuration parity, HTML workflow, and measured probe-export overhead; not release approval",
+  "source_sha256": {
+    "src/python/mplus/__init__.py": "b17f540d1707c9b1fbca26be9680a61ddd4abd62ec22489bbf3d379b15dd5574",
+    "src/python/mplus/calibration.py": "1531c760937fa088a3e5e35830616cb1bd9dac1f868728a3bc2eb8cb636d4320",
+    "mplus_configurator.html": "e3773ae9ef1ee177cc5b1e0206da55627cf2edb6ebf4f7dd9f1c6938616575dc",
+    "refresh_mplus_configurator_defaults.py": "439a097b27b9c43f58de95d57cf43f82a0e821f669f70df3e59655c82fe13490",
+    "audit_mplus_interfaces.py": "86991342086506f34757b0866d0fd2673acc22fbae8c4f19f3716a5f28f84039",
+    "src/python/tests/test_calibration.py": "9ea23a8f82bbbfbbb486ee57951c8b93acd91c58e096572b99cda4f0a31acbe5",
+    "src/python/tests/test_image_channels.py": "2d5941960cb41a1cd7e30ab9f3baf983fba4e5fac415d3104004b77ead32f923",
+    "src/test/configurator_browser_test.py": "337e444fe88cc9ba5449aa7ce9b5eae071dfca77f736700fe6a8ed3196aa0738"
+  },
+  "environment": {
+    "host": "46and2",
+    "platform": "Linux-6.8.0-54-generic-x86_64-with-glibc2.39",
+    "python": "/data/softwares/installations/miniconda/envs/able/bin/python",
+    "python_version": "3.10.20",
+    "numpy": "2.2.6",
+    "SimpleITK": "2.5.5",
+    "default_installed_mplus_distribution": "2.0.0.dev0",
+    "default_installed_pyable_distribution": "3.0.2",
+    "audited_package": {
+      "path": "/data/PROJECTS/registrationSuite/build-v21-validation/release-audit/installed/mplus/__init__.py",
+      "version": "2.1.0.dev0",
+      "native_sha256": "ff08326dc5761253f2bea0c8af5cee586894839558855af7eedb17e8bd7e37b3",
+      "wrapper_sha256": "b17f540d1707c9b1fbca26be9680a61ddd4abd62ec22489bbf3d379b15dd5574",
+      "calibration_sha256": "1531c760937fa088a3e5e35830616cb1bd9dac1f868728a3bc2eb8cb636d4320"
+    },
+    "pyable_source": "/data/PERSONALPROJECTS/myPackages/pyable"
+  },
+  "checks": {
+    "configuration_parity": {
+      "status": "passed",
+      "count": 33,
+      "artifact": "build-v21-validation/release-audit/interfaces_installed_cpu.json"
+    },
+    "installed_python_pyable": {
+      "status": "passed",
+      "count": 20,
+      "artifact": "build-v21-validation/release-audit/final_python_integration.log"
+    },
+    "browser": {
+      "status": "passed",
+      "count": 3,
+      "artifact": "build-v21-validation/release-audit/final_browser.log"
+    },
+    "tiny_native_calibration": {
+      "status": "completed",
+      "selected_job": "requested_screen",
+      "native_channel_present": true,
+      "resume_unchanged": true,
+      "selected_transform": {
+        "path": "/data/PROJECTS/registrationSuite/build-v21-validation/release-audit/integrated_calibration/run/requested_screen/result.h5",
+        "sha256": "25a92880d178b70666d08bd6adf9ae846afa7fdaa2e982259d6f9fb5efe02e47"
+      },
+      "elapsed_seconds_including_resume": 0.8198236750322394,
+      "scope": "16^3 identical-image orchestration only; no recovery or patient quality claim"
+    },
+    "current_package_saved_result_replay": {
+      "selected_json_cli_python_equal": true,
+      "saved_map_reused_without_registration": true,
+      "maximum_intensity_difference": 0.0,
+      "scope": "current installed package reads the previous tiny accepted map/config; this does not resume with changed workflow fingerprints"
+    },
+    "sparse_probe_component": {
+      "scope": "one synthetic B-spline probe-export comparison; no registration or whole-workflow speed claim",
+      "reference_size_xyz": [
+        56,
+        52,
+        48
+      ],
+      "dense_grid_sites": 139776,
+      "probe_sites": 512,
+      "dense_seconds": 0.08548558398615569,
+      "sparse_seconds": 0.0013935879687778652,
+      "max_displacement_difference_mm": 0.0,
+      "dense_returned_array_bytes": 3354624,
+      "probe_array_bytes": 12288,
+      "note": "Array sizes are not process RAM measurements; timings include export and sampling only."
+    }
+  },
+  "remaining_release_gates": [
+    "accepted real-image recovery and anatomy/resource outcomes for supported workflows",
+    "matching GPU Python rebuild and affected interface evidence",
+    "final wheel/framework installation review",
+    "owner HTML/debug/manual-and-automatic usability review"
+  ],
+  "not_repeated": [
+    "completed patient registrations",
+    "existing full numerical audit and successful owner protocols",
+    "full CPU/GPU regression suites"
+  ],
+  "release_approved": false
+}

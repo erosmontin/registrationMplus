@@ -84,7 +84,7 @@ normalized shape change≤0.5, min Jacobian0.1, zero sampled folds and mean stra
 Empty/absent configured tissues fail. Users should supply tissue-appropriate policy.
 
 Acceptable candidates are ranked using equal-tissue mean overlap, surface error,
-shape/volume change, strain, time and memory fractions. Without ROIs, a squared NCC
+shape/volume change and strain. Runtime and RAM enforce budgets; they do not alter the quality ranking. Without ROIs, a squared NCC
 proxy on a common anti-aliased ~4mm grid supplements deformation plausibility;
 ROI measures are explicitly unavailable. Undefined/constant-image proxies without
 ROIs are rejected. This proxy may be misleading across
@@ -181,3 +181,27 @@ The Python executable must contain the matching installed Mplus package. Native
 `CalibrationPlan` is available without launching evaluations; `CalibrateFiles`
 launches the explicitly requested bounded workflow. See the
 [integration review and owner command](anatomical_workflow_integration.md).
+
+## Release stabilization checks (2026-12-27)
+
+A successful candidate must have its saved transform as well as an acceptable
+quality report. Workers record the transform SHA256; recovery and selection refuse
+missing or changed accepted maps. Explicit Dice guidance requires usable primary
+ROIs just as label-distance guidance does. Candidate/refinement counts must be
+integers; fractional values are rejected instead of truncated. Initializer probes
+do not implement landmark-file initialization: use an expert configuration with
+`registration.initialization.strategy: "legacy"` for that existing path.
+
+Mapping parity probes evaluate the same flattened reference-grid locations directly
+instead of allocating a complete displacement field and discarding most entries.
+The legacy float-component rounding of saved probes is retained. One synthetic
+56 × 52 × 48 B-spline comparison gave identical saved probe values: 139,776 dense
+sites versus 512 direct samples. The export/sampling step took 0.08549 s versus
+0.00139 s in that observation. These are component timings, not whole-registration
+speed or process-memory claims.
+
+The HTML configurator now downloads a separate `mplus_calibration.json`, generates
+the Linux/WSL command and a Python example, and distinguishes automatic profiles
+from expert stage comparison. Keep the whole results directory. See
+[the release completion checklist](pre_release_completion.md) for current package,
+interface evidence and remaining validation.

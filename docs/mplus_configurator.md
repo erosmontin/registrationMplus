@@ -14,7 +14,7 @@ The Python panel generates a Nanobind example that reads the same JSON, loads in
 python -c "import mplus, inspect; print(mplus.__file__); print(inspect.signature(mplus.register))"
 ```
 
-At the time this page was updated, the `able` environment's installed package on the development machine was older than the v2.1 build and did not expose backward result fields; a current build was available under `build-v21-gpu/python`. Select or install a matching package before using newer features. See `docs/installation_v21.md` for build/install instructions. Do not assume that different CLI and Python builds have identical features.
+The default `able` environment contains an older installed Mplus package. The current isolated CPU package and its audit commands are documented in [the release completion review](pre_release_completion.md); the older `build-v21-gpu/python` extension also requires rebuilding before current-feature use. Select or install a matching package before using newer features. See `docs/installation_v21.md` for build/install instructions. Do not assume that different CLI and Python builds have identical features.
 
 ## Updating native default values
 
@@ -25,3 +25,34 @@ python3 refresh_mplus_configurator_defaults.py --mplus /absolute/path/to/mplus
 ```
 
 This updates known default values and known optimizer and metric templates. It does **not** discover or integrate newly added feature names or compatibility rules. Review the page, `src/core/include/mplus/Config.h`, native tests and Python API when a feature is added, and validate representative generated configurations with that build. The editable JSON remains available for supported settings before a dedicated control is added.
+
+## Calibration workflow
+
+The **Choose registration settings automatically** panel downloads a separate
+`mplus_calibration.json` and produces a matching command and Python example.
+Automatic mode uses native named profiles in place of the stages in the editor;
+expert mode compares the current stages. Input paths, backend, initialization and
+owner quality thresholds are retained. Time and RAM limits are explicit. The
+ordinary registration JSON remains available separately.
+
+Calibration currently uses Linux process control. Windows users must run it inside
+WSL with Linux paths and a matching Linux package. The page does not imply native
+Windows calibration support. Inspect `quality_report.json`: no acceptable candidate
+is a valid failed outcome. Reuse `selected_transform` to avoid rerunning registration;
+selected JSON retains the actual winning probe resolution and its asset references.
+
+Only parameters used by each physical metric are displayed in its options. Huber
+and Charbonnier use `delta` in intensity units; `epsilon` is a stability floor for
+LNCC/MIND. Other imported JSON fields are retained for review, even when not shown.
+
+Check snapshot drift without rewriting the page:
+
+```sh
+python3 refresh_mplus_configurator_defaults.py --mplus /path/to/mplus --check
+python3 audit_mplus_interfaces.py --mplus /path/to/mplus
+```
+
+Run the second command with the Python package intended for release. It compares
+native and Python resolved settings and rejection behavior, plus the HTML default
+snapshot. It performs no registrations. See [the current completion
+checklist](pre_release_completion.md) for evidence and package selection.
