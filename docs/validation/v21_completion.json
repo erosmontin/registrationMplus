@@ -121,6 +121,12 @@
       "status": "passed",
       "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r5-final-config-preflight.log",
       "sha256": "459a28070afdd1aaed0cf8100000c6048eb7d091df25dcf12a1f7bc3c69229aa"
+    },
+    "final_freeze_integrity": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r5-final-freeze-verification.json",
+      "sha256": "747b95dc5b8588f6bcb2ad10724ce3cf92bc64b4da6a55d57a877d410c3519e0",
+      "scope": "Read-only hash/absence verification; no frozen owner script was executed."
     }
   },
   "native_header_sha256": {
@@ -155,7 +161,25 @@
     "src/core/include/mplus/TransformOps.h": "f3bb4cf270e384758cdaa86ceceddc6a5cdaeecb93b47b8f3279f8ce7b1ef79e",
     "src/core/include/mplus/Transforms.h": "dfdc48c2701536f0f1f2da6034fb0a3590b13778c87493a8f8276f05a17bbab3"
   },
-  "final_owner_validation": "ready for immutable preparation; no owner execution by agent",
+  "final_owner_validation": {
+    "status": "prepared_and_hash_verified_not_executed",
+    "candidate": "69d2d6988a243a9b17901a974598b0c637e36069",
+    "pyable_revision": "067e8cdc9aee54378499515029be7a971922573b",
+    "manifest_sha256": "4a9097700926cadf135e0bf317e94aaf05ce0077c971d18e394678ccaceecedf",
+    "immutable_files_verified": 742,
+    "owner_command": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01/run.sh",
+    "launcher_sha256": "25bc14b89d5593fa4e449a3ef0d09f1dc1fcf270bba162cdbbb8b6b0aed1c7b3",
+    "agent_executed_owner_jobs": false,
+    "manifest": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01/manifest.json",
+    "optional_bidirectional_flag": "--optional-bidirectional",
+    "required_cases": [
+      "dixon_image",
+      "dixon_roi",
+      "oxford_ft1025"
+    ],
+    "optional_case": "bidirectional_optional",
+    "source_code_changes_after_pin": false
+  },
   "default_able_unchanged": true,
   "patient_registrations_by_agent": false,
   "owner_jobs_launched_or_monitored": false,
@@ -237,9 +261,14 @@
     "R5": {
       "implemented": true,
       "targeted_validated": true,
-      "pending": "immutable handoff freeze, owner full/current-source and scientific release decision"
+      "pending": "owner CPU/GPU full/current-source package and scientific release validation; handoff frozen and verified"
     }
   },
   "itk_reuse": "docs/v21_itk_reuse.md; ITK 5.4.8 runtime, checked ITK6 references; no migration or new scientific dependency",
-  "evidence_reuse": "Existing numerical/clinical artifacts remain untouched; new targeted checks cover modified policy/history paths. Earlier passing registrations were not repeated."
+  "evidence_reuse": "Existing numerical/clinical artifacts remain untouched; new targeted checks cover modified policy/history paths. Earlier passing registrations were not repeated.",
+  "release_candidate_revision": "69d2d6988a243a9b17901a974598b0c637e36069",
+  "default_installed_versions": {
+    "mplus": "2.0.0.dev0",
+    "pyable": "3.0.2"
+  }
 }

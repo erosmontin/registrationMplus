@@ -24,7 +24,7 @@ repeating a capability inventory.
 | R2 — native anatomical initialization and recovery | Per-ROI/global/B-spline initialization, per-stage QC, finite retry and atomic rollback | Implemented in shared native path; tiny geometry/seed/pair-retry/budget/IC checks pass. Useful new patient deformation/resources pending |
 | R3 — intelligent stopping and stage progression | Bounded accepted-state rules and compatible finite schedule | Independent native window/gradient/motion/ROI rules and advance/retry/terminate implemented; report-only invariance and targeted progression pass. Owner usefulness pending; joint/SVF new in-loop hooks reject |
 | R4 — integrated guided/expert workflow | One engine and shared package/configuration interfaces | CLI/JSON/Nanobind/Python/Pyable/HTML integrated; selects, wrapper and offline separate-window checks pass. Bounded optional async history and offline parameter analysis integrated; targeted invariance/queue/failure/replay checks pass. Matching installed interfaces/calibration pending |
-| R5 — release acceptance | Useful real-image deformation, numerical/resource/package evidence and owner decision | Final resumable owner protocol implemented; scoped evidence in docs/validation/v21_completion.json. No release acceptance or environment promotion |
+| R5 — release acceptance | Useful real-image deformation, numerical/resource/package evidence and owner decision | Final resumable owner handoff frozen/742 hashes verified at 69d2d69; no execution. Scoped evidence in docs/validation/v21_completion.json. No release acceptance or environment promotion |
 
 R1–R5 are the finite v2.1 completion scope. R2/R3 are newly prioritized
 required capabilities, not merely follow-up research. Proceed through independent
@@ -38,7 +38,16 @@ ITK 5.4.8/ITK6 reuse decisions and bounded toolbox scope are in
 
 Current contracts, focused evidence, usage and limitations:
 [docs/v21_completion.md](docs/v21_completion.md). Final owner command and exact
-candidate revision are recorded in the companion validation JSON. Reuse completed
+candidate revision are recorded in the companion validation JSON.
+
+**Pinned candidate:** `69d2d6988a243a9b17901a974598b0c637e36069`,
+Pyable `067e8cdc9aee54378499515029be7a971922573b`.
+Owner command: `/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01/run.sh`.
+Add `--optional-bidirectional` only for the optional affected joint real-image case.
+The frozen manifest is prepared/hash-verified, **not executed**. Later pin-documentation
+commits do not change its source. Installation stays isolated; useful deformation,
+current installed-package acceptance and release approval remain owner gates.
+ Reuse completed
 compatible work; do not promote the default environment or claim patient quality.
 
 ### R1 — pin evidence and consolidate the current engine

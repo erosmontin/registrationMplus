@@ -7,11 +7,35 @@ installation is still 2.0.0.dev0; no default promotion is authorized.
 
 | Gate | Implemented | Validated locally | Pending / blocked |
 | --- | --- | --- | --- |
-| R1 | Origin synchronization, source/package/evidence reconciliation, matching CPU CLI, isolated final packaging protocol | Existing safeguard divergence 16/258 and intact surface snapshot 267/267 confirmed; affected CLI built | Final matching CPU/GPU wheel/install/interface gate owner-run; no implementation blocker |
+| R1 | Origin synchronization, source/package/evidence reconciliation, matching CPU CLI, isolated final packaging protocol | Existing safeguard divergence 16/258 and intact surface snapshot 267/267 confirmed; affected CLI built | Final matching CPU wheel/GPU module install/interface gate owner-run; no implementation blocker |
 | R2 | Proper per-label rigid corrections and complete-map provenance; label-balanced global rigid/similarity; ROI B-spline seed; stage-inherited QC overrides; finite retries; shared cooperative budgets; atomic directional rollback | Existing two-structure and stage tests; reverse physical maps; seed handoff; backward-only rejection/retry/exhaustion and exact pair restoration; asymmetric IC derivative/descent | Useful new patient deformation and resource acceptance owner-run; surface provider remains scoped forward CPU |
 | R3 | Bounded objective/variance, matching scaled gradient, motion/reversal and per-label ROI observations; all/any patience; finite advance-level/stage, retry and terminate actions | Missing-observation and sparse-cadence checks; report-only mapping/value/evaluation invariance; native multilevel stop and stage advance | Quality/usefulness with enabled policy owner-run; joint/SVF accepted-step policy hooks explicitly unavailable |
 | R4 | Shared native schema/preflight, CLI/JSON/Nanobind reports, Python/Pyable helpers, HTML selects and retry/quality editor; offline separate intensity windows, parameter analysis and bounded optional asynchronous history; fallback-aware calibration ranking | Current CLI representative configurations; browser controls; Pyable config-only preservation; replay of 30 saved tiny synthetic checkpoints; async ownership/saturation/failure/flush and exact mapping checks | Matching rebuilt extension/install and integrated calibration owner-run; no automatic promotion of experimental modes |
-| R5 | Pinned resumable final owner runner, isolated installation and affected-only case protocol | Preparation/immutability and syntax checks; focused evidence below | Final CPU/GPU suites, installed packages, new real-image recovery/resources/usability and owner decision |
+| R5 | Frozen candidate `69d2d69`, resumable final owner runner, isolated installation and affected-only cases | 742 immutable fingerprints verified; source/configuration preflight and no-execution resume checks | Final CPU/GPU suites, installed packages, new real-image recovery/resources/usability and owner decision |
+
+## Frozen candidate and owner command
+
+Candidate `69d2d6988a243a9b17901a974598b0c637e36069`, Pyable
+`067e8cdc9aee54378499515029be7a971922573b`. The
+[manifest](/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01/manifest.json)
+SHA-256 is `4a9097700926cadf135e0bf317e94aaf05ce0077c971d18e394678ccaceecedf`.
+All 742 immutable entries and three archived instruction originals were verified.
+No frozen owner build, test suite or registration was executed by the agent.
+
+```sh
+/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01/run.sh
+```
+
+The command resumes completed matching gates. Failed/interrupted registrations
+remain preserved, with independently missing cases allowed to proceed. Default
+real cases are affected Dixon image/ROI and from-scratch Oxford FT1025; FT1054
+was not added without a demonstrated changed-path need. Add
+`--optional-bidirectional` for the prepared Dixon joint B-spline/independent
+source- and target-space IC/tissue-prior case. It is not run by default.
+`summary.json` separates accepted native deformable checkpoints, complete history,
+resource/termination evidence and pending owner scientific usefulness. It never
+automatically approves a release. The current pin-only documentation update does
+not change the frozen candidate source.
 
 ## Configuration and direction contracts
 
@@ -112,8 +136,9 @@ Windows command generation is browser-tested; a matching Windows native install
 has not been validated on this Linux host.
 
 ```sh
-export PYTHONPATH=/path/to/frozen-handoff/installed
-export PATH=/path/to/frozen-handoff/native-install/bin:$PATH
+export MPLUS_VALIDATION=/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01
+export PYTHONPATH="$MPLUS_VALIDATION/installed"
+export PATH="$MPLUS_VALIDATION/native-install/bin:/data/softwares/installations/miniconda/envs/able/bin:$PATH"
 python -c 'import mplus, pyable; print(mplus.__version__, mplus.__file__, pyable.__file__)'
 mplus register -c configuration.json --dry-run
 mplus register -c configuration.json
