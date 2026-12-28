@@ -45,14 +45,18 @@ See [the canonical command and limits](../ROADMAP.md#final-candidate-and-owner-c
 The server's GCC 11.4 build exposed an ambiguous ITK Vector initializer in
 PhysicalMetrics.h. Revision `18487cacd9686c76ad5ae213e9a77dcc2e6867b5` assigns identical offset components explicitly. The original frozen candidate and
 configs remain unchanged; server acceptance must identify the corrected source
-revision. This is a source-level portability fix, not a confirmed build pass.
+revision. The follow-up link failed because the generated Python package destination was not a
+ directory. Revision `5edbd77aa30527dab9c8ca42fe68c449f7479c44` explicitly creates the directory and copies named
+ Python files. Both changes are source-level portability fixes, not a confirmed
+ build pass. Existing malformed generated build artifacts must be renamed or a
+ fresh build directory used.
 
 
 Use [the server preparer](../examples/validation/prepare_server_cpu.py) with
 a copy of the original final handoff's manifest.json, manifest.sha256 and
 cases/ directories. The script verifies original config and input SHA-256
 hashes, remaps only explicitly specified input path prefixes, pins the
-minimal GCC 11 portability-fixed source (`18487ca`) and original Pyable revision, and calls the existing frozen runner
+minimal GCC 11 and CMake portability-fixed source (`5edbd77`) and original Pyable revision, and calls the existing frozen runner
 without CUDA. It does not copy patient data or run registrations. Copy
 only the configuration bundle and use authorized existing input files;
 the exact Oxford FT1025 cache is required for the full gate. If unavailable,

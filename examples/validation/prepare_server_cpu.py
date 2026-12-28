@@ -20,7 +20,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRED = ("dixon_image", "dixon_roi", "oxford_ft1025")
 ORIGINAL_PIN = "d7fab10cfbc4d8b6d517e4fd743ee1de2142f0b9"
-SOURCE_PIN = "18487cacd9686c76ad5ae213e9a77dcc2e6867b5"
+SOURCE_PIN = "5edbd77aa30527dab9c8ca42fe68c449f7479c44"
 PYABLE_PIN = "1756ed0700378ef90e26f242afb17e4793667e57"
 
 
@@ -196,7 +196,7 @@ def main():
         "import importlib.metadata as m; "
         "print({n:m.version(n) for n in ('numpy','SimpleITK','Pillow','nanobind','scikit-build-core','matplotlib','scikit-image','vtk','pandas','pynico')})"],
         check=True)
-    # Freeze the minimal GCC 11 portability correction; original case hashes
+    # Freeze the GCC 11 and CMake package-layout corrections; original case hashes
     # remain tied to the original handoff.
     vendors = ROOT / "workspace" / "server_validation_sources"
     vendors.mkdir(parents=True, exist_ok=True)
