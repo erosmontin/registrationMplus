@@ -82,7 +82,23 @@ template<class TImage> class PhysicalMetric
   typename ANTSMetric::Pointer antsMetric;
   typename JointMetric::Pointer jointMetric;
   std::vector<itk::Vector<double,3>> Offsets() const
-  {std::vector<itk::Vector<double,3>> offsets;int r=std::floor(settings.radiusMM/settings.stepMM);for(int z=-r;z<=r;++z)for(int y=-r;y<=r;++y)for(int x=-r;x<=r;++x)offsets.push_back(itk::Vector<double,3>({{x*settings.stepMM,y*settings.stepMM,z*settings.stepMM}}));return offsets;}
+  {
+    std::vector<itk::Vector<double,3>> offsets;
+    const int r=std::floor(settings.radiusMM/settings.stepMM);
+    for(int z=-r;z<=r;++z)
+      for(int y=-r;y<=r;++y)
+        for(int x=-r;x<=r;++x)
+        {
+          // Assign all components explicitly: nested initializer lists make
+          // the ITK Vector std::array/copy constructors ambiguous on GCC 11.
+          itk::Vector<double,3> offset;
+          offset[0]=x*settings.stepMM;
+          offset[1]=y*settings.stepMM;
+          offset[2]=z*settings.stepMM;
+          offsets.push_back(offset);
+        }
+    return offsets;
+  }
   auto Features(const TImage * image) const
   {
     std::array<typename Feature::Pointer,6> out;for(auto & f:out){f=Feature::New();f->CopyInformation(image);f->SetRegions(image->GetLargestPossibleRegion());f->Allocate();}
