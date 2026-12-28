@@ -107,6 +107,15 @@ Python CPU rejection passed and CUDA execution correctly skipped. The 53 origina
 passing CTest entries are reused. Original XML/manifest and final map remain intact;
 this does not certify the newer progress CLI, GPU or installed packaging.
 
+The separate CPU continuation is prepared at
+`/data/SRC/mplus-validation-cpu-02-remaining-01/run.sh`; its 1,215 fingerprints
+include both original and corrected evidence. It rebuilds in isolation, performs
+targeted installed-interface checks, and runs the previously unstarted Dixon
+image/ROI and Oxford FT1025 cases plus bounded calibration. The original history
+failure is covered by saved-map replay, not a complete repeat of that test. This
+handoff is pinned to production revision `02cda4e`, excludes CUDA and does not
+cover the later live-progress change. It is prepared, not executed.
+
 - Current native CPU/selected CUDA/hybrid implementation, partial acceleration;
   CUDA NGF remains experimental/excluded from automatic selection. MI may prefer
   CPU. Automatic GPU preference requires a matching acceptable CPU reference,

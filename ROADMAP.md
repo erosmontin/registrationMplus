@@ -7,6 +7,17 @@ restart completed milestones. [AGENTS](AGENTS.md) defines execution policy.
 
 ## Current status
 
+CPU-02 remaining validation is prepared, not run, at
+`/data/SRC/mplus-validation-cpu-02-remaining-01/run.sh` (manifest SHA-256
+`193f689283fad3f0fb92d5e1ea052a41421ab86bdd6e9d34221cf74ebce90463`).
+All 1,215 frozen files verify. It reuses the 53 passing CTest entries and the
+affected-only correction evidence, builds in a new isolated directory, checks
+installed interfaces, then runs the three original Dixon/Oxford cases and bounded
+calibration. The async correction is saved-history replay, not a complete rerun
+of the originally failing offline-history test. It is CPU-only and uses production
+revision `02cda4e`; current progress, GPU, and final release acceptance remain
+separate. Owner execution and scientific review are pending.
+
 CPU-02 owner review: 53/56 CTest entries passed. Corrected two CPU-only test
 expectations; unchanged explicit unsupported CUDA still rejects. The history
 completeness fixture now has sufficient bounded frame capacity; production drop/
