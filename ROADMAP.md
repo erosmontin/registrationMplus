@@ -7,6 +7,14 @@ restart completed milestones. [AGENTS](AGENTS.md) defines execution policy.
 
 ## Current status
 
+An owner-run saved-map quality review is prepared at
+`/data/SRC/mplus-validation-cpu-02-quality-01/run.sh` for use after the CPU-02
+remaining batch finishes. It compares identity and returned maps per label with
+Dice, ASSD, HD95, volume ratio and ROI overlay PNGs, retaining reports and
+fallback/stop evidence; no registration is repeated. Guidance labels are not
+independent validation. A tiny known 1 mm translation and report-resume check
+passed; patient-quality review has not run. See the review bundle manifest.
+
 CPU-02 remaining validation is prepared, not run, at
 `/data/SRC/mplus-validation-cpu-02-remaining-01/run.sh` (manifest SHA-256
 `193f689283fad3f0fb92d5e1ea052a41421ab86bdd6e9d34221cf74ebce90463`).
