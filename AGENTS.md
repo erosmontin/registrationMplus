@@ -11,6 +11,18 @@ implementation history and technical context, not permission to restart old
 work or expand release scope. Keep v2.0, explicit defaults, accepted artifacts
 and patient privacy intact. Work only on the required release gates.
 
+### Permanent ITK reuse rule
+
+Before implementing a new pending primitive, compare current Mplus code with
+ITK 5.4.8 and ITK 6 documentation/headers and relevant maintained modules. Reuse
+native classes or thin adapters where mathematically compatible, with correct
+physical map, derivative, coefficient/field, license and memory contracts. Do one
+focused read-only check, record a concise class/version/decision, and continue.
+Do not repeat broad audits, rewrite working code for its own sake, install new
+packages or migrate to ITK 6 mid-release. Keep ITK 5.4.8/C++17; isolate version-specific
+interfaces and avoid deprecated APIs in new work where practical. See the R1
+reuse candidates and R4 toolbox-inspired improvements in ROADMAP.md.
+
 ### Execute in this order
 
 1. **R1: consolidate and pin evidence.** Inspect current commit/working tree,
@@ -81,7 +93,17 @@ and patient privacy intact. Work only on the required release gates.
    explanations using saved histories; never re-register to make BMPs.
    Expose generic paired-label inputs and the scoped anatomical initializer
    through the same interfaces. Keep TotalSegmentator/model dependencies and
-   domain-specific cartilage/cohort applications external.
+   domain-specific cartilage/cohort applications external. Apply the bounded
+   low-cost toolbox improvements from R4: overlap/eligible-sample preflight and
+   recovery, safe padded physical ROI/foreground crops with full-map/original-grid
+   QC, optimizer-appropriate physical step/scale estimation, short seeded
+   multistart only when warranted, optional robust intensity preprocessing and
+   compatible soft anatomical weight maps. Reuse existing ITK and Mplus code;
+   budget initialization/probes/QC and keep explicit defaults unchanged. Start
+   with overlap/crop/scale improvements, avoid new metrics/optimizers. Robust
+   block matching/BBR are optional reuse candidates only, no new algorithm or
+   release gate. Record a short reason to skip/defer incompatible or unhelpful
+   ideas; prioritize R1–R5 completion.
 5. **R5: final owner validation/release.** Review and reuse all compatible
    frozen evidence. Prepare just the affected missing Dixon/Oxford comparisons
    and one current frozen build/package/interface gate. Demonstrate actual
