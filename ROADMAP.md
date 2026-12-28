@@ -7,6 +7,15 @@ restart completed milestones. [AGENTS](AGENTS.md) defines execution policy.
 
 ## Current status
 
+CPU-02 owner review: 53/56 CTest entries passed. Corrected two CPU-only test
+expectations; unchanged explicit unsupported CUDA still rejects. The history
+completeness fixture now has sufficient bounded frame capacity; production drop/
+incomplete/final-map policy is retained. Saved-map replay verifies completeness,
+intentional essential loss and exact final state without rerunning registration.
+Affected-only continuation and evidence: `docs/validation/v21_cpu02_corrections.json`.
+Existing original build, results and manifests remain immutable; final package/
+useful-deformation release gates are not waived.
+
 Owner-requested live text progress is implemented for direct registration:
 `--progress` / `--progress-seconds`, default off, quiet suppresses, flushed stderr
 with cached native observations and explicit value/iteration scope. Independent

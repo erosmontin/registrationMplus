@@ -52,7 +52,15 @@ int main()
   gpu.SetCudaExecution(true,true,{0,1});gpu.Initialize(bs,image,settings,weights,labels);
   Require(gpu.CudaStatistics().device<0 && gpu.ExecutionDescription().find("unavailable")!=std::string::npos,"hybrid budget fallback not reported");
   Require(gpu.Evaluate(p)==cpu.Evaluate(p),"fallback changes CPU objective");
-  mplus::MetricSettings m;m.cudaHybrid=true;m.backends={{"regularization","cuda"},{"mi","cpu"}};m.ValidateExecution();Require(mplus::CudaRegularizationRequested(m),"hybrid explicit placement");m.backends.clear();Require(!mplus::CudaRegularizationRequested(m),"unproven automatic placement");
+  mplus::MetricSettings m;m.cudaHybrid=true;m.backends={{"regularization","cuda"},{"mi","cpu"}};
+#ifdef MPLUS_WITH_CUDA
+  m.ValidateExecution();Require(mplus::CudaRegularizationRequested(m),"hybrid explicit placement");
+#else
+  bool placementRejected=false;try{m.ValidateExecution();}catch(const std::invalid_argument & e){placementRejected=std::string(e.what()).find("CPU-only")!=std::string::npos;}
+  Require(placementRejected,"CPU-only explicit CUDA placement must reject");
+  m.backends["regularization"]="cpu";m.ValidateExecution();Require(!mplus::CudaRegularizationRequested(m),"explicit CPU prior placement selected CUDA");
+#endif
+  m.backends.clear();m.ValidateExecution();Require(!mplus::CudaRegularizationRequested(m),"unproven automatic placement");
   std::cout<<"CUDA regularization targeted checks passed\n";
  }catch(const std::exception & e){std::cerr<<e.what()<<'\n';return 1;}
 }

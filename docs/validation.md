@@ -87,6 +87,18 @@ original GPU handoff remains untouched. No server execution is claimed.
 
 ## Supported scope and known limits
 
+CPU-02 owner results: 53/56 CTest entries passed; the native prior-placement test
+and one CUDA-only Python method expected CUDA in a CPU build. Their tests now
+check explicit CPU rejection and reserve GPU execution assertions for GPU builds.
+Async completeness also failed: a 16-frame queue lost six essential records, while
+the replayable final map exactly matches saved synchronous output at 27 probes.
+The completeness fixture now budgets 64 bounded frames. Production nonblocking
+queue/drop/incomplete/final-flush behavior is unchanged. A replay-only check forces
+both ample and constrained queues; constrained loss stays explicitly incomplete.
+See [CPU-02 evidence](validation/v21_cpu02_corrections.json). The affected-only
+continuation rebuilds two test files against the original successful build and
+reuses its module/ITK/saved maps; no successful registration or full suite repeats.
+
 - Current native CPU/selected CUDA/hybrid implementation, partial acceleration;
   CUDA NGF remains experimental/excluded from automatic selection. MI may prefer
   CPU. Automatic GPU preference requires a matching acceptable CPU reference,

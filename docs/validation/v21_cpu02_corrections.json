@@ -1,0 +1,131 @@
+{
+  "source_revision": "02cda4e0f617395b0da7a50e349df497bdb77474",
+  "ctest": {
+    "total": 56,
+    "passed": 53,
+    "failed": [
+      "cuda_regularization_regression",
+      "offline_history_regression",
+      "python_api"
+    ]
+  },
+  "python_api": {
+    "tests": 83,
+    "errors": 1,
+    "skipped": 5,
+    "failed_method": "test_cuda_spatial.SpatialInterface.test_config_and_pyable"
+  },
+  "async": {
+    "status": "incomplete",
+    "queue": {
+      "requested": true,
+      "writer_threads": 1,
+      "maximum_queue_bytes": 33554432,
+      "peak_charged_queue_bytes": 351522,
+      "peak_queued_frames": 15,
+      "dropped_optional": 4,
+      "lost_required": 6,
+      "gaps": [
+        {
+          "capture_sequence": 15,
+          "reason": "bounded history queue exhausted",
+          "essential": false
+        },
+        {
+          "capture_sequence": 3,
+          "reason": "optional checkpoint coalesced for essential boundary",
+          "essential": false
+        },
+        {
+          "capture_sequence": 6,
+          "reason": "optional checkpoint coalesced for essential boundary",
+          "essential": false
+        },
+        {
+          "capture_sequence": 18,
+          "reason": "bounded history queue exhausted",
+          "essential": true
+        },
+        {
+          "capture_sequence": 19,
+          "reason": "bounded history queue exhausted",
+          "essential": true
+        },
+        {
+          "capture_sequence": 20,
+          "reason": "bounded history queue exhausted",
+          "essential": false
+        },
+        {
+          "capture_sequence": 21,
+          "reason": "bounded history queue exhausted",
+          "essential": true
+        },
+        {
+          "capture_sequence": 22,
+          "reason": "bounded history queue exhausted",
+          "essential": true
+        },
+        {
+          "capture_sequence": 23,
+          "reason": "bounded history queue exhausted",
+          "essential": true
+        },
+        {
+          "capture_sequence": 24,
+          "reason": "bounded history queue exhausted",
+          "essential": true
+        }
+      ],
+      "capture_seconds": 0.001794334,
+      "writer_seconds": 0.188081301,
+      "drain_seconds": 0.129398188,
+      "memory_scope": "charged native payload/restoration/serialization buffers plus conservative metadata; excludes allocator/HDF5 scratch"
+    },
+    "warnings": [
+      "essential asynchronous checkpoints missing"
+    ],
+    "final_replayable": true,
+    "final_map_vs_saved_sync_max_mm_27_probes": 0.0,
+    "native_file_fingerprints_verified": true
+  },
+  "patient_registration_repeated": false,
+  "scope": "Saved CPU-02 owner review and test-only corrections; no patient registrations or full suite repeated.",
+  "recorder_policy_unchanged": true,
+  "explicit_cuda_rejection_unchanged": true,
+  "local_affected_checks": [
+    {
+      "path": "workspace/logs/cpu-regularization-affected.log",
+      "sha256": "d77c052453a318b159ea0408c7bf6eb9d86999e3ca9c92af6c8a0b02b0949073"
+    },
+    {
+      "path": "workspace/logs/cpu-spatial-affected.log",
+      "sha256": "45bf1961ad0d7cc8489b402993e33c6e9660dde18e9d8f930d9a33b0799680d7"
+    },
+    {
+      "path": "workspace/logs/cpu-async-affected.log",
+      "sha256": "d1af10f2a42db30b115cc8e23e8180b0bb0a63dc18b23f492df5d2fc123aa0a2"
+    },
+    {
+      "path": "workspace/logs/cpu-continuation-protocol.log",
+      "sha256": "0c840d5c6622f5aae154c8a2586edf661c0edf76b9580b2e03dca3ee1bec0f64"
+    }
+  ],
+  "corrected_async_replay": {
+    "optimizer_runs": 0,
+    "complete": {
+      "status": "completed",
+      "lost_required": 0,
+      "peak_frames": 30,
+      "queue_frame_limit": 64
+    },
+    "constrained": {
+      "status": "incomplete",
+      "lost_required": 20,
+      "peak_frames": 4,
+      "queue_frame_limit": 4
+    },
+    "both_final_maps_match_reference_within_mm": 1e-12
+  },
+  "pending": "Prepare/fingerprint affected-only server continuation; original successful build/module/ITK and53passingCTestentries reused. GPU/package/useful-deformable acceptance not inferred."
+}

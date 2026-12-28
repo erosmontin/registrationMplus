@@ -6,7 +6,42 @@
 #include <set>
 void Require(bool x,const char * message){if(!x)throw std::runtime_error(message);}
 mplus::HistoryJson Load(const std::string & path){std::ifstream in(path);mplus::HistoryJson j;in>>j;return j;}
+// Affected-only continuation: reuse saved native states and original tiny inputs.
+// No optimizer or registration is invoked. The source manifest stays untouched.
+void TestAsyncReplay(const std::string & reference,const std::string & output){
+ namespace fs=std::filesystem;
+ Require(!fs::exists(output),"use a new async replay output directory");
+ auto source=Load(reference+"/index.json");
+ Require(source["status"]=="completed"&&source["frames"].size()<60,"expected bounded complete tiny reference history");
+ auto fixed=mplus::ReadImage<phantom::ImageType>((fs::path(reference)/source["inputs"]["fixed"]["snapshot"].get<std::string>()).string());
+ auto moving=mplus::ReadImage<phantom::ImageType>((fs::path(reference)/source["inputs"]["moving"]["snapshot"].get<std::string>()).string());
+ std::vector<mplus::TransformType::Pointer> states;
+ for(const auto & frame:source["frames"]){Require(frame["direction"]=="forward","tiny replay expects forward history");states.push_back(mplus::ReplayHistoryCheckpoint(reference,frame));}
+ Require(source["frames"].back()["event"]=="termination","reference returned state missing");
+ for(bool constrained:{false,true}){
+  mplus::DebugSettings settings;settings.enabled=settings.asynchronous=settings.snapshotInputs=true;
+  settings.maximumFrames=64;settings.maximumQueuedFrames=constrained?4:64;
+  settings.maximumQueuedBytes=32*1024*1024;settings.everyIterations=1;
+  settings.directory=output+(constrained?"/constrained":"/complete");
+  mplus::RegistrationHistory<phantom::ImageType> recorder(settings);recorder.AddDomain("forward",fixed,moving,nullptr,nullptr);
+  const auto emit=[&](unsigned i){const auto & frame=source["frames"][i];recorder.Emit("forward",states[i],frame["stage"],frame["level"],frame["reported_iteration"],frame["objective"].is_number()?frame["objective"].get<double>():NAN,frame["event"],frame["metadata"]);};
+  // Deliberately prevent the writer from draining during the entire burst;
+  // completeness no longer depends on disk/CPU scheduling winning a race.
+  {std::lock_guard<std::recursive_mutex> hold(mplus::TransformIOMutex());for(unsigned i=0;i+1<states.size();++i)emit(i);}
+  emit(states.size()-1);recorder.Finish();
+  auto result=Load(settings.directory+"/index.json");const auto & queue=result["asynchronous"];
+  Require(queue["peak_queued_frames"].get<unsigned>()<=settings.maximumQueuedFrames,"queue frame bound exceeded");
+  Require(queue["peak_charged_queue_bytes"].get<std::size_t>()<=settings.maximumQueuedBytes,"queue byte bound exceeded");
+  if(constrained)Require(result["status"]=="incomplete"&&queue["lost_required"].get<unsigned>()>0,"essential loss hidden");
+  else Require(result["status"]=="completed"&&queue["lost_required"]==0,"sufficient bounded queue lost essential history");
+  Require(result["frames"].back()["event"]=="termination"&&result["frames"].back()["replayable"],"exact returned state missing");
+  auto final=mplus::ReplayHistoryCheckpoint(settings.directory,result["frames"].back());
+  for(const auto & p:mplus::ConvergenceProbes(fixed.GetPointer(),27))Require(final->TransformPoint(p).EuclideanDistanceTo(states.back()->TransformPoint(p))<1e-12,"async returned map changed");
+  std::cout<<(constrained?"constrained":"complete")<<" async replay: status="<<result["status"]<<" lost_required="<<queue["lost_required"]<<" frames_peak="<<queue["peak_queued_frames"]<<" final map exact\n";
+ }
+}
 int main(int argc,char ** argv){try{
+ if(argc==4&&std::string(argv[1])=="--async-replay"){TestAsyncReplay(argv[2],argv[3]);return 0;}
  const std::string root=argc>1?argv[1]:"offline-history-test";std::filesystem::remove_all(root);std::filesystem::create_directories(root);
  auto moving=phantom::Sample<phantom::ImageType>(16,2,[](auto p){return p;},phantom::Intensity);auto known=itk::AffineTransform<double,3>::New();known->SetIdentity();itk::Vector<double,3> shift;shift.Fill(.15);known->SetTranslation(shift);known->Rotate3D(itk::Vector<double,3>(std::array<double,3>{{0,0,1}}),.03);auto fixed=phantom::Sample<phantom::ImageType>(16,2,[&](auto p){return known->TransformPoint(p);},phantom::Intensity);
  mplus::PairRegistration<> registration;registration.SetFixedImage(fixed);registration.SetMovingImage(moving);registration.SetInitialTransform(known);
@@ -14,6 +49,10 @@ int main(int argc,char ** argv){try{
  const auto begin=std::chrono::steady_clock::now();auto off=registration.Run();const double offSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();mplus::PairSettings settings;settings.debug.enabled=true;settings.debug.snapshotInputs=true;settings.debug.directory=root+"/history";settings.debug.everyIterations=1;settings.debug.maximumFrames=40;registration.SetPairSettings(settings);const auto onStart=std::chrono::steady_clock::now();auto on=registration.Run();const double onSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-onStart).count();Require(on.reports.size()==off.reports.size(),"report count changed");for(unsigned i=0;i<on.reports.size();++i)Require(on.reports[i].evaluations==off.reports[i].evaluations&&on.reports[i].value==off.reports[i].value,"recording changed optimizer trajectory");
  auto manifest=Load(root+"/history/index.json");Require(manifest["status"]=="completed","history incomplete");Require(manifest["frames"].back()["event"]=="termination","final checkpoint missing");auto replay=mplus::ReplayHistoryCheckpoint(root+"/history",manifest["frames"].back());double error=0,mapping=0;for(double x:{-8.,0.,8.})for(double y:{-8.,0.,8.})for(double z:{-8.,0.,8.}){phantom::Point p;p[0]=x;p[1]=y;p[2]=z;error=std::max({error,replay->TransformPoint(p).EuclideanDistanceTo(on.transform->TransformPoint(p)),off.transform->TransformPoint(p).EuclideanDistanceTo(on.transform->TransformPoint(p))});mapping+=on.transform->TransformPoint(p).SquaredEuclideanDistanceTo(known->TransformPoint(p));}Require(error<1e-12,"full final replay/trajectory mismatch");std::set<unsigned> stages;unsigned id=0;for(const auto & r:manifest["frames"]){Require(r["id"]==id++,"history chronology");if(r["event"]=="stage_start")stages.insert(r["stage_id"].get<unsigned>());Require(r.value("replayable",false),"unexpected missing state");mplus::ReplayHistoryCheckpoint(root+"/history",r);}Require(stages.size()==5,"repeated stages not uniquely identified");for(const auto & p:std::filesystem::directory_iterator(root+"/history"))Require(p.path().extension()!=".gz","engine generated compressed debug images");
  // One matched asynchronous run reuses exactly the same tiny pipeline.
+ // This fixture requires complete chronology. Cover its entire finite burst
+ // even when serialization cannot drain until optimization has finished.
+ // Production's bounded nonblocking drop/incomplete policy stays unchanged.
+ settings.debug.maximumQueuedFrames=64;
  settings.debug.asynchronous=true;settings.debug.directory=root+"/async";registration.SetPairSettings(settings);
  const auto asyncStart=std::chrono::steady_clock::now();auto asynchronous=registration.Run();const double asyncSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-asyncStart).count();
  for(unsigned i=0;i<off.reports.size();++i)Require(asynchronous.reports[i].evaluations==off.reports[i].evaluations&&asynchronous.reports[i].value==off.reports[i].value,"async changed evaluations/objective");
@@ -37,7 +76,7 @@ int main(int argc,char ** argv){try{
  std::filesystem::create_directory(broken.directory+"/checkpoint_000000.h5.tmp.h5");brokenWriter.Emit("forward",mutableState,"failure",0,0,NAN,"initialization");brokenWriter.Finish();
  Require(Load(broken.directory+"/index.json")["status"]=="incomplete","writer failure masqueraded as complete replay");
  // Noncommuting composed maps, both directions and SVF coefficients use native replay.
- mplus::DebugSettings s;s.enabled=true;s.directory=root+"/states";s.maximumFrames=20;mplus::RegistrationHistory<phantom::ImageType> recorder(s);recorder.AddDomain("forward",fixed,moving,nullptr,nullptr);recorder.AddDomain("backward",moving,fixed,nullptr,nullptr);auto translation=itk::AffineTransform<double,3>::New();translation->SetIdentity();translation->Translate(itk::Vector<double,3>(std::array<double,3>{{2,0,0}}));auto total=mplus::Compose(known,translation);recorder.Emit("forward",total,"compose",0,0,NAN,"level");auto reverse=mplus::InvertTransform(total,fixed,moving);recorder.Emit("backward",reverse.transform,"compose",0,0,NAN,"level");
+ mplus::DebugSettings s;s.enabled=true;s.directory=root+"/states";s.maximumFrames=20;s.maximumQueuedFrames=64;mplus::RegistrationHistory<phantom::ImageType> recorder(s);recorder.AddDomain("forward",fixed,moving,nullptr,nullptr);recorder.AddDomain("backward",moving,fixed,nullptr,nullptr);auto translation=itk::AffineTransform<double,3>::New();translation->SetIdentity();translation->Translate(itk::Vector<double,3>(std::array<double,3>{{2,0,0}}));auto total=mplus::Compose(known,translation);recorder.Emit("forward",total,"compose",0,0,NAN,"level");auto reverse=mplus::InvertTransform(total,fixed,moving);recorder.Emit("backward",reverse.transform,"compose",0,0,NAN,"level");
  mplus::Stage flow;flow.kind=mplus::TransformKind::SVF;flow.metric.mi={0,0,0};flow.metric.mse={1,1,1};flow.metric.threads=1;flow.bspline.gridSpacingMM=12;flow.bspline.borderKnots=1;flow.bspline.geometry=mplus::BSplineGridGeometry::ExactSpacing;flow.svf.squaringSteps=3;mplus::FlowDirection<phantom::ImageType> direction;direction.Initialize(fixed,moving,flow,nullptr,nullptr,nullptr,nullptr,known);auto p=direction.velocity.spline->GetParameters();for(unsigned i=0;i<p.Size();++i)p[i]=.17+.02*std::sin(.73*i);direction.Integrate(p);auto state=mplus::Compose(known,direction.velocity.spline);mplus::HistoryJson metadata={{"representation","svf_velocity"},{"svf_grid",mplus::HistoryGeometry(direction.velocity.grid.geometry)},{"squaring_steps",3}};recorder.Emit("forward",state,"svf",0,0,NAN,"level",metadata);auto states=Load(root+"/states/index.json");auto integrated=mplus::ReplayHistoryCheckpoint(root+"/states",states["frames"].back());for(double x:{-8.,0.,8.}){phantom::Point q;q.Fill(x);Require(integrated->TransformPoint(q).EuclideanDistanceTo(direction.transform->TransformPoint(q))<1e-12,"SVF coefficient replay differs");}auto backwards=mplus::ReplayHistoryCheckpoint(root+"/states",states["frames"][3]);phantom::Point q;q.Fill(0);Require(backwards->TransformPoint(total->TransformPoint(q)).EuclideanDistanceTo(q)<1e-10,"directional composed replay");
  // The existing SVF state also supplies the compact exact final native payload.
  auto inverseKnown=itk::AffineTransform<double,3>::New();known->GetInverse(inverseKnown);

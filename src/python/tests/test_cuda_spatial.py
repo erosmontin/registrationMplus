@@ -10,6 +10,15 @@ from cuda_spatial_benchmark import config
 
 
 class SpatialInterface(unittest.TestCase):
+    def test_explicit_placement_matches_build(self):
+        c=config('hybrid')
+        if mplus.capabilities()['cuda_built']:
+            self.assertEqual(mplus.resolve_config(c)['stages'][0]['metric']['backends']['regularization'],'cuda')
+        else:
+            with self.assertRaisesRegex(mplus.ConfigError,'CPU-only'):
+                mplus.resolve_config(c)
+
+    @unittest.skipUnless(mplus.capabilities()['cuda_built'], 'CUDA spatial execution requires a CUDA build; CPU rejection checked separately')
     def test_config_and_pyable(self):
         from pyable import Imaginable
         f,m=fixture();c=config('hybrid')
