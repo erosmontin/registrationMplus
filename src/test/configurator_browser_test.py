@@ -49,48 +49,6 @@ def browser_run(page, script):
 
 @unittest.skipUnless(CHROME, 'Chromium-compatible browser is unavailable')
 class BrowserWorkflow(unittest.TestCase):
-    def test_cp_shape_command_builder_defaults_and_shell_quoting(self):
-        result = browser_run(ROOT/'cp_shape_configurator.html', r'''
-          const check=(x,msg)=>{if(!x)throw Error(msg)};
-          check(document.querySelector('#bones').tagName==='SELECT','bones is not a select');
-          check(document.querySelector('#folds').tagName==='SELECT','folds is not a select');
-          check(document.querySelector('#distanceBandMm').value==='6','distance band default');
-          check(document.querySelector('#components').value==='5','PCA default');
-          const identity=document.querySelector('#identityConfirmed');identity.value='yes';identity.dispatchEvent(new Event('input',{bubbles:true}));
-          check(document.querySelector('#linux').value.includes('--identity-confirmed'),'identity confirmation absent');
-          const out=document.querySelector('#output');out.value="runs/shape's comparison";out.dispatchEvent(new Event('input',{bubbles:true}));
-          let bones=document.querySelector('#bones');bones.value='acetabulum';bones.dispatchEvent(new Event('input',{bubbles:true}));
-          check(!document.querySelector('#linux').value.includes('--execute'),'preparation executes unexpectedly');
-          check(document.querySelector('#owner').value.includes('--execute'),'owner command absent');
-          check(document.querySelector('#windows').value.startsWith("& 'wsl.exe' '--exec'"),'PowerShell WSL invocation absent');
-          return {linux:document.querySelector('#linux').value,windows:document.querySelector('#windows').value};
-        ''')
-        command = shlex.split(result['linux'])
-        self.assertEqual(command[command.index('--out')+1], "runs/shape's comparison")
-        self.assertEqual(command[command.index('--bones')+1:command.index('--sides')], ['acetabulum'])
-        self.assertIn("shape''s comparison", result['windows'])
-
-    def test_shape_radiomics_roi_command_builder(self):
-        result = browser_run(ROOT/'cp_shape_configurator.html', r'''
-          const check=(x,msg)=>{if(!x)throw Error(msg)};
-          check(document.querySelector('#roiModels').tagName==='SELECT','ROI model is not a select');
-          check(document.querySelector('#roiPercentile').value==='90','ROI percentile default');
-          check(document.querySelector('#roiOut').value==='runs/cp_shape_radiomics_roi_v2','ROI output default');
-          check(document.querySelector('#roiRetained').value==='0.5','retention default');
-          const out=document.querySelector('#roiOut');out.value="runs/roi's area";out.dispatchEvent(new Event('input',{bubbles:true}));
-          const model=document.querySelector('#roiModels');model.value='L_acetabulum';model.dispatchEvent(new Event('input',{bubbles:true}));
-          const discovery=document.querySelector('#roiDiscovery');discovery.value="study/training people.csv";discovery.dispatchEvent(new Event('input',{bubbles:true}));
-          check(!document.querySelector('#roiLinux').value.includes('--execute'),'preparation executes masks');
-          check(document.querySelector('#roiOwner').value.includes('--execute'),'owner command absent');
-          check(document.querySelector('#roiWindows').value.startsWith("& 'wsl.exe' '--exec'"),'WSL invocation absent');
-          return {linux:document.querySelector('#roiLinux').value,windows:document.querySelector('#roiWindows').value};
-        ''')
-        command = shlex.split(result['linux'])
-        self.assertEqual(command[command.index('--out')+1], "runs/roi's area")
-        self.assertEqual(command[command.index('--models')+1:], ['L_acetabulum'])
-        self.assertEqual(command[command.index('--discovery-csv')+1], 'study/training people.csv')
-        self.assertIn("roi''s area", result['windows'])
-
     def test_roi_surface_stage_controls_and_handoff_configuration(self):
         result = browser_run(ROOT/'mplus_configurator.html', r'''
           const check=(x,msg)=>{if(!x)throw Error(msg)};

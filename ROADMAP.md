@@ -1,44 +1,14 @@
 # Mplus v2.1 development roadmap
 
-### Bone-only shared radiomics ROIs / owner export prepared — 2026-12-28
+### C/P research application moved out — 2026-12-28
 
-Reviewed saved shape outputs without refitting: 122 accepted bone/side alignments
-in 38 people, 94 excluded. Implemented separate exploratory largest same-sign
-connected mean-contrast regions, immutable template preparation and native image-
-grid masks using accepted saved transforms. Bone/side clipping, native connectivity,
-retention/size/full-FOV guards, QC/previews and radiomics image/mask CSVs are included.
-HTML defaults/selects, Python helpers and discovery-person selection are exposed.
-Focused synthetic geometry/workflow/discovery and browser checks pass. Shared
-regions prepared at `runs/cp_shape_radiomics_roi_v2`; native cohort export is owner-
-run only. Preserve source study/earlier ROI v1. Global group tests do not localize
-significant tissue; independent or training-fold region discovery is needed for
-predictive radiomics validation. No registrations, shape fits or radiomics repeated.
-See docs/cp_shape_radiomics_rois.md; native QC and radiomics utility remain unvalidated.
-
-### C/P pretreatment-only selection — 2026-12-27
-
-Owner identified -1 as pretreatment. Enforced exact patient -1 selection, including
-custom CSV validation; missing -1 never falls back to a later session. HTML help,
-manifest and report state this policy. Prepared `runs/cp_bone_shape_pretreatment_v2`
-with 10 C/44 P, 11 later scans excluded; v1 stays immutable. Affected selection,
-synthetic execution/resume and browser tests pass. No real data fitted; the owner
-handoff and unchanged scientific limitations are in docs/cp_shape_modelling.md.
-
-### C/P statistical bone shape study / owner preparation — 2026-12-27
-
-Owner requested femur and acetabulum models separately and confirmed P-prefix
-repeated-person IDs. Added a separate research analysis tool: native ROI rigid
-alignment, near-joint clipped-SDF PCA, training-fold classification, participant
-permutation/conditional bootstrap, volume baseline and Holm correction. Separate
-L/R models and one prespecified scan per person prevent treating repeats/paired
-hips as independent rows. HTML/Python helpers, mean/mode patches, field contrasts
-and a provenance-checked owner runner are included. Synthetic geometry/statistics/
-artifact/identity checks pass; real C/P data have not been fitted. Prepared study
-`runs/cp_bone_shape_v1`: 54 selected people (10 C, 44 P), 11 other sessions omitted.
-Covariates are not adjusted, atlas independence needs review, and no predictive
-or clinical separation is claimed. This cohort research tool does not change
-registration/native code or complete a v2.1 release gate. See
-`docs/cp_shape_modelling.md`; preserve all prior frozen studies and results.
+Owner clarified that C/P shape modelling and radiomics are downstream
+applications. Their live code, HTML, tests, methods and validation records
+now belong to `/data/PROJECTS/cartilage_hip/cp_bone_shape`, outside this repo.
+Keep registrationSuite focused on reusable registration APIs and tools.
+Historical ignored `runs/cp_*` artifacts stay immutable at their original
+paths so sealed manifests/reports and owner commands remain valid. No
+patient run, registration or fitting was repeated during relocation.
 
 ### ROI-surface stage candidate / focused geometry pass — 2026-12-27
 

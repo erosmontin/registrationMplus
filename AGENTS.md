@@ -1,49 +1,14 @@
 # Mplus v2.1 development instructions
 
-### Shared native bone radiomics ROI export prepared — 2026-12-28
+### C/P research application moved out — 2026-12-28
 
-Owner requests one largest shared C/P contrast region per bone/side, native masks,
-and bone-only support. Completed pretreatment shape study is now reviewed and
-hash-verified: 122 accepted bone/side alignments across 38 people; 94 excluded.
-Left acetabulum global mean-shape Holm p=.04 is not local cluster significance.
-New separate exporter selects exploratory top-decile same-sign connected regions
-from saved features, maps accepted rigid matrices, and clips to original bone on
-wo image grid with size/retention/FOV safeguards. Sources/results stay immutable.
-HTML/Python helpers, discovery-person CSV, synthetic geometry/worker/resume tests
-and browser controls are implemented. Shared reference masks are prepared; native
-cohort export remains owner-run at `runs/cp_shape_radiomics_roi_v2/run.py --execute`
-under able Python. Preserve earlier v1 preparation; use v2 for explicit full-FOV
-checking. Do not launch/poll owner jobs or repeat shape fitting/registration.
-Full-cohort discovery masks leak labels if used for same-cohort predictive
-radiomics validation; use independent or outer-training-fold discovery. See
-`docs/cp_shape_radiomics_rois.md` and structured evidence. No radiomics features,
-local significance, native anatomical accuracy or release acceptance are claimed.
-
-### Pretreatment C/P selection — 2026-12-27
-
-Owner confirmed patient -1 scans are before treatment. SSM inventory now selects
-only P<id>-1 and rejects later patient sessions in custom metadata; no substitution
-when -1 is missing. New prepared owner handoff replaces the earlier command:
-`runs/cp_bone_shape_pretreatment_v2/run.py --execute` under able Python. It retains
-10 controls/44 pretreatment patients; 11 later sessions excluded. Focused selection,
-synthetic supervisor/resume and browser checks pass. Preserve frozen v1 unchanged;
-no real extraction/fitting launched. See docs/cp_shape_modelling.md and the new
-structured pretreatment evidence. Do not launch/poll owner runs.
-
-### C/P bone shape modelling prepared — 2026-12-27
-
-Owner chose separate femur/acetabulum models and confirmed P08-1/P08-2 are one
-person's repeated scans. `run_cp_shape_model.py` prepares a frozen research study
-from original C/P ROIs; no nonrigid normalization. One lowest-index scan/person,
-separate sides, rigid ICP and implicit SDF PCA; training-fold learned transforms,
-fixed classifier, volume baseline, participant permutation/bootstrap and Holm.
-UI/Python/config reports and mean/mode fields/patches are implemented. Focused
-synthetic and browser checks pass; real data remain unfit. Owner handoff:
-`runs/cp_bone_shape_v1/run.py --execute` under able Python (54 people:10 C/44 P).
-Do not launch/poll it or claim clinical separation; covariates unadjusted and
-reference independence remains a review item. Keep registration batches/native
-sources and the unrelated untracked Oxford scripts untouched. Follow
-`docs/cp_shape_modelling.md` for evidence and source/input/artifact safeguards.
+Owner clarified that C/P shape modelling and radiomics are downstream
+applications. Their live code, HTML, tests, methods and validation records
+now belong to `/data/PROJECTS/cartilage_hip/cp_bone_shape`, outside this repo.
+Keep registrationSuite focused on reusable registration APIs and tools.
+Historical ignored `runs/cp_*` artifacts stay immutable at their original
+paths so sealed manifests/reports and owner commands remain valid. No
+patient run, registration or fitting was repeated during relocation.
 
 ### Optional ROI surface stage implemented / owner integration pending — 2026-12-27
 
