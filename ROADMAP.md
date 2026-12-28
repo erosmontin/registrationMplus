@@ -35,6 +35,11 @@ ROI-derived B-spline initializer below is required to finish this release.
 
 ### R1 — pin evidence and consolidate the current engine
 
+Continuation: clean `bf39674` equals fetched origin; regression/Pyable instructions
+now reference this plan and preserve directional integration. Baseline manifest
+comparison is in `docs/validation/v21_r1_consolidation.json`. Default `able` still
+imports 2.0.0.dev0; no promotion. Matching current package acceptance remains pending.
+
 - Start with git status, source and package version/location, ITK/CMake build
   settings, native extension/CLI/renderer hashes, Pyable revision, and existing
   logs/manifests. The December 28 status audit records source Mplus

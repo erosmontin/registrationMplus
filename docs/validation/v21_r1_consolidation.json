@@ -1,0 +1,39 @@
+{
+  "source_commit": "bf396740c1549fb6ccf99579ef50e2f479f5ebcb",
+  "origin_synchronized": true,
+  "pyable_commit": "16450bdc35c52a49b043c1de8d38da912cde23e7",
+  "default_installation_unchanged": true,
+  "evidence": {
+    "stage-safeguards-02": {
+      "manifest_sha256": "01bfb253106c93773e17c1ea3b69d96d65bd0dc00b09f6d888c53cffc18058a3",
+      "recorded_files": 258,
+      "matching": 242,
+      "mismatches": [
+        "audit_mplus_interfaces.py",
+        "mplus_configurator.html",
+        "refresh_mplus_configurator_defaults.py",
+        "run_safeguard_validation.py",
+        "src/cli/mplus.cxx",
+        "src/core/include/mplus/Calibration.h",
+        "src/core/include/mplus/Config.h",
+        "src/core/include/mplus/PairRegistration.h",
+        "src/core/include/mplus/Registration.h",
+        "src/core/include/mplus/Transforms.h",
+        "src/python/_mplus.cxx",
+        "src/python/mplus/__init__.py",
+        "src/python/mplus/safeguards.py",
+        "src/test/CMakeLists.txt",
+        "src/test/configurator_browser_test.py",
+        "src/test/extended_optimizer_regression.cxx"
+      ],
+      "reuse": "Exact matching components only; preparation is not runtime acceptance. Frozen handoff untouched."
+    },
+    "roi-surface-01": {
+      "manifest_sha256": "4442aa31a0f94ca0f44e023ed26bafeb4a5d42db0ba952c271b49dd9499cabd5",
+      "recorded_files": 267,
+      "matching": 267,
+      "mismatches": [],
+      "reuse": "Exact matching components only; preparation is not runtime acceptance. Frozen handoff untouched."
+    }
+  }
+}
