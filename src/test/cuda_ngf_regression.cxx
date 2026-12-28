@@ -1,3 +1,4 @@
+#include <array>
 #include "mplus/Config.h"
 #include "itkMplus.h"
 #include "flow_phantom.h"
@@ -69,7 +70,7 @@ int main(int argc,char ** argv)
 #endif
     Image::DirectionType rotation;rotation.SetIdentity();double angle=.23;
     rotation[0][0]=rotation[1][1]=std::cos(angle);rotation[0][1]=-std::sin(angle);rotation[1][0]=std::sin(angle);
-    for(auto image:{fixed,moving}){image->SetSpacing(Image::SpacingType({{1.3,2.1,2.7}}));image->SetDirection(rotation);}
+    for(auto image:{fixed,moving}){image->SetSpacing(Image::SpacingType(std::array<double,3>{{1.3,2.1,2.7}}));image->SetDirection(rotation);}
     auto transform=mplus::MakeBSplineTransform(fixed.GetPointer(),12,1,0,mplus::BSplineGridGeometry::ExactSpacing);
     auto p=transform->GetParameters();std::mt19937 random(42);std::uniform_real_distribution<double> perturb(-.18,.18);
     for(auto & v:p)v=perturb(random);transform->SetParameters(p);

@@ -1,3 +1,4 @@
+#include <array>
 #include "flow_phantom.h"
 #include "mplus/Config.h"
 #include "itkMplusMattesMetric.h"
@@ -135,7 +136,7 @@ int main(int argc,char ** argv)
     // Same phantom voxels with oblique anisotropic cropped geometry.
     Image::RegionType r;r.SetIndex({{3,-2,5}});r.SetSize({{16,16,16}});
     Image::DirectionType d;d.SetIdentity();d[0][0]=d[1][1]=std::cos(.23);d[0][1]=-std::sin(.23);d[1][0]=std::sin(.23);
-    for(auto image:{f,m}){image->SetRegions(r);image->SetOrigin(Image::PointType({{8,-12,5}}));image->SetSpacing(Image::SpacingType({{1.3,2.1,2.7}}));image->SetDirection(d);}
+    for(auto image:{f,m}){image->SetRegions(r);image->SetOrigin(Image::PointType(std::array<double,3>{{8,-12,5}}));image->SetSpacing(Image::SpacingType(std::array<double,3>{{1.3,2.1,2.7}}));image->SetDirection(d);}
     t=mplus::MakeBSplineTransform(f.GetPointer(),12,1,0,mplus::BSplineGridGeometry::ExactSpacing);
     p=t->GetParameters();p.Fill(.21);t->SetParameters(p);
     Check<itk::MplusMattesMetric<Image,Image>>("oblique MI",f,m,t);Check<itk::NMIFromMattesMetric<Image,Image>>("oblique NMI",f,m,t);

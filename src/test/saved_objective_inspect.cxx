@@ -1,3 +1,4 @@
+#include <array>
 // Read-only fixed-parameter diagnostic. No optimizer is constructed.
 #include "mplus/Config.h"
 #include "flow_phantom.h"
@@ -85,7 +86,7 @@ int main(int argc,char ** argv)
       if(anatomical && useGpu)continue;
       auto metric=Metric::New();settings.cuda=useGpu;
       mplus::ConfigureMetric(metric.GetPointer(),settings,fixed->GetLargestPossibleRegion().GetNumberOfPixels(),fixed->GetSpacing());
-      metric->SetNGFSpacing(Image::SpacingType({{settings.ngfSpacing[0],settings.ngfSpacing[1],settings.ngfSpacing[2]}}));
+      metric->SetNGFSpacing(Image::SpacingType(std::array<double,3>{{settings.ngfSpacing[0],settings.ngfSpacing[1],settings.ngfSpacing[2]}}));
       metric->SetFixedImage(fixed);metric->SetMovingImage(moving);metric->SetTransform(bs);
       metric->SetFixedImageRegion(fixed->GetBufferedRegion());metric->SetInterpolator(itk::LinearInterpolateImageFunction<Image,double>::New());metric->Initialize();
       metric->GetValueAndDerivative(params,useGpu?gv:cv,useGpu?gd:cd);

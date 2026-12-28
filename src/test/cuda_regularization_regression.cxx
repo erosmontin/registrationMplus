@@ -1,3 +1,4 @@
+#include <array>
 #include "mplus/Regularization.h"
 #include "mplus/MetricSettings.h"
 #include "flow_phantom.h"
@@ -9,7 +10,7 @@ int main()
  try{
   auto image=flow_phantom::Image(true);
   auto direction=image->GetDirection();direction[0][0]=direction[1][1]=std::cos(.23);direction[0][1]=-std::sin(.23);direction[1][0]=std::sin(.23);
-  image->SetDirection(direction);image->SetSpacing(Image::SpacingType({{1.3,2.1,2.7}}));image->SetOrigin(Image::PointType({{43,-17,9}}));
+  image->SetDirection(direction);image->SetSpacing(Image::SpacingType(std::array<double,3>{{1.3,2.1,2.7}}));image->SetOrigin(Image::PointType(std::array<double,3>{{43,-17,9}}));
   auto weights=Image::New();weights->CopyInformation(image);weights->SetRegions(image->GetLargestPossibleRegion());weights->Allocate();
   auto labels=mplus::BSplineRegularizer::LabelImage::New();labels->CopyInformation(image);labels->SetRegions(image->GetLargestPossibleRegion());labels->Allocate();
   for(itk::ImageRegionIteratorWithIndex<Image> it(weights,weights->GetLargestPossibleRegion());!it.IsAtEnd();++it){it.Set(.3+.03*it.GetIndex()[0]);labels->SetPixel(it.GetIndex(),it.GetIndex()[0]<8?1:2);}

@@ -1,3 +1,4 @@
+#include <array>
 #include "mplus/Transforms.h"
 #include "cuda/CubicSupport.h"
 #include <itkImageRegionConstIteratorWithIndex.h>
@@ -7,7 +8,7 @@ using Image=itk::Image<float,3>;
 void Require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 int main(){try{
   auto image=Image::New();image->SetRegions(Image::SizeType({{16,16,16}}));
-  image->SetSpacing(Image::SpacingType({{3,3,3}}));image->SetOrigin(Image::PointType({{145.0837707521588,117,-55.99397277832031}}));
+  image->SetSpacing(Image::SpacingType(std::array<double,3>{{3,3,3}}));image->SetOrigin(Image::PointType(std::array<double,3>{{145.0837707521588,117,-55.99397277832031}}));
   Image::DirectionType d;d.SetIdentity();d[0][0]=d[1][1]=-1;d[0][1]=4.896999906273125e-12;d[1][0]=-d[0][1];image->SetDirection(d);image->Allocate();
   auto t=mplus::MakeBSplineTransform(image.GetPointer(),24,1,0,mplus::BSplineGridGeometry::ExactSpacing);
   std::vector<mplus::cuda::Sample> samples;double minimum=0;unsigned negatives=0;

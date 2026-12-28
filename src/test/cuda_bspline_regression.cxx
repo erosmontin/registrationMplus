@@ -1,3 +1,4 @@
+#include <array>
 #include "flow_phantom.h"
 #include "mplus/Config.h"
 #include "itkMplusMeanSquaresImageToImageMetric.h"
@@ -39,7 +40,7 @@ int main()
     const double a=.23;direction[0][0]=direction[1][1]=std::cos(a);direction[0][1]=-std::sin(a);direction[1][0]=std::sin(a);
     for(auto image:{fixed,moving})
     {
-      image->SetRegions(region);image->SetSpacing(Image::SpacingType({{1.3,2.1,2.7}}));image->SetOrigin(Image::PointType({{8,-12,5}}));image->SetDirection(direction);
+      image->SetRegions(region);image->SetSpacing(Image::SpacingType(std::array<double,3>{{1.3,2.1,2.7}}));image->SetOrigin(Image::PointType(std::array<double,3>{{8,-12,5}}));image->SetDirection(direction);
     }
     auto transform=mplus::MakeBSplineTransform(fixed.GetPointer(),12,1,0,mplus::BSplineGridGeometry::ExactSpacing);
     auto parameters=transform->GetParameters();
