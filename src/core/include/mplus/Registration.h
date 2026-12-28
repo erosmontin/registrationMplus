@@ -3,6 +3,7 @@
 #include "mplus/BSplineInit.h"
 #include "mplus/ROISurface.h"
 #include "mplus/NativeOptimizer.h"
+#include "mplus/Progress.h"
 #include "mplus/Regularization.h"
 #include "mplus/MetricSettings.h"
 #include "mplus/Pyramid.h"
@@ -298,6 +299,8 @@ public:
   void SetManagedStagePolicy(bool value){m_ManagedStagePolicy=value;}
   void SetDebugObserver(DebugObserver observer) { m_DebugObserver=std::move(observer); }
   DebugObserver GetDebugObserver() const {return m_DebugObserver;}
+  void SetProgressObserver(ProgressObserver observer){m_ProgressObserver=std::move(observer);}
+  ProgressObserver GetProgressObserver() const {return m_ProgressObserver;}
   void SetStages(const std::vector<Stage> & stages){m_Stages=stages;}
   void AddStage(const Stage & stage) { m_Stages.push_back(stage); }
   const std::vector<Stage> & GetStages() const { return m_Stages; }
@@ -334,6 +337,7 @@ public:
       if (stage.regularization.Enabled() && stage.kind != TransformKind::BSpline)
         throw std::invalid_argument("regularization is only supported for B-spline stages");
       if(m_DebugObserver)m_DebugObserver(Upstream(result,true),stage.name,0,0,NAN,"stage_start",HistoryStageMetadata(stage));
+      EmitProgress(m_ProgressObserver,stage.name.empty()?ToString(stage.kind):stage.name,"stage_start");
       if (stage.method == "roi_surface")
         RunROISurfaceStage(stage,result);
       else if (stage.kind == TransformKind::BSpline)
@@ -341,6 +345,7 @@ public:
       else
         RunLinearStage(stage, result);
       if(m_DebugObserver)m_DebugObserver(Upstream(result,true),stage.name,0,0,NAN,"stage_end",HistoryStageMetadata(stage));
+      EmitProgress(m_ProgressObserver,stage.name.empty()?ToString(stage.kind):stage.name,"stage_end");
       if(!result.reports.empty()&&result.reports.back().convergence.value("early_stop_requested",false)&&result.reports.back().convergence.value("action",std::string())=="terminate")break;
     }
 
@@ -466,6 +471,8 @@ private:
     if(stage.metric.RequiresLabels()&&(!m_FixedLabels||!movingLabels))throw std::invalid_argument("active anatomical metric/sampler requires paired fixed and moving labels");
     const Level baseLevel=stage.levels[levelIndex];
     const Level level=stage.resolution.At(baseLevel);
+    const auto progressStage=stage.name.empty()?ToString(stage.kind):stage.name;
+    EmitProgress(m_ProgressObserver,progressStage,"level_start",levelIndex);
     const auto fixed = FixedLevel(level);
     const auto movingLevel = MakeLevelImage<ImageType>(moving, level);
     const std::size_t nPixels = fixed->GetLargestPossibleRegion().GetNumberOfPixels();
@@ -548,6 +555,8 @@ private:
     };debugTag=optimizer->AddObserver(itk::IterationEvent(),observer);}
     const auto cleanup=[&](){if(observer)optimizer->RemoveObserver(debugTag);if constexpr(std::is_same_v<TOptimizer,itk::LBFGSBOptimizer>)optimizer->SetMaximumNumberOfIterations(savedMaximum);};
     const auto start = std::chrono::steady_clock::now();
+    ScopedProgressObserver<TOptimizer> progress(optimizer,m_ProgressObserver,progressStage,levelIndex);
+    EmitProgress(m_ProgressObserver,progressStage,"optimizing",levelIndex);
     try{registration->Update();}catch(...){cleanup();throw;}
     cleanup();
     const typename RegistrationType::ParametersType last = registration->GetLastTransformParameters();
@@ -592,6 +601,7 @@ private:
     report.diagnosticsAtReturnedParameters=metric->GetMetricDiagnosticParameters()==last;
     report.regularizerCachedBytes=metric->regularizer.CachedBytes();
     result.reports.push_back(report);
+    EmitProgress(m_ProgressObserver,progressStage,"level_end",levelIndex,report.iterationCountAvailable?report.iterations:UnknownProgressIndex,report.value,"native_report");
     if(m_DebugObserver)snapshot(last,report.objectiveAtReturnedParameters?report.value:NAN,report.iterations,"level_end");
   }
 
@@ -772,6 +782,7 @@ private:
   std::vector<PointType> m_FixedLandmarks, m_MovingLandmarks;
   std::vector<Stage> m_Stages;
   DebugObserver m_DebugObserver;
+  ProgressObserver m_ProgressObserver;
   bool m_ManagedStagePolicy=false;
   std::vector<ImageChannel> m_Channels;
   mutable std::map<LevelKey, typename ImageType::ConstPointer> m_FixedLevels;

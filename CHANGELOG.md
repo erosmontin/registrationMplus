@@ -2,6 +2,11 @@
 
 ## 2.1.0.dev0 — unpublished final candidate
 
+- Optional live text progress for `mplus register` (`--progress`,
+  `--progress-seconds`), with directional/stage/level and cached native observations.
+  Rate-limited stderr output, explicit trial/accepted/before-step value scopes,
+  no added objective calls or image rendering; default off and quiet suppresses.
+
 - One native capability catalog, generated editor defaults/schema and shared
   CLI/JSON/Nanobind/Pyable/HTML configuration. Global image-stage defaults and
   explicit stage overrides use the same resolver.

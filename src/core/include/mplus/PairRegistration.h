@@ -121,6 +121,7 @@ private:
       else{
         auto selectionSettings=settings.initialization;if(explicitState){selectionSettings.strategy="image";selectionSettings.iterations=0;}
         if(activeExecutionBudget)activeExecutionBudget->Attempt();
+        EmitProgress(Base::GetProgressObserver(),"initializer","initialization_start");
         const auto selected=SelectAnatomicalInitializer(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),selectionSettings);report=selected.report;
         if(!selected.guidanceUsable){
           const auto needsLabels=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return (s.method=="roi_surface"&&s.roiSurface.onMissing=="error")||s.metric.label.kappa||s.metric.label.kappaDerivative||s.metric.dice.Enabled()||(s.metric.sampler==MetricSettings::Sampler::Anatomical&&s.metric.samplerBoundaryFraction>0);});};
@@ -130,9 +131,10 @@ private:
         }else{copy.SetFixedLabels(selected.fixedLabels);copy.SetMovingLabels(selected.movingLabels);}
         if(explicitState){report["requested"]=settings.initialization.strategy;report["selected"]=initial?"explicit_transform":"explicit_landmarks";report["reason"]="explicit initial state takes precedence";report.erase("transform");}
         else{copy.SetInitialTransform(selected.transform);
-          if((settings.bidirectional||settings.symmetric)&&!backwardInitial){if(activeExecutionBudget)activeExecutionBudget->Attempt();const auto reverse=SelectAnatomicalInitializer(moving.GetPointer(),fixed.GetPointer(),movingLabels.GetPointer(),fixedLabels.GetPointer(),selectionSettings);copy.backwardInitial=reverse.transform;report["backward"]=reverse.report;}
+          if((settings.bidirectional||settings.symmetric)&&!backwardInitial){if(activeExecutionBudget)activeExecutionBudget->Attempt();EmitProgress(DirectionalProgress(Base::GetProgressObserver(),"backward"),"initializer","initialization_start");const auto reverse=SelectAnatomicalInitializer(moving.GetPointer(),fixed.GetPointer(),movingLabels.GetPointer(),fixedLabels.GetPointer(),selectionSettings);copy.backwardInitial=reverse.transform;report["backward"]=reverse.report;EmitProgress(DirectionalProgress(Base::GetProgressObserver(),"backward"),"initializer","initialization_end");}
           if(Base::GetDebugObserver())Base::GetDebugObserver()(selected.transform,"initializer",0,0,NAN,"initialization_selected",report);}
       }
+      EmitProgress(Base::GetProgressObserver(),"initializer","initialization_end");
       auto result=copy.Run();if(result.initialization.contains("roi_surface_seed"))report["roi_surface_seed"]=result.initialization["roi_surface_seed"];result.initialization=std::move(report);return result;
     }
     if(settings.initialization.roiSurfaceSeed){
@@ -194,7 +196,7 @@ private:
     const bool forwardFlow=hasFlow(forwardStages),backwardFlow=hasFlow(backwardStages);
     const auto runDirection=[&](const TImage * ref,const TImage * src,const auto * rl,const auto * sl,
       const auto * weights,const auto * labels,const auto & plan,const TransformType * init,
-      const auto & landmarksRef,const auto & landmarksSrc)
+      const auto & landmarksRef,const auto & landmarksSrc,const std::string & direction)
     {
       const auto first=std::find_if(plan.begin(),plan.end(),[](const auto & s){return s.kind==TransformKind::SVF;});
       if(first==plan.end() || first+1!=plan.end())throw std::invalid_argument("SVF must be a single final stage");
@@ -203,6 +205,7 @@ private:
       {
         Base registration;registration.SetFixedImage(ref);registration.SetMovingImage(src);registration.SetFixedLabels(rl);registration.SetMovingLabels(sl);
         registration.SetChannels(ref==fixed.GetPointer()?settings.channels:backwardChannels);registration.SetDebugObserver(ref==fixed.GetPointer()?Base::GetDebugObserver():backwardDebug);
+        registration.SetProgressObserver(DirectionalProgress(Base::GetProgressObserver(),direction));
         registration.SetInitialTransform(init);registration.SetInitialLandmarks(landmarksRef,landmarksSrc);registration.SetRegularizationWeights(weights);registration.SetRegularizationLabels(labels);
         for(auto i=plan.begin();i!=first;++i)registration.AddStage(*i);prefix=registration.Run();upstream=prefix.transform;
       }
@@ -210,7 +213,7 @@ private:
       TransformType::Pointer reverse;
       if(upstream){auto inverse=InvertTransform(upstream,ref,FlowGrid::Padded(src,first->svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("SVF upstream inversion: "+inverse.report.status);reverse=inverse.transform;}
       auto result=RegisterFlow(ref,src,*first,static_cast<const Stage *>(nullptr),rl,sl,weights,labels,
-        static_cast<const BSplineRegularizer::WeightImage *>(nullptr),static_cast<const BSplineRegularizer::LabelImage *>(nullptr),0.,settings.consistencySpacingMM,upstream.GetPointer(),reverse.GetPointer(),ref==fixed.GetPointer()?Base::GetDebugObserver():backwardDebug,{},ref==fixed.GetPointer()?settings.channels:backwardChannels);
+        static_cast<const BSplineRegularizer::WeightImage *>(nullptr),static_cast<const BSplineRegularizer::LabelImage *>(nullptr),0.,settings.consistencySpacingMM,upstream.GetPointer(),reverse.GetPointer(),ref==fixed.GetPointer()?Base::GetDebugObserver():backwardDebug,{},ref==fixed.GetPointer()?settings.channels:backwardChannels,{},-1,nullptr,DirectionalProgress(Base::GetProgressObserver(),direction));
       result.forward.reports.insert(result.forward.reports.begin(),prefix.reports.begin(),prefix.reports.end());
       result.forward.fits=prefix.fits;return result;
     };
@@ -228,7 +231,7 @@ private:
       if(!fp.empty())throw std::invalid_argument("symmetric SVF landmarks require an explicit initial transform");
       TransformType::Pointer reverse;
       if(initial){auto inverse=InvertTransform(initial,fixed,FlowGrid::Padded(moving,backwardStages.front().svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("symmetric SVF upstream inversion: "+inverse.report.status);reverse=inverse.transform;}
-      auto result=RegisterFlow(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),&backwardStages.front(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),fixedIC,settings.consistencySpacingMM,initial.GetPointer(),reverse.GetPointer(),Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels,movingIC,backwardInitial.GetPointer());
+      auto result=RegisterFlow(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),&backwardStages.front(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),fixedIC,settings.consistencySpacingMM,initial.GetPointer(),reverse.GetPointer(),Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels,movingIC,backwardInitial.GetPointer(),Base::GetProgressObserver());
       static_cast<typename Base::Result &>(out)=result.forward;out.backward=result.backward.transform;out.backwardReports=result.backward.reports;
       out.inverse=result.forwardFlow.inverse;out.velocity=result.forwardFlow.velocity;out.backwardVelocity=result.backwardFlow.velocity;
       out.flows={result.forwardFlow,result.backwardFlow};out.consistency=result.consistency;out.backwardKind="symmetric_jointly_optimized";
@@ -240,7 +243,7 @@ private:
       const auto result=RegisterSymmetric(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),backwardStages.front(),
         fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),
         backwardWeights.GetPointer(),backwardLabels.GetPointer(),fixedIC,
-        settings.consistencySpacingMM,initial.GetPointer(),fp,mp,Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels,movingIC,backwardInitial.GetPointer());
+        settings.consistencySpacingMM,initial.GetPointer(),fp,mp,Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels,movingIC,backwardInitial.GetPointer(),Base::GetProgressObserver());
       static_cast<typename Base::Result &>(out)=result.forward;
       out.backward=result.backward.transform;out.backwardReports=result.backward.reports;
       out.consistency=result.consistency;out.backwardKind="symmetric_jointly_optimized";
@@ -249,7 +252,7 @@ private:
     {
       if(forwardFlow)
       {
-        const auto result=runDirection(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),forwardStages,initial.GetPointer(),fp,mp);
+        const auto result=runDirection(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),forwardStages,initial.GetPointer(),fp,mp,"forward");
         static_cast<typename Base::Result &>(out)=result.forward;out.velocity=result.forwardFlow.velocity;out.inverse=result.forwardFlow.inverse;out.flows.push_back(result.forwardFlow);
       }
       else static_cast<typename Base::Result &>(out)=Base::Run();
@@ -260,12 +263,13 @@ private:
           TransformType::Pointer init;
           if(backwardInitial)init=backwardInitial->Clone();
           else if(initial){const auto inverse=InvertTransform(initial,fixed,FlowGrid::Padded(moving,backwardStages.back().svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("backward initialization: "+inverse.report.status);init=inverse.transform;}
-          const auto result=runDirection(moving.GetPointer(),fixed.GetPointer(),movingLabels.GetPointer(),fixedLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),backwardStages,init.GetPointer(),mp,fp);
+          const auto result=runDirection(moving.GetPointer(),fixed.GetPointer(),movingLabels.GetPointer(),fixedLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),backwardStages,init.GetPointer(),mp,fp,"backward");
           out.backward=result.forward.transform;out.backwardReports=result.forward.reports;out.backwardVelocity=result.forwardFlow.velocity;out.flows.push_back(result.forwardFlow);
         }
         else
         {
         Base reverse;reverse.SetChannels(backwardChannels);reverse.SetDebugObserver(backwardDebug); reverse.SetFixedImage(moving);reverse.SetMovingImage(fixed);
+        reverse.SetProgressObserver(DirectionalProgress(Base::GetProgressObserver(),"backward"));
         reverse.SetFixedLabels(movingLabels);reverse.SetMovingLabels(fixedLabels);
         reverse.SetRegularizationWeights(backwardWeights);reverse.SetRegularizationLabels(backwardLabels);
         if(backwardInitial)reverse.SetInitialTransform(backwardInitial);
@@ -364,6 +368,7 @@ private:
         if(paired||(atomic&&stages.size()==1&&(settings.symmetric||settings.bidirectional)))configuration.backwardStages={bs};
         else for(auto & s:configuration.backwardStages){s.retries.clear();s.qualityOverride.reset();}
         child.SetDebugObserver(Base::GetDebugObserver());child.backwardDebug=backwardDebug;
+        child.SetProgressObserver(Base::GetProgressObserver());
         child.SetPairSettings(configuration);child.SetFixedImage(fixed);child.SetMovingImage(moving);child.SetFixedLabels(fixedLabels);child.SetMovingLabels(movingLabels);
         child.SetRegularizationWeights(forwardWeights);child.SetRegularizationLabels(forwardLabels);child.SetBackwardRegularizationWeights(backwardWeights);child.SetBackwardRegularizationLabels(backwardLabels);
         if(i==0&&attempt==0){child.SetInitialTransform(initial);child.backwardInitial=backwardInitial;if(!fp.empty())child.SetInitialLandmarks(fp,mp);}
@@ -371,6 +376,7 @@ private:
         if(atomic&&stages.size()>1)for(auto stage:stages){stage.retries.clear();stage.qualityOverride.reset();child.AddStage(stage);}else child.AddStage(fs);
         failure.clear();candidate=Result{};
         try{
+          EmitProgress(DirectionalProgress(Base::GetProgressObserver(),settings.symmetric?"joint":settings.bidirectional?"paired":"forward"),fs.name,"attempt_"+std::to_string(attempt)+"_start");
           if(activeExecutionBudget)activeExecutionBudget->Attempt();
           candidate=child.Run();
           if(!assess(candidate,checkpoint))failure="anatomical criteria rejected "+checkpoint;
@@ -381,6 +387,7 @@ private:
         catch(const itk::ExceptionObject & e){if(!InsufficientMetricSupport(e.GetDescription()))throw;failure="insufficient metric support: "+std::string(e.GetDescription());}
         catch(const std::runtime_error & e){failure=e.what();if(failure.find("SVF rejected:")!=0&&failure.find("ROI surface rejected:")!=0&&!InsufficientMetricSupport(failure))throw;}
         HistoryJson preflight=HistoryJson::array();for(const auto & q:accepted.returnedQuality)preflight.push_back({{"direction",q.direction},{"mapped_fraction",q.mappingSamples?HistoryJson(double(q.mappingInside)/q.mappingSamples):HistoryJson(nullptr)},{"source","last checked acceptable map on original domain; no new objective"}});
+        EmitProgress(DirectionalProgress(Base::GetProgressObserver(),settings.symmetric?"joint":settings.bidirectional?"paired":"forward"),fs.name,failure.empty()?"attempt_accepted":"attempt_rejected");
         attempts.push_back({{"checkpoint",checkpoint},{"attempt",attempt},{"preflight",preflight},{"backend_requested",fs.metric.cuda?"cuda":fs.metric.cudaHybrid?"hybrid":fs.metric.cudaAutomatic?"auto":"cpu"},{"accepted",failure.empty()},{"reason",failure},{"sampling",fs.metric.mi.sampling},{"fresh_optimizer",true},{"seed",attempt?"last acceptable composed map":"configured upstream"}});
         if(failure.empty()||budgetExhausted||attempt==retryCount||!haveAccepted)break;
         for(auto & r:candidate.reports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.reports.push_back(r);}

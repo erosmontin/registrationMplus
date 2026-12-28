@@ -50,6 +50,7 @@ For an explicit native pipeline:
 mplus register fixed.nii.gz moving.nii.gz --preset similarity+bspline \
   -o workspace/runs/registered.nii.gz -t workspace/runs/transform.h5
 mplus register -c examples/config/single_pair.json --dry-run
+mplus register -c examples/config/single_pair.json --progress
 mplus capabilities > workspace/logs/capabilities.json
 mplus schema > workspace/logs/config-schema.json
 ```

@@ -7,6 +7,14 @@ restart completed milestones. [AGENTS](AGENTS.md) defines execution policy.
 
 ## Current status
 
+Owner-requested live text progress is implemented for direct registration:
+`--progress` / `--progress-seconds`, default off, quiet suppresses, flushed stderr
+with cached native observations and explicit value/iteration scope. Independent
+forward/backward, joint B-spline/SVF and managed-attempt propagation are covered.
+One tiny native invariance test and the focused CLI test pass; no extra metric
+calls, snapshots or rendering. Existing frozen owner handoffs remain unchanged;
+this optional presentation patch does not certify current installed packages/GPU.
+
 Continuation starts at owner commit `5ea7b7ce5cfbe47bcae08a83d9720ca857614366`;
 origin/v2.1-dev was fetched and matched. ITK remains **5.4.8 / C++17**.
 Default able remains Mplus2.0.0.dev0 / Pyable3.0.2 and is not promoted.

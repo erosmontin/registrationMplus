@@ -84,6 +84,7 @@ public:
  void SetBounds(const itk::LBFGSBOptimizer::BoundSelectionType & selection,const itk::LBFGSBOptimizer::BoundValueType & lower,const itk::LBFGSBOptimizer::BoundValueType & upper)
  {if(bounded){bounded->SetBoundSelection(selection);bounded->SetLowerBound(lower);bounded->SetUpperBound(upper);}else for(auto b:selection)if(b)throw std::invalid_argument("selected native optimizer cannot enforce joint bounds");}
  unsigned long AddObserver(const itk::EventObject & e,itk::Command * command){unsigned long tag=0;Visit([&](auto * o){tag=o->AddObserver(e,command);});return tag;}
+ void RemoveObserver(unsigned long tag){Visit([&](auto * o){o->RemoveObserver(tag);});}
  void StartOptimization(){Visit([](auto * o){o->StartOptimization();});}
  itk::Array<double> GetCurrentPosition() const {itk::Array<double> p;Visit([&](auto * o){p=o->GetCurrentPosition();});return p;}
  unsigned GetCurrentIteration() const {if(lbfgs)return lbfgs->GetCurrentIteration();if(bounded)return bounded->GetCurrentIteration();return rsgd->GetCurrentIteration();}

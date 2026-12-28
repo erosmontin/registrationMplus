@@ -179,17 +179,21 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
   const itk::Image<short,3> * fl,const itk::Image<short,3> * ml,
   const BSplineRegularizer::WeightImage * fw,const BSplineRegularizer::LabelImage * ft,
   const BSplineRegularizer::WeightImage * bw,const BSplineRegularizer::LabelImage * bt,double weight,double spacing,
-  const TransformType * upstream=nullptr,const TransformType * inverseUpstream=nullptr,DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={},double movingConsistencyWeight=-1,const TransformType * backwardInitial=nullptr)
+  const TransformType * upstream=nullptr,const TransformType * inverseUpstream=nullptr,DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={},double movingConsistencyWeight=-1,const TransformType * backwardInitial=nullptr,ProgressObserver progress={})
 {
   ValidateOptimizerCompatibility(sf,sb!=nullptr);if(sb)ValidateOptimizerCompatibility(*sb,true);
   ValidateChannelOptimizerCompatibility(sf,forwardChannels,sb!=nullptr);if(sb)ValidateChannelOptimizerCompatibility(*sb,backwardChannels,true);
   if(sb && (sf.bspline.type!=sb->bspline.type || sf.bspline.lineSearchAccuracy!=sb->bspline.lineSearchAccuracy || sf.bspline.defaultStepLength!=sb->bspline.defaultStepLength || sf.bspline.minimumStep!=sb->bspline.minimumStep || sf.bspline.maximumStep!=sb->bspline.maximumStep || sf.bspline.relaxation!=sb->bspline.relaxation || sf.levels.size()!=sb->levels.size() || sf.bspline.iterations!=sb->bspline.iterations || sf.bspline.evaluations!=sb->bspline.evaluations || sf.bspline.corrections!=sb->bspline.corrections || sf.bspline.costFunctionConvergenceFactor!=sb->bspline.costFunctionConvergenceFactor || sf.bspline.projectedGradientTolerance!=sb->bspline.projectedGradientTolerance))throw std::invalid_argument("symmetric SVF requires matching levels and shared optimizer settings");
+  if(sb)progress=DirectionalProgress(std::move(progress),"joint");
+  const auto progressStage=sf.name.empty()?std::string("svf"):sf.name;
+  EmitProgress(progress,progressStage,"stage_start");
   FlowDirection<TImage> f,b;f.channels=forwardChannels;b.channels=backwardChannels;f.Initialize(fixed,moving,sf,fl,ml,fw,ft,upstream);if(sb)b.Initialize(moving,fixed,*sb,ml,fl,bw,bt,backwardInitial?backwardInitial:inverseUpstream);
   FlowRunResult<TImage> out;auto cost=FlowCost<TImage>::New();cost->forward=&f;cost->backward=sb?&b:nullptr;cost->weight=weight;cost->movingWeight=movingConsistencyWeight;
   cost->fixedPoints=PhysicalSamples(fixed,spacing);cost->movingPoints=PhysicalSamples(moving,spacing);
   const auto nf=f.velocity.spline->GetNumberOfParameters(),n=cost->GetNumberOfParameters();FieldParameters p(n);p.Fill(0);
   for(unsigned int level=0;level<sf.levels.size();++level)
   {
+    EmitProgress(progress,progressStage,"level_start",level);
     f.Level(level);if(sb)b.Level(level);cost->evaluations=0;
     if(sf.metric.balancing.enabled){FieldParameters initial(nf);for(unsigned i=0;i<nf;++i)initial[i]=p[i];f.Integrate(initial);f.metric->SetCompositionAnchor(f.trace.Displacement());}
     if(sb&&sb->metric.balancing.enabled){FieldParameters initial(n-nf);for(unsigned i=nf;i<n;++i)initial[i-nf]=p[i];b.Integrate(initial);b.metric->SetCompositionAnchor(b.trace.Displacement());}
@@ -203,6 +207,8 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
       emit(f,forwardDebug,0);if(sb)emit(b,backwardDebug,nf);
     };
     AcceptedDebugObserver::Pointer observer;if(forwardDebug||backwardDebug){observer=AcceptedDebugObserver::New();if(level==0)snapshot(p,NAN,0,"stage_start");snapshot(p,NAN,0,"level");observer->callback=[&](const auto & p,double v,unsigned i){snapshot(p,v,i,"iteration");};optimizer->AddObserver(itk::IterationEvent(),observer);}
+    ScopedProgressObserver<NativeOptimizer> live(optimizer.get(),progress,progressStage,level);
+    EmitProgress(progress,progressStage,"optimizing",level);
     const auto start=std::chrono::steady_clock::now();optimizer->StartOptimization();p=optimizer->GetCurrentPosition();const double value=cost->GetValue(p);
     const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
     auto report=[&](auto & direction,auto & result){LevelReport r;r.stage=direction.stage.name;r.level=level;r.spacing=direction.metric->GetFixedImage()->GetSpacing();r.size=direction.metric->GetFixedImage()->GetLargestPossibleRegion().GetSize();r.value=value;r.objectiveAtReturnedParameters=true;r.iterations=optimizer->GetCurrentIteration();r.evaluations=cost->evaluations;r.seconds=seconds;r.stopCondition=optimizer->GetStopConditionDescription();if(direction.stage.convergence.enabled)r.convergence=ConvergenceMonitor(direction.stage.convergence).Report("integrated SVF: physical accepted-step monitoring unavailable; level boundaries only");r.execution=direction.metric->GetExecutionDescription()+"; CPU SVF integration, regularization and consistency";if(direction.stage.metric.diagnostics)r.execution+="; metric diagnostics in integrated-displacement space before velocity pullback";r.cudaStatistics=direction.metric->GetCudaStatistics();r.metricDiagnostics=direction.metric->GetMetricDiagnosticTerms();r.sampling=direction.metric->GetFixedSamplingDescription();r.composition=direction.metric->GetCompositionReport();r.diagnosticsAtReturnedParameters=direction.metric->GetMetricDiagnosticParameters()==direction.trace.Displacement();r.meshSize=direction.velocity.spline->GetTransformDomainMeshSize();r.coefficientSize=direction.velocity.spline->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();for(int a=0;a<3;++a)r.knotSpacingMM[a]=direction.velocity.spline->GetTransformDomainPhysicalDimensions()[a]/r.meshSize[a];r.regularizationValue=direction.regularizer.Evaluate(direction.transform);r.regularizationSamples=direction.regularizer.Samples();r.regularizerCachedBytes=direction.regularizer.CachedBytes();r.velocityCachedBytes=direction.velocity.CachedBytes();result.reports.push_back(r);};
@@ -211,8 +217,10 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
     // Each accepted pyramid level must pass; never return a folded intermediate
     // level as a successful diffeomorphic optimization.
     CheckTopology(f.transform,fixed,sf.svf.minimumJacobian);if(sb)CheckTopology(b.transform,moving,sb->svf.minimumJacobian);
+    EmitProgress(progress,progressStage,"level_end",level,optimizer->GetCurrentIteration(),value,"native_report");
   }
   out.forwardFlow=FinishFlow(f,moving,inverseUpstream,bool(forwardDebug));out.forward.transform=dynamic_cast<itk::CompositeTransform<double,3> *>(out.forwardFlow.forward.GetPointer());
-  if(sb){out.backwardFlow=FinishFlow(b,fixed,upstream,bool(backwardDebug));out.backward.transform=dynamic_cast<itk::CompositeTransform<double,3> *>(out.backwardFlow.forward.GetPointer());}return out;
+  if(sb){out.backwardFlow=FinishFlow(b,fixed,upstream,bool(backwardDebug));out.backward.transform=dynamic_cast<itk::CompositeTransform<double,3> *>(out.backwardFlow.forward.GetPointer());}
+  EmitProgress(progress,progressStage,"stage_end");return out;
 }
 } // namespace mplus

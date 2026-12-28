@@ -11,10 +11,12 @@
 #include "mplus/Registration.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 #ifdef _WIN32
@@ -72,7 +74,9 @@ register options:
                               (linear, B-spline, composite) or displacement field image
       --dry-run               validate, print the resolved configuration and exit
       --save-config FILE      write the resolved configuration
-  -q, --quiet                 no per-level report
+      --progress              live text progress to stderr (default off)
+      --progress-seconds N    minimum update interval, >=0.05 s (default 1; enables progress)
+  -q, --quiet                 no reports or live progress
 
 Grid geometry and spatial bending/rigidity priors are configured in stage JSON:
   grid.geometry: legacy (default) | exact_spacing
@@ -213,8 +217,14 @@ int Register(int argc, char ** argv)
                   { { "-o", "--output" }, { "-t", "--transform" }, { "-c", "--config" }, { "-p", "--preset" },
                     { "-q", "--quiet" } },
                   { "output", "transform", "config", "preset", "threads", "seed", "backend", "fixed-labels",
-                    "moving-labels", "warped-labels", "displacement", "initial-transform", "save-config" },
-                  { "dry-run", "quiet" });
+                    "moving-labels", "warped-labels", "displacement", "initial-transform", "save-config", "progress-seconds" },
+                  { "dry-run", "quiet", "progress" });
+  double progressSeconds=1;
+  if(args.Has("progress-seconds")){
+    const auto text=args.Get("progress-seconds");std::size_t end=0;
+    try{progressSeconds=std::stod(text,&end);}catch(...){throw UsageError("--progress-seconds needs a finite number >=0.05");}
+    if(end!=text.size()||!std::isfinite(progressSeconds)||progressSeconds<.05)throw UsageError("--progress-seconds needs a finite number >=0.05");
+  }
   mplus::Config config = ResolveFromArgs(args, true);
   const std::string resolved = mplus::ConfigJson(config).dump(2);
   if (args.Has("save-config"))
@@ -257,10 +267,16 @@ int Register(int argc, char ** argv)
     registration.AddStage(stage);
 
   const bool quiet = args.Switch("quiet");
+  if(!quiet&&(args.Switch("progress")||args.Has("progress-seconds"))){
+    auto progress=std::make_shared<mplus::TextProgress>(std::cerr,progressSeconds);
+    registration.SetProgressObserver([progress](const mplus::ProgressEvent & event){(*progress)(event);});
+    mplus::EmitProgress(registration.GetProgressObserver(),"registration","starting");
+  }
   if (!quiet)
     std::cout << "mplus register: " << config.stages.size() << " stage(s), preset " << config.preset << ", "
               << config.threads << " threads" << std::endl;
   const auto result = registration.Run();
+  mplus::EmitProgress(registration.GetProgressObserver(),"registration","completed");
   if (!quiet)
     for (const auto & [stage, fit] : result.fits)
       std::cout << "  " << stage << " initialisation fit: " << fit.samples << " samples, rms " << fit.rmsErrorMM

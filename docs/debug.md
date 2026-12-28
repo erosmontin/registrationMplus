@@ -1,5 +1,27 @@
 # Native history and offline PNG replay
 
+For live terminal output during a direct registration:
+
+```sh
+mplus register -c config.json --progress
+mplus register -c config.json --progress-seconds 2
+```
+
+Progress is off by default; `--quiet` suppresses it. Updates go immediately to
+stderr, including redirected logs, with direction, stage, zero-based level,
+iteration when known, cached objective and elapsed seconds. Iteration/evaluation
+updates are limited to one per second by default (minimum interval 0.05 seconds);
+stage/level/attempt boundaries are always reported. Joint values belong to the
+combined objective. VNL trial evaluations are labeled separately from accepted
+steps; RSGD values describe the evaluation before its step. Unavailable values or
+counters are explicit. This observer adds no objective calls, parameter snapshots,
+warps or rendering. A long individual evaluation/setup can still be quiet until
+the next native event; the cadence is not a watchdog or completion percentage.
+C++ callers may set `Registration::SetProgressObserver`; this CLI presentation
+option is not a scientific JSON setting or a Python/Pyable registration keyword.
+PNG images and plots remain offline. Running binaries require no intervention;
+the new flag is available after rebuilding the affected CLI.
+
 History is off by default. Enable before registration:
 
 ```json

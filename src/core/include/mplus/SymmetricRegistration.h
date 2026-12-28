@@ -50,7 +50,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
   const BSplineRegularizer::WeightImage * fw,const BSplineRegularizer::LabelImage * fl,
   const BSplineRegularizer::WeightImage * bw,const BSplineRegularizer::LabelImage * bl,
   double consistencyWeight,double sampleSpacing,const TransformType * initial=nullptr,
-  const std::vector<PointType> & fp={},const std::vector<PointType> & mp={},DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={},double movingConsistencyWeight=-1,const TransformType * backwardInitial=nullptr)
+  const std::vector<PointType> & fp={},const std::vector<PointType> & mp={},DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={},double movingConsistencyWeight=-1,const TransformType * backwardInitial=nullptr,ProgressObserver progress={})
 {
   ValidateOptimizerCompatibility(sf,true);ValidateOptimizerCompatibility(sb,true);
   ValidateChannelOptimizerCompatibility(sf,forwardChannels,true);ValidateChannelOptimizerCompatibility(sb,backwardChannels,true);
@@ -63,6 +63,9 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
      sf.bspline.costFunctionConvergenceFactor!=sb.bspline.costFunctionConvergenceFactor ||
      sf.bspline.projectedGradientTolerance!=sb.bspline.projectedGradientTolerance || sf.bspline.corrections!=sb.bspline.corrections)
     throw std::invalid_argument("symmetric registration requires matching shared optimizer settings");
+  progress=DirectionalProgress(std::move(progress),"joint");
+  const auto progressStage=sf.name.empty()?std::string("bspline"):sf.name;
+  EmitProgress(progress,progressStage,"stage_start");
   auto f=MakeBSplineTransform(fixed,sf.bspline.gridSpacingMM,sf.bspline.borderKnots,sf.bspline.marginMM,sf.bspline.geometry);
   auto b=MakeBSplineTransform(moving,sb.bspline.gridSpacingMM,sb.bspline.borderKnots,sb.bspline.marginMM,sb.bspline.geometry);
   SymmetricResult<TImage> result;
@@ -102,6 +105,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
   };
   for(unsigned int level=0;level<sf.levels.size();++level)
   {
+    EmitProgress(progress,progressStage,"level_start",level);
     auto cost=SymmetricCost<TImage>::New();cost->forward=f;cost->backward=b;cost->weight=consistencyWeight;cost->movingWeight=movingConsistencyWeight;
     cost->fixedPoints=fixedSamples;cost->movingPoints=movingSamples;
     cost->forwardMetric=metric(sf,fixed,moving,fixedLabels,movingLabels,f,fw,fl,level);
@@ -120,6 +124,8 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
       if(backwardDebug){auto t=historyBackward;typename BSplineTransform::ParametersType x(nb);for(unsigned k=0;k<nb;++k)x[k]=p[nf+k];t->SetParametersByValue(x);auto metadata=HistoryStageMetadata(sb);metadata["backend"]=cost->backwardMetric->GetExecutionDescription();HistoryMetricMetadata(cost->backwardMetric.GetPointer(),x,metadata);backwardDebug(t,sb.name,level,i,v,event,metadata);}
     };
     AcceptedDebugObserver::Pointer observer;if(forwardDebug||backwardDebug){observer=AcceptedDebugObserver::New();snapshot(parameters,NAN,0,"level");observer->callback=[&](const auto & p,double v,unsigned i){snapshot(p,v,i,"iteration");};optimizer->AddObserver(itk::IterationEvent(),observer);}
+    ScopedProgressObserver<NativeOptimizer> live(optimizer.get(),progress,progressStage,level);
+    EmitProgress(progress,progressStage,"optimizing",level);
     const auto start=std::chrono::steady_clock::now();optimizer->StartOptimization();
     const auto last=optimizer->GetCurrentPosition();double value;itk::Array<double> gradient;cost->GetValueAndDerivative(last,value,gradient);
     const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
@@ -141,10 +147,12 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     };
     result.forward.reports.push_back(report(sf,fixed,f.GetPointer(),cost->forwardMetric));
     result.backward.reports.push_back(report(sb,moving,b.GetPointer(),cost->backwardMetric));
+    EmitProgress(progress,progressStage,"level_end",level,optimizer->GetCurrentIteration(),value,"native_report");
   }
   result.forward.bsplines.push_back(f);result.backward.bsplines.push_back(b);
   result.forward.transform=itk::CompositeTransform<double,3>::New();result.forward.transform->AddTransform(f);
   result.backward.transform=itk::CompositeTransform<double,3>::New();result.backward.transform->AddTransform(b);
+  EmitProgress(progress,progressStage,"stage_end");
   return result;
 }
 } // namespace mplus
