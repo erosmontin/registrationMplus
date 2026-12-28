@@ -6,7 +6,7 @@ interfaces, owner commands and pending gates. Most policy settings/actions below
 remain proposals, not supported configuration keys. Existing defaults and release
 gates remain intact.
 
-Implemented subset: the cohort wrapper supports [bounded denser-sampling retries](sampling_retry_recovery.md)
+Application-level subset: the external cartilage_hip cohort wrapper supports [bounded denser-sampling retries](application_boundary.md)
 for independent forward B-spline QC rejection. It restarts from accepted maps
 without changing native thresholds. This is not yet the shared native policy
 engine or its HTML/Nanobind integration.

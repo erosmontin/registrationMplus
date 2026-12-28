@@ -1,5 +1,19 @@
 # Mplus v2.1 development instructions
 
+### Remaining application audit / cohort wrapper moved — 2026-12-28
+
+Tracked C/P shape/radiomics application source is absent. Additional audit found
+atlas cohort discovery/label contracts/reporting and cached refinement/retry
+orchestration. That wrapper, its tests and six method/evidence files now live in
+`/data/PROJECTS/cartilage_hip/atlas_registration`. Reusable native safeguards,
+metrics, transforms, debug tools, benchmarks, examples and validation stay here.
+External wrapper references remain in the safeguard design docs; shared native retry
+policy/UI/API work is still pending. Historical source/result evidence and frozen
+runs remain immutable. Four pre-existing tracked P04 sample images are unchanged;
+no history rewrite, native build, patient run or completed registration repeat.
+See `docs/application_boundary.md` for the audit classification and scope.
+
+
 ### C/P research application moved out — 2026-12-28
 
 Owner clarified that C/P shape modelling and radiomics are downstream
@@ -26,54 +40,6 @@ all earlier frozen batches, especially sampling retry v4. No speedup or patient
 recovery/release acceptance; surface+sampling-retry orchestration and paired
 surface plans remain unsupported. See `docs/roi_surface_stage.md` and structured
 validation evidence. This explicit owner request extends earlier planned scope.
-
-### Sampling retry recovery prepared — 2026-12-27
-
-Owner requested denser sampling after B-spline fallback. Added opt-in bounded
-cohort-wrapper retries from accepted maps, retaining native QC/priors/caps and
-one outer worker deadline. Focused deterministic and tiny native tests pass;
-no native source/build or patient registrations changed. New frozen
-`runs/atlas_cached_sampling_retry_v4`: 110 eligible / 20 low-overlap held;
-four eligible earlier-map cases get 30 mm recovery at 25% before the 15 mm stage.
-All 265 frozen hashes match. Preserve old batches; do not launch/poll owner jobs
-or repeat completed refinements. Native/HTML/Nanobind shared retry policies and
-global resource counters remain pending. See `docs/sampling_retry_recovery.md`.
-
-### Cached cohort refinement prepared — 2026-12-27
-
-Owner requested another B-spline from cached results. Reviewed the completed
-130-job v1 cohort: 125 final B-splines, five earlier returned maps, twenty with
-guidance Dice below .1. Do not equate all process exits with useful accuracy.
-`--refine-cached` now inherits each parent's map/objective/guards and runs only
-the fine stage. `runs/atlas_cached_fine15_v3` prepares 106 eligible / 24 held jobs;
-265 frozen hashes and fine-only configs pass. Tiny native cached continuation,
-comparison/resume/eligibility/corruption workflow passes (4.295 s). No real fine
-worker launched; preserve all old results and do not launch/poll owner jobs.
-Review the 24 weak/fallback baselines before further local deformation; use
-`docs/cached_cohort_refinement.md` for the owner handoff and scope.
-
-### Fine B-spline requested / prepared — 2026-12-27
-
-Owner requested a finer stage after 30 mm. Optional cohort `--fine-grid-mm 15`
-adds a finest-level B-spline with 20/60 iteration/evaluation caps and unchanged
-metrics/regularization/guards. Fine-only Oxford handoff
-`build-v21-validation/oxford-ft1025-fine15-03` starts from the saved accepted map
-and reuses the native build; no successful stages/tests repeated. New full cohort
-configuration lives at `runs/atlas_to_dixon_2mm_grid15_v2`; old batches are intact.
-Preparation hashes/JSON checks and one targeted builder test pass. No patient
-registration launched. Review owner results; prefer affected-only fine continuation
-over repeating completed pipelines. See `docs/bspline_fine_refinement.md`.
-
-### Owner requested atlas-to-patient/control batch script — 2026-12-27
-
-`run_atlas_cohort.py` now prepares a frozen, resumable Dixon cohort wrapper. The
-owner scope is 65 patient/control session folders (130 L/R jobs) under
-`/data/MYDATA/fulldixon-images`, atlas `CARTILAGE_HIP/images/wo.nii`. Prepared only
-at `runs/atlas_to_dixon_2mm_v1`; no patient jobs launched. Five geometry/config tests
-plus one tiny native identity/propagation/resume/corruption test pass. See
-`docs/atlas_cohort_registration.md`. Review an owner-run subject before broad
-execution; do not launch/poll the cohort or reinterpret tiny identity evidence as
-recovery acceptance. Preserve frozen batches, native source and historical results.
 
 ### Oxford owner refinement reviewed — 2026-12-27
 

@@ -1,5 +1,19 @@
 # Mplus v2.1 development roadmap
 
+### Remaining application audit / cohort wrapper moved — 2026-12-28
+
+Tracked C/P shape/radiomics application source is absent. Additional audit found
+atlas cohort discovery/label contracts/reporting and cached refinement/retry
+orchestration. That wrapper, its tests and six method/evidence files now live in
+`/data/PROJECTS/cartilage_hip/atlas_registration`. Reusable native safeguards,
+metrics, transforms, debug tools, benchmarks, examples and validation stay here.
+External wrapper references remain in the safeguard design docs; shared native retry
+policy/UI/API work is still pending. Historical source/result evidence and frozen
+runs remain immutable. Four pre-existing tracked P04 sample images are unchanged;
+no history rewrite, native build, patient run or completed registration repeat.
+See `docs/application_boundary.md` for the audit classification and scope.
+
+
 ### C/P research application moved out — 2026-12-28
 
 Owner clarified that C/P shape modelling and radiomics are downstream
@@ -25,63 +39,6 @@ model or a diffeomorphic polyrigid transform. Keep automatic calibration, paired
 surface stages and sampling-retry composition disabled until implemented and
 validated. No patient runs, cached-result changes or speed claims. See
 `docs/roi_surface_stage.md`; remaining anatomical/release gates stay open.
-
-### Bounded sampling retries / cached recovery prepared — 2026-12-27
-
-Added opt-in cohort `--retry-sampling .25 .5 1`: retry only completed native
-B-spline quality rejections from the stage's accepted starting map, stop on
-acceptance, and preserve the last acceptable map after exhaustion. Retain weights,
-priors, thresholds, seed/backends and per-attempt optimizer caps under the shared
-worker deadline. Focused deterministic and tiny native workflow checks pass;
-no patient retries launched. New frozen `runs/atlas_cached_sampling_retry_v4`
-has 110 eligible / 20 low-overlap held hips: four eligible earlier maps get
-30 mm recovery starting at 25% before 15 mm refinement; 106 get fine-only stages.
-All 265 frozen hashes match. See `docs/sampling_retry_recovery.md`. Native policy,
-HTML/Nanobind retry controls, paired recovery and global resource/evaluation
-budgets remain pending; this wrapper delivery is not universal recovery or release
-acceptance. Preserve all old batches and owner-run affected jobs only.
-
-### Cached cohort continuation / mixed parent results reviewed — 2026-12-27
-
-Owner reported cached results available. All 130 original hip jobs completed;
-125 returned B-spline, five an earlier checkpoint. Twenty have a guidance Dice
-below .1, so do not declare universal recovery acceptance. Added `--refine-cached`
-to prepare per-hip fine-only continuation from verified parent maps/configs, with
-before/after image/ROI reporting and runtime full parent-artifact verification.
-Preserve native acceptance rules; explicit baseline eligibility holds 24 jobs
-(union of low overlap / earlier maps) for ROI/geometry/initialization review.
-Prepared `runs/atlas_cached_fine15_v3`: 106 eligible, 24 held, 265 frozen hashes
-and fine-only config checks pass. Changed tiny native workflow passes in 4.295 s;
-no earlier optimization or patient refinement launched by the agent. Use this
-instead of full-pipeline v2 for completed subjects. See
-`docs/cached_cohort_refinement.md`; quality/resource/release gates stay open.
-
-### Optional 15 mm final B-spline / fine-only handoff — 2026-12-27
-
-Owner requested finer local refinement. Added cohort `--fine-grid-mm` and separate
-fine budgets, keeping existing defaults/frozen batches and all safeguards. Added
-HTML/Python-compatible stage example and a fine-only Oxford continuation from the
-accepted saved 30 mm map, with verified native build reuse. New source changes
-are wrappers/config/docs only; no engine rebuild or registration launched.
-Targeted configuration check and both JSON dry runs pass; Oxford 308 and new
-130-job cohort 133 frozen hashes match. See `docs/bspline_fine_refinement.md` for
-the owner command and separate image/grid resolution, approximation and fallback
-limits. Run only affected refinement before considering another full pipeline;
-no precision improvement or release acceptance until saved results are reviewed.
-
-### Atlas-to-Dixon cohort script prepared — 2026-12-27
-
-Owner requested atlas `wo` registration to each patient/control. Added a resumable
-owner-run wrapper with explicit bilateral physical cropping, atlas bone-label
-remapping, preserved four-label/native-grid propagation, shared expert JSON,
-bounded per-hip workers, immutable configs/binary, per-job hashes and searchable
-image/ROI reports with independent display windows. Five focused checks and one
-tiny native identity/resume/corruption check pass. Prepared 65 subject/session
-folders / 130 hip jobs with no missing-file blocks at `runs/atlas_to_dixon_2mm_v1`;
-133 frozen-file hashes and schema dry run pass. No cohort registration launched.
-This is new from-scratch ROI-aware initialization, not Oxford coarse-map replay.
-Use owner control, review one subject first, retain all prior results, and keep
-recovery/resource/release gates open. See `docs/atlas_cohort_registration.md`.
 
 ### Oxford owner refinement completed / scoped pass — 2026-12-27
 
