@@ -40,6 +40,41 @@ fingerprints). Execute its `run.sh` only under owner control; append
 `--optional-bidirectional` for the joint real-image check. No execution is assumed.
 See [the canonical command and limits](../ROADMAP.md#final-candidate-and-owner-command).
 
+## CPU-only validation on a separate Linux server
+
+Use [the server preparer](../examples/validation/prepare_server_cpu.py) with
+a copy of the original final handoff's manifest.json, manifest.sha256 and
+cases/ directories. The script verifies original config and input SHA-256
+hashes, remaps only explicitly specified input path prefixes, pins the
+original source/Pyable revisions, and calls the existing frozen runner
+without CUDA. It does not copy patient data or run registrations. Copy
+only the configuration bundle and use authorized existing input files;
+the exact Oxford FT1025 cache is required for the full gate. If unavailable,
+`--dixon-only` prepares a partial gate, not Oxford acceptance.
+
+Use an isolated environment containing Python/pip, CMake, a C++17 compiler,
+ITK 5.4.8's CMake build/package, NumPy, SimpleITK, Pillow, nanobind,
+scikit-build-core and Pyable runtime dependencies. For example, from the repo:
+
+```sh
+python examples/validation/prepare_server_cpu.py \
+  --original /data/SRC/final-f1f5-configs \
+  --itk-dir /data/SRC/ITK-build \
+  --out /data/SRC/mplus-regression/runs/handoffs/v21-f1f5-server-cpu \
+  --jobs 4 --memory-mb 32768
+bash /data/SRC/mplus-regression/runs/handoffs/v21-f1f5-server-cpu/run.sh
+```
+
+Add `--path-map /old/prefix=/server/prefix` as needed; mismatched file
+content rejects. Optional `--threads 12` changes native per-case worker
+threads, so report it for timing comparison; omit to reproduce the frozen
+thread settings. The canonical runner caps build jobs at four and sets
+its environment thread defaults to four. Preparation records explicit
+CPU placement and path/thread changes in server_preparation.json. Use the
+same generated run.sh to resume, and review summary.json, status.json and
+per-case reports. A CPU-only run does not establish CUDA acceptance; the
+original GPU handoff remains untouched. No server execution is claimed.
+
 ## Supported scope and known limits
 
 - Current native CPU/selected CUDA/hybrid implementation, partial acceleration;
