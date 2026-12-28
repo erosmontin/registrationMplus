@@ -10,7 +10,7 @@ installation is still 2.0.0.dev0; no default promotion is authorized.
 | R1 | Origin synchronization, source/package/evidence reconciliation, matching CPU CLI, isolated final packaging protocol | Existing safeguard divergence 16/258 and intact surface snapshot 267/267 confirmed; affected CLI built | Final matching CPU/GPU wheel/install/interface gate owner-run; no implementation blocker |
 | R2 | Proper per-label rigid corrections and complete-map provenance; label-balanced global rigid/similarity; ROI B-spline seed; stage-inherited QC overrides; finite retries; shared cooperative budgets; atomic directional rollback | Existing two-structure and stage tests; reverse physical maps; seed handoff; backward-only rejection/retry/exhaustion and exact pair restoration; asymmetric IC derivative/descent | Useful new patient deformation and resource acceptance owner-run; surface provider remains scoped forward CPU |
 | R3 | Bounded objective/variance, matching scaled gradient, motion/reversal and per-label ROI observations; all/any patience; finite advance-level/stage, retry and terminate actions | Missing-observation and sparse-cadence checks; report-only mapping/value/evaluation invariance; native multilevel stop and stage advance | Quality/usefulness with enabled policy owner-run; joint/SVF accepted-step policy hooks explicitly unavailable |
-| R4 | Shared native schema/preflight, CLI/JSON/Nanobind reports, Python/Pyable helpers, HTML selects and retry/quality editor; offline separate intensity windows; fallback-aware calibration ranking | Current CLI representative configurations; browser controls; Pyable config-only preservation; replay of 30 saved tiny synthetic checkpoints | Matching rebuilt extension/install and integrated calibration owner-run; no automatic promotion of experimental modes |
+| R4 | Shared native schema/preflight, CLI/JSON/Nanobind reports, Python/Pyable helpers, HTML selects and retry/quality editor; offline separate intensity windows, parameter analysis and bounded optional asynchronous history; fallback-aware calibration ranking | Current CLI representative configurations; browser controls; Pyable config-only preservation; replay of 30 saved tiny synthetic checkpoints; async ownership/saturation/failure/flush and exact mapping checks | Matching rebuilt extension/install and integrated calibration owner-run; no automatic promotion of experimental modes |
 | R5 | Pinned resumable final owner runner, isolated installation and affected-only case protocol | Preparation/immutability and syntax checks; focused evidence below | Final CPU/GPU suites, installed packages, new real-image recovery/resources/usability and owner decision |
 
 ## Configuration and direction contracts
@@ -88,7 +88,7 @@ Objective range/variance use accepted matching values; gradient norms divide by
 optimizer parameter scales and remain unknown if cached parameters do not match.
 No passive diagnostic adds objective calls. ROI observations require explicit
 positive `roi_labels` and `roi_every`; fixed geometry/distance maps cache per level,
-with observation time reported. Sparse/missing values never fabricate a plateau.
+with observation time reported. The compatible ITK 5.4.8 window monitor adds a separately labeled normalized accepted-value slope; it does not replace the configured range/variance rule. Sparse/missing values never fabricate a plateau.
 Actions advance only within the explicit compatible schedule or invoke declared
 retries. Final QC remains separate. These are attractor-inspired stability signals,
 not Lyapunov estimation or proof of convergence/anatomical accuracy.
@@ -101,7 +101,15 @@ installs with `--target`, and installs the renderer under `native-install`.
 Pyable's declared Hatchling build backend is staged as fingerprinted wheels and
 installed only into the handoff's build-dependency directory. Nothing replaces
 `able` site-packages. Exact owner command/revisions are recorded in the release
-handoff evidence linked by ROADMAP.md.
+handoff evidence linked by ROADMAP.md. The Linux owner runner freezes source and
+build-backend wheels, uses two build jobs, an 8 GiB sampled process-group RSS
+limit, 3600-second case limit and per-case 192-checkpoint/512 MiB history cap.
+Its native budget is separate and cooperative. Failed cases remain saved while
+independent cases continue; rerunning the command never restarts failed scientific
+work or repeats completed compatible jobs. Source snapshots exclude tracked
+medical/example image data; original inputs are referenced and hashed.
+Windows command generation is browser-tested; a matching Windows native install
+has not been validated on this Linux host.
 
 ```sh
 export PYTHONPATH=/path/to/frozen-handoff/installed
@@ -130,6 +138,40 @@ commands. Its native defaults were refreshed from the affected rebuilt CPU CLI.
 For saved histories, use `mplus-debug HISTORY --out NEW_DIR --separate-windows`;
 `--fixed-window LO HI` and `--moving-window LO HI` override individual ranges.
 The legacy common `--window` remains available. Rendering never reruns registration.
+Offline output now includes `parameter_analysis.json`, `trajectory.csv` and
+`trajectory.svg`; `--coefficient-heatmaps` adds native-lattice PNGs. Linear maps
+use a right polar decomposition with reflections/degeneracy flagged. Compatible
+lattice changes are separate from common-domain physical probe motion; SVF
+velocity coefficients are never labeled displacement. Cached diagnostics and
+real capture times are retained, with missing values and cadence gaps explicit.
+
+History remains off by default. `registration.debug.asynchronous` defaults to
+false; opt-in uses one bounded writer, owned selected native values and serialized
+Mplus transform I/O. `maximum_queued_frames: 16` includes the in-flight payload;
+`maximum_queued_bytes: 33554432` charges payload/restoration/serialization plus a
+metadata allowance, excluding allocator and HDF5 scratch. Final records in both
+directions reserve capacity. Optional frames may drop/coalesce; lost required
+records or writer errors mark history incomplete. SVF final native checkpoints
+retain coefficients/grid/upstream without another runtime integration. Flush/join
+and drain time occur before returning, and wall-budget overruns are reported.
+
+`maximum_bytes` now partitions persisted artifacts and metadata (three quarters
+and one quarter). Atomic manifest replacement can transiently add one metadata
+block; filesystem allocation overhead remains external. Metadata overflow removes
+optional records first and reports gaps; loss of a required record marks incomplete.
+The Mplus I/O lock covers Mplus readers/writers, not arbitrary external direct ITK
+calls. When history is disabled, no recorder, queue, writer or history scratch is
+created. The tiny matched check is scoped evidence, not a patient speed claim.
+The final single tiny run measured off/synchronous/asynchronous wall time
+0.219/0.508/0.578 s, 146,912 peak charged queue bytes and 0.033 s final drain.
+Mapping, values and evaluation counts matched exactly. The async overhead does
+not justify a default change. Earlier prototype timing is superseded, not a
+performance acceptance. Offline nonaffine residuals on the common probe sites
+are descriptive; neither coefficients nor a nonzero residual establish usefulness.
+The owner report separates an accepted-deformable/checkpoint gate from pending
+scientific usefulness and never grants release approval automatically.
+Focused upstream reuse decisions and explicitly deferred low-value/incompatible
+toolbox options are in [v21_itk_reuse.md](v21_itk_reuse.md).
 
 ## Evidence and limits
 

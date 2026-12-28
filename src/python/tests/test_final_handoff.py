@@ -21,18 +21,22 @@ class FinalHandoff(unittest.TestCase):
             wheel=root/'wheels/mplus-fixture.whl';wheel.write_bytes(b'fixture')
             (root/'wheels/pyable-fixture.whl').write_bytes(b'fixture')
             manifest={'immutable_sha256':{},'python':sys.executable,'gpu':False,'itk_dir':'unused',
-                      'jobs':1,'memory_mb':1024,'cases':[],'revision':'fixture','pyable_revision':'fixture'}
+                      'jobs':1,'memory_mb':1024,'case_seconds':30,'cases':[{'name':'dixon_image','optional':False}],'revision':'fixture','pyable_revision':'fixture'}
             handoff.save(root/'manifest.json',manifest)
             (root/'manifest.sha256').write_text(handoff.sha(root/'manifest.json')+'\n')
             names=['isolated_build_dependencies','cpu_configure','cpu_build','cpu_ctest','wheel',
                    'install_isolated','pyable_wheel','install_pyable_isolated','install_native',
                    'installed_interfaces','html_native_defaults','installed_python','installed_pyable']
             jobs={name:{'status':'passed','artifacts':{}} for name in names}
+            jobs['dixon_image']={'status':'failed','artifacts':{}}
             jobs['wheel']['artifacts']={str(wheel):handoff.sha(wheel)}
             handoff.save(root/'status.json',{'jobs':jobs})
             with patch.object(handoff,'ROOT',root),patch.object(handoff.subprocess,'Popen',side_effect=AssertionError('Completed jobs must never execute')):
                 with self.assertRaises(SystemExit) as result:handoff.execute()
                 self.assertEqual(result.exception.code,2)  # No real-image quality evidence.
-                self.assertFalse(json.loads((root/'summary.json').read_text())['release_approved'])
+                summary=json.loads((root/'summary.json').read_text())
+                self.assertFalse(summary['release_approved'])
+                self.assertIn('failure',summary['real_image_quality']['dixon_image'])
+                self.assertEqual(summary['jobs']['dixon_image']['status'],'failed')
                 wheel.write_bytes(b'changed')
                 with self.assertRaisesRegex(RuntimeError,'Completed job artifact changed: wheel'):handoff.execute()

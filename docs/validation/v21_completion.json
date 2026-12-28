@@ -1,7 +1,7 @@
 {
   "schema": "mplus.v21.completion.v1",
   "source_base": "bf396740c1549fb6ccf99579ef50e2f479f5ebcb",
-  "pyable_revision": "4e57863",
+  "pyable_revision": "067e8cdc9aee54378499515029be7a971922573b",
   "local_checks": {
     "roi_geometry": {
       "status": "passed",
@@ -72,8 +72,55 @@
     },
     "handoff_resume_integrity": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r5-resume-test.log",
-      "sha256": "8db904883309c339c3661dc4e9d9dc39e87c651bdc2cef717a802c82b3ba6180"
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r5-final-resume-test.log",
+      "sha256": "8dafb1342ea84cb7bcb947d62423a46f5477d5c2d911d774347d2afd651dd031"
+    },
+    "async_history_final": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-final-history-test.log",
+      "sha256": "c700255ce0565ba1d4f37a32336aed3d3f8edabe7b21a2f745b368dcbba7e8d2",
+      "scope": "Existing tiny fixture only: off/sync/async exact values/evaluations/maps, owned selected snapshots, queue saturation/drop gaps, injected writer failure, final directional flush/replay, compact native SVF replay. HDF5 diagnostic is the intentional failure injection.",
+      "matched_seconds": {
+        "off": 0.218594,
+        "synchronous": 0.507531,
+        "asynchronous": 0.578351,
+        "drain": 0.032663856
+      },
+      "peak_charged_queue_bytes": 146912,
+      "peak_queued_frames": 6,
+      "default_asynchronous": false,
+      "performance_acceptance": false
+    },
+    "itk_window_stability": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r3-itk-window-final-test.log",
+      "sha256": "87051c4acbea26b85233a4c80cc580de02184f33be8ed625e030f7d75702d5e7"
+    },
+    "overlap_and_retry_steps": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-overlap-retry-final-test.log",
+      "sha256": "3996ae0be6eedda0a731954b8a95686d55e37e23eb90138b46599cc4c3245211"
+    },
+    "html_async_defaults": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-async-defaults-check.log",
+      "sha256": "09ec0bfb8ac2bc17b92b301be56ca0e74a3e21ec95713836c06773048cbd1988"
+    },
+    "html_debug_controls": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-debug-browser-final.log",
+      "sha256": "266e0f56b937ad10859728e00aa7a2b143d4010e0077690eb39e83f90c71cb3d"
+    },
+    "offline_parameter_analysis": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-final-analysis-validation.log",
+      "sha256": "21cfb67991a1a6c8fbd2719d9db0e4d9b99dea0927479877f280de34c63c21d5",
+      "scope": "30 saved mixed linear/B-spline and 9 composed/directional/SVF records; XML/finite values/one velocity component checked. No registration or objective evaluations."
+    },
+    "final_case_config_preflight": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r5-final-config-preflight.log",
+      "sha256": "459a28070afdd1aaed0cf8100000c6048eb7d091df25dcf12a1f7bc3c69229aa"
     }
   },
   "native_header_sha256": {
@@ -108,7 +155,7 @@
     "src/core/include/mplus/TransformOps.h": "f3bb4cf270e384758cdaa86ceceddc6a5cdaeecb93b47b8f3279f8ce7b1ef79e",
     "src/core/include/mplus/Transforms.h": "dfdc48c2701536f0f1f2da6034fb0a3590b13778c87493a8f8276f05a17bbab3"
   },
-  "final_owner_validation": "pending; candidate/handoff pin follows preparation",
+  "final_owner_validation": "ready for immutable preparation; no owner execution by agent",
   "default_able_unchanged": true,
   "patient_registrations_by_agent": false,
   "owner_jobs_launched_or_monitored": false,
@@ -122,6 +169,77 @@
   "final_current_source_installation_required": true,
   "affected_cpu_cli": {
     "path": "/data/PROJECTS/registrationSuite/build-v21-safeguards-cpu/bin/mplus",
-    "sha256": "1a28e8040edb36c74f18302218230996d3325e8da36f1b86f952601b76c1479d"
-  }
+    "sha256": "9f1b4c850d69add0762f1a0aaec7693f99dd3933fef2c7a73e159155e41a7c22",
+    "matching_installed_python_extension": false
+  },
+  "core_implementation_revision": "3ef4eddfc9ff832cd94fc8a0bd0e468a2a1f46a9",
+  "initial_header_snapshot_scope": "Existing native_header_sha256 is preserved from the first R2-R4 evidence record; subsequent final header hashes follow. Reuse only compatible numerical evidence.",
+  "candidate_header_sha256": {
+    "src/core/include/mplus/AnatomicalInitialization.h": "feb833d15ead5d39de29282268f88d1437ac367055d9e03e170bedd50403165d",
+    "src/core/include/mplus/BSplineInit.h": "8934b11990316c1ab246decd14cf990fd0505ea3383ad0bbeb5ba464a628c2af",
+    "src/core/include/mplus/Calibration.h": "9b0527ada44c41c15a623c49207e664bec3155a4a49a61944f0d785e6b192218",
+    "src/core/include/mplus/Config.h": "632e051f9dac9ce80bd7e6b42752fd08776e063bd16fbc015440f34737c58be7",
+    "src/core/include/mplus/Consistency.h": "762b893aefc4de8fe5fda05b682d50e7719113da71e23da8b780d7be2a174365",
+    "src/core/include/mplus/Convergence.h": "6c42d18878adb627209fab360a16a5fc6ff4bbe66d5261a5b35b7891005f9719",
+    "src/core/include/mplus/DebugSnapshots.h": "01dd135ae045f3516ecca763267c0c7f48c69d3920db532ae8f331ce129c46d2",
+    "src/core/include/mplus/DeformationQuality.h": "27794e5fa7d8dda42b9c8ec9fe32eb56f38d0b6ca9f7019b957d3f7618785da2",
+    "src/core/include/mplus/DerivativeComposition.h": "cd72de91e9576a889d1befac2b82b38d67a6348b88c92464bbdee15bed47986c",
+    "src/core/include/mplus/ExecutionBudget.h": "505bae9e8572f2dc200e95e92591f17adc46b0f6aa4aba731be47546ed0f6bb1",
+    "src/core/include/mplus/FlowRegularization.h": "9b39f8f81862ad3dcb6bb5f28ca13672d9a16c4bf84fc65421d9407d3ec344f5",
+    "src/core/include/mplus/HistoryAnalysis.h": "569316f4758cca7e2318923dcdc78ae4bbbf0c5b2af8e9939a529983cf44671b",
+    "src/core/include/mplus/HistoryReplay.h": "912789fd0dc374052f6fbce6daf5da8009744ed76a8a571b5c21c423b6d3c2ec",
+    "src/core/include/mplus/HistoryState.h": "48caa8376a89698f705c5a062c8e5a50fb28c75bcd7ccb5538034d9499c6890a",
+    "src/core/include/mplus/ImageChannels.h": "2ec9a582e83621d07067997e0d96f3a15888e24b623a42b1da9c9c9e1408745e",
+    "src/core/include/mplus/MetricBalancing.h": "697f56f3381390186977dfb4c4dc6d2c67cf960c2ebedf661c0461de79189f95",
+    "src/core/include/mplus/MetricSettings.h": "49712b500bf2a7d0dda888e1cadea66b381cf773b0d0d137385d6fcecee7ac1d",
+    "src/core/include/mplus/NativeOptimizer.h": "ff0aa6965b258fff990d98d3f62722074db71676ec82c40c8d7efb1b38f7d3b7",
+    "src/core/include/mplus/Outputs.h": "e046f03c95722f7f73b40233aeb19801a0f0dbd0a83dfdc463a6e38b72d0f9dd",
+    "src/core/include/mplus/PairRegistration.h": "0cb26294d4aeb1d24c83555b42e5fa840d92501c87fc8c58b86f4775af8829e9",
+    "src/core/include/mplus/PhysicalMetrics.h": "8fe7e6a6588c0c3dffef9fc5f31bec0f06845861eaca3e56aa46bb3598192a0a",
+    "src/core/include/mplus/Pyramid.h": "ed597cad87232091b0cd3085ea681a912c37eaea427595dbd06a2f35a4035750",
+    "src/core/include/mplus/ROIQuality.h": "a216a9e90f46cd466b0fd129d2d31f87096043df6df43d18168819c935268d4f",
+    "src/core/include/mplus/ROISurface.h": "e3558ff8c06758ff4598352cba7d242913678e0a8d92e5017af6f026e2101ba7",
+    "src/core/include/mplus/Registration.h": "a60306628fe34be48290a669fe21bb4fff2999ff92dfe656cced2aeb6dce676f",
+    "src/core/include/mplus/Regularization.h": "e9088b7e9942ca6f6a93e3750b44c991fdacc995395ca94039ad7e9faa5c9af3",
+    "src/core/include/mplus/SVFMath.h": "dabb3e7f61f3bba1b2679c26d46b01d30f4170af9e5d8e8fab1b430bfb30612a",
+    "src/core/include/mplus/SVFRegistration.h": "3084b4847b8ec863c1f1f89d0ad3ac0fc2f6c4106b11f83756d7270d0c66e4b1",
+    "src/core/include/mplus/SoftDice.h": "1329ab0a7fe37e89cb75f6b355b45837e8086b9e263c9851d6d6610f5a578e75",
+    "src/core/include/mplus/SymmetricRegistration.h": "b26f70745bff74037fb0b566a3103604fd6bea6c8d916a23bc45ddc7c692d8f2",
+    "src/core/include/mplus/TransformOps.h": "f3bb4cf270e384758cdaa86ceceddc6a5cdaeecb93b47b8f3279f8ce7b1ef79e",
+    "src/core/include/mplus/Transforms.h": "dfdc48c2701536f0f1f2da6034fb0a3590b13778c87493a8f8276f05a17bbab3"
+  },
+  "affected_offline_renderer": {
+    "path": "/data/PROJECTS/registrationSuite/build-v21-safeguards-cpu/bin/mplus-debug",
+    "sha256": "65ec68664ba0f743d115f19599c7fe622b8de1497c236f761f7b899bb0ec76fa",
+    "matching_installed_python_extension": false
+  },
+  "r1_r5": {
+    "R1": {
+      "implemented": true,
+      "targeted_validated": true,
+      "pending": "current matching isolated CPU/GPU package and full owner gate"
+    },
+    "R2": {
+      "implemented": true,
+      "targeted_validated": true,
+      "pending": "new useful real-image deformation and resource acceptance; forward CPU surface scope retained"
+    },
+    "R3": {
+      "implemented": true,
+      "targeted_validated": true,
+      "pending": "owner utility/recovery acceptance; joint/SVF new accepted-step hooks unsupported"
+    },
+    "R4": {
+      "implemented": true,
+      "targeted_validated": true,
+      "pending": "matching installed native/Python/Pyable and integrated calibration; async opt-in"
+    },
+    "R5": {
+      "implemented": true,
+      "targeted_validated": true,
+      "pending": "immutable handoff freeze, owner full/current-source and scientific release decision"
+    }
+  },
+  "itk_reuse": "docs/v21_itk_reuse.md; ITK 5.4.8 runtime, checked ITK6 references; no migration or new scientific dependency",
+  "evidence_reuse": "Existing numerical/clinical artifacts remain untouched; new targeted checks cover modified policy/history paths. Earlier passing registrations were not repeated."
 }

@@ -23,7 +23,7 @@ repeating a capability inventory.
 | R1 — source, package and transaction consolidation | Matching source/build/native wheel/Pyable and checkpoint semantics | Source/evidence pinned, current CPU CLI built; default able unchanged. Final matching CPU/GPU wheels/install remain owner validation |
 | R2 — native anatomical initialization and recovery | Per-ROI/global/B-spline initialization, per-stage QC, finite retry and atomic rollback | Implemented in shared native path; tiny geometry/seed/pair-retry/budget/IC checks pass. Useful new patient deformation/resources pending |
 | R3 — intelligent stopping and stage progression | Bounded accepted-state rules and compatible finite schedule | Independent native window/gradient/motion/ROI rules and advance/retry/terminate implemented; report-only invariance and targeted progression pass. Owner usefulness pending; joint/SVF new in-loop hooks reject |
-| R4 — integrated guided/expert workflow | One engine and shared package/configuration interfaces | CLI/JSON/Nanobind/Python/Pyable/HTML integrated; selects, wrapper and offline separate-window checks pass. Matching installed interfaces/calibration pending |
+| R4 — integrated guided/expert workflow | One engine and shared package/configuration interfaces | CLI/JSON/Nanobind/Python/Pyable/HTML integrated; selects, wrapper and offline separate-window checks pass. Bounded optional async history and offline parameter analysis integrated; targeted invariance/queue/failure/replay checks pass. Matching installed interfaces/calibration pending |
 | R5 — release acceptance | Useful real-image deformation, numerical/resource/package evidence and owner decision | Final resumable owner protocol implemented; scoped evidence in docs/validation/v21_completion.json. No release acceptance or environment promotion |
 
 R1–R5 are the finite v2.1 completion scope. R2/R3 are newly prioritized
@@ -32,6 +32,9 @@ implementation while owner-only validation is pending; never claim a pending
 gate has passed. No extra metric/optimizer families, new broad acceleration
 campaign or advanced anatomical model beyond the scoped per-ROI rigid and
 ROI-derived B-spline initializer below is required to finish this release.
+
+ITK 5.4.8/ITK6 reuse decisions and bounded toolbox scope are in
+[docs/v21_itk_reuse.md](docs/v21_itk_reuse.md); no migration or scientific dependency was added.
 
 Current contracts, focused evidence, usage and limitations:
 [docs/v21_completion.md](docs/v21_completion.md). Final owner command and exact

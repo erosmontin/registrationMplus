@@ -21,6 +21,10 @@ import time
 from run_roi_surface_validation import sha, save
 
 ROOT = Path(__file__).resolve().parent
+class RegistrationUnavailable(RuntimeError):
+    """Retain failed scientific work while independent owner gates continue."""
+
+
 ALLOWED_CASES = {'dixon_image', 'dixon_roi', 'oxford_ft1025', 'oxford_ft1054', 'bidirectional_optional'}
 
 
@@ -48,7 +52,9 @@ def prepare(args):
     selected=[name for name in tracked if not name.startswith(('data/','runs/'))
               and not name.endswith(('.nii','.nii.gz','.mha','.nrrd','.h5','.tfm'))]
     snapshot(ROOT,out/'source',selected)
-    snapshot(args.pyable,out/'pyable')
+    pyable_paths=subprocess.check_output(['git','-C',str(args.pyable),'ls-files'],text=True).splitlines()
+    pyable_paths=[name for name in pyable_paths if not name.startswith(('data/','tests/data/','runs/')) and not name.endswith(('.nii','.nii.gz','.mha','.nrrd','.h5','.tfm'))]
+    snapshot(args.pyable,out/'pyable',pyable_paths)
     shutil.copy2(__file__,out/'run.py')
     shutil.copy2(ROOT/'run_roi_surface_validation.py',out/'run_roi_surface_validation.py')
     # Pyable declares Hatchling; download wheels only, never install into able.
@@ -62,7 +68,7 @@ def prepare(args):
         cfg=json.loads(Path(path).read_text());inputs=cfg.get('inputs',{})
         if not inputs.get('fixed') or not inputs.get('moving'):raise ValueError('Each case needs explicit fixed/moving inputs')
         directory=out/'cases'/name;directory.mkdir(parents=True)
-        cfg.setdefault('registration',{}).setdefault('debug',{}).update(enabled=True,directory=str(out/'results'/name/'history'),maximum_frames=24,maximum_bytes=268435456)
+        cfg.setdefault('registration',{}).setdefault('debug',{}).update(enabled=True,asynchronous=True,maximum_queued_frames=16,maximum_queued_bytes=33554432,directory=str(out/'results'/name/'history'),maximum_frames=192,maximum_bytes=536870912)
         cfg['registration']['debug']['inputs']={key:value for key,value in inputs.items() if key in ('fixed','moving','fixed_labels','moving_labels') and value}
         cfg['outputs']={}  # The existing worker saves its exact returned transform once.
         save(directory/'config.json',cfg)
@@ -72,6 +78,9 @@ def prepare(args):
     immutable={str(p):sha(p) for parent in [out/'source',out/'pyable',out/'cases',out/'build-wheels'] if parent.exists() for p in sorted(parent.rglob('*')) if p.is_file()}
     for p in [out/'run.py',out/'run_roi_surface_validation.py',args.python,args.itk_dir/'ITKConfig.cmake',args.itk_dir/'CMakeCache.txt']:
         if p.is_file():immutable[str(p.absolute())]=sha(p)
+    for p in sorted((args.itk_dir/'lib').glob('*.a'))+sorted((args.itk_dir/'lib').glob('*.so*')):
+        if p.is_file():immutable[str(p.absolute())]=sha(p)
+    environment=json.loads(subprocess.check_output([str(args.python),'-c',"import importlib.metadata as m,json; print(json.dumps({n:m.version(n) for n in ('numpy','SimpleITK','Pillow','nanobind','scikit-build-core')}))"],text=True))
     for case in cases:
         for item in case['inputs'].values():immutable[item['path']]=item['sha256']
     manifest={'schema':'mplus.final-r1r5.v1','revision':revision(ROOT),'pyable_revision':revision(args.pyable),
@@ -79,7 +88,7 @@ def prepare(args):
               'gpu_architectures':args.gpu_architectures,'jobs':args.jobs,'memory_mb':args.memory_mb,
               'case_seconds':args.case_seconds,'cases':cases,'immutable_sha256':immutable,
               'prior_evidence':'docs/validation/v21_r1_consolidation.json; completed compatible patient jobs are not scheduled again',
-              'status':'prepared_not_executed','acceptance':'process/build passes are separate from useful deformation and anatomical acceptance; owner decision required'}
+              'environment_versions':environment,'status':'prepared_not_executed','acceptance':'process/build passes are separate from useful deformation and anatomical acceptance; owner decision required'}
     save(out/'manifest.json',manifest)
     (out/'manifest.sha256').write_text(sha(out/'manifest.json')+'\n')
     (out/'run.sh').write_text('#!/bin/sh\nset -eu\nexec '+shlex_quote(str(args.python.absolute()))+' '+shlex_quote(str(out/'run.py'))+' --execute "$@"\n')
@@ -155,7 +164,7 @@ def execute(optional=False):
                         and transform.get('path') and Path(transform['path']).is_file() and sha(transform['path'])==transform.get('sha256')):
                         paths=[result_path,jobpath,Path(transform['path'])]+[p for p in (root/'results'/name/'history').rglob('*') if p.is_file()]
                         prior.update(status='passed',recovered_completed_result=True,artifacts={str(p):sha(p) for p in paths});save(statepath,state);return
-            if registration:raise RuntimeError('Failed/interrupted registration retained; inspect saved work and prepare an affected-only handoff: '+name)
+            if registration:raise RegistrationUnavailable('Failed/interrupted registration retained; inspect saved work and prepare an affected-only handoff: '+name)
             raise RuntimeError('Failed/interrupted gate needs inspection and a new affected handoff: '+name)
         command=list(map(str,command));job={'status':'running','command':command,'limit_seconds':seconds,'memory_limit_mb':manifest['memory_mb']}
         state['jobs'][name]=job;save(statepath,state)
@@ -177,7 +186,7 @@ def execute(optional=False):
         job.update(status='passed' if code==0 and not reason else 'failed',exit_code=code,reason=reason,
                    seconds=time.monotonic()-start,peak_sampled_group_rss_bytes=peak,artifacts={str(p):sha(p) for p in files})
         save(statepath,state)
-        if job['status']!='passed':raise RuntimeError(name+' failed; inspect '+str(root/(name+'.log')))
+        if job['status']!='passed':raise (RegistrationUnavailable if registration else RuntimeError)(name+' failed; inspect '+str(root/(name+'.log')))
     step('isolated_build_dependencies',[python,'-m','pip','install','--no-index','--find-links',root/'build-wheels','--target',root/'build-dependencies','hatchling'],120,outputs=('build-dependencies/hatchling/*.py',))
     baseenv['PYTHONPATH']=str(root/'build-dependencies')
     for backend in ['cpu']+(['gpu'] if manifest['gpu'] else []):
@@ -213,29 +222,39 @@ def execute(optional=False):
     for case in manifest['cases']:
         if case['optional'] and not optional:continue
         name=case['name'];directory=root/'results'/name
-        step(name,[python,root/'run.py','--real-worker',name],manifest['case_seconds'],env=env,
-             outputs=(f'results/{name}/report.json',f'results/{name}/report.h5',f'results/{name}/job.json',f'results/{name}/history/**/*'),registration=True)
+        try:
+            step(name,[python,root/'run.py','--real-worker',name],manifest['case_seconds'],env=env,
+                 outputs=(f'results/{name}/report.json',f'results/{name}/report.h5',f'results/{name}/job.json',f'results/{name}/history/**/*'),registration=True)
+        except RegistrationUnavailable as error:
+            quality[name]={'acceptable':False,'returned_deformable':False,'fallback_only':True,'history_complete':False,'failure':str(error)}
+            continue  # Preserve the failed case, then attempt independent missing gates.
         report=json.loads((directory/'report.json').read_text())
         quality[name]={'acceptable':report.get('acceptable',False),'returned_deformable':report.get('returned_deformable',False),
-                       'fallback_only':report.get('fallback_only',True),'minimum_jacobian':report.get('minimum_jacobian'),
+                       'fallback_only':report.get('fallback_only',True),'history_complete':json.loads((directory/'history/index.json').read_text()).get('status')=='completed','execution_budget':report.get('pair_report',{}).get('execution_budget'),'minimum_jacobian':report.get('minimum_jacobian'),
                        'fold_fraction':report.get('fold_fraction'),'seconds':report.get('elapsed_seconds'),'peak_rss_mb':report.get('peak_rss_mb')}
         # Existing saved maps/history only. Never re-register to render images.
-        step(name+'_render',[root/'native-install/bin/mplus-debug',directory/'history','--out',directory/'frames','--separate-windows','--annotate','--direction','all' if case['optional'] else 'forward'],300,env=env,outputs=(f'results/{name}/frames/index.json',))
+        step(name+'_render',[root/'native-install/bin/mplus-debug',directory/'history','--out',directory/'frames','--separate-windows','--annotate','--coefficient-heatmaps','--direction','all' if case['optional'] else 'forward'],300,env=env,outputs=(f'results/{name}/frames/**/*',))
+        analysis=json.loads((directory/'frames/parameter_analysis.json').read_text())
+        quality[name]['returned_nonaffine_probe_rms_mm']={r['direction']:r.get('nonaffine_probe_residual_rms_mm') for r in analysis['records'] if r['event']=='termination'}
+        quality[name]['deformation_scope']='sampled affine residual and accepted native-stage evidence; anatomical usefulness requires owner review'
     calibration_ok=False
     if any(c['name']=='dixon_roi' for c in manifest['cases']):
-        step('calibration_dixon_roi',[python,root/'run.py','--calibrate-case','dixon_roi'],180,env=env,
-             outputs=('results/dixon_roi/calibration_receipt.json','results/dixon_roi/calibration/**/*'),registration=True)
-        calibrated=json.loads((root/'results/dixon_roi/calibration_receipt.json').read_text())
+        try:
+            step('calibration_dixon_roi',[python,root/'run.py','--calibrate-case','dixon_roi'],180,env=env,
+                 outputs=('results/dixon_roi/calibration_receipt.json','results/dixon_roi/calibration/**/*'),registration=True)
+            calibrated=json.loads((root/'results/dixon_roi/calibration_receipt.json').read_text())
+        except RegistrationUnavailable as error:
+            calibrated={'status':'failed_or_interrupted','error':str(error)}
         calibration_ok=calibrated.get('status')=='completed' and bool(calibrated.get('selected_config')) and calibrated.get('selected_result_kind')=='accepted_deformable_stage'
         if calibration_ok:step('selected_config_replay',[installed_cli,'config','-c',calibrated['selected_config']],30,env=env)
     state['calibration_gate']=calibration_ok
     required={name:r for name,r in quality.items() if name!='bidirectional_optional'}
-    useful=bool(required) and calibration_ok and all(r['acceptable'] and r['returned_deformable'] and not r['fallback_only'] for r in required.values())
-    state.update(status='owner_review_required',real_image_quality=quality,useful_deformable_gate=useful,
+    useful=bool(required) and calibration_ok and all(r['acceptable'] and r['returned_deformable'] and not r['fallback_only'] and r['history_complete'] for r in required.values())
+    state.update(status='owner_review_required',real_image_quality=quality,accepted_deformable_gate=useful,useful_deformable_gate='owner_scientific_review_pending',
                  revision=manifest['revision'],pyable_revision=manifest['pyable_revision'],release_approved=False,
                  limitations=['Sampled topology is not global topology.','Guidance labels are not independent validation.','RSS watchdog is sampled and may overshoot.','No default installation changed.'])
     save(root/'summary.json',state);save(statepath,state)
-    print(json.dumps({'revision':manifest['revision'],'useful_deformable_gate':useful,'release_approved':False,'summary':str(root/'summary.json')}))
+    print(json.dumps({'revision':manifest['revision'],'accepted_deformable_gate':useful,'useful_deformable_gate':'owner_scientific_review_pending','release_approved':False,'summary':str(root/'summary.json')}))
     if not useful:raise SystemExit(2)
 
 
