@@ -1,5 +1,126 @@
 # Mplus v2.1 development instructions
 
+## Active owner directive — complete v2.1 (2026-12-28)
+
+Read the **Active release plan (R1–R5)** at the top of ROADMAP.md first.
+Use docs/status_2026-12-28.md for the baseline capability/evidence inventory;
+do not repeat it. Read historical sections only when relevant.
+This section supersedes all earlier milestone ordering, feature additions,
+stop-at-gate and testing instructions. Earlier content is preserved as
+implementation history and technical context, not permission to restart old
+work or expand release scope. Keep v2.0, explicit defaults, accepted artifacts
+and patient privacy intact. Work only on the required release gates.
+
+### Execute in this order
+
+1. **R1: consolidate and pin evidence.** Inspect current commit/working tree,
+   actual imported Mplus version and paths, native artifacts, Pyable revision,
+   ITK/build flags and previous manifests. The status audit records source 2.1.0.dev0 vs
+   installed 2.0.0.dev0 and 16/258 changed safeguard manifest files; verify,
+   reconcile and preserve history. Pin the revision for each validation batch
+   and use a matching isolated install. Review existing paired-stage/optimizer/
+   ROI-surface handoffs; reuse only relevant matching evidence. Finish affected
+   native/CLI/Python/GPU compatibility tests, preserving unsupported restrictions.
+   Do not run broad builds or replace the default environment automatically.
+2. **R2: native bounded recovery.** Implement stage-inherited/overridden QC
+   and explicit required/optional input behavior using native registration and
+   existing ROI/Jacobian checks. Preserve ROI-first automatic initialization
+   with validated physical geometry, explicit-map precedence and reasoned
+   image fallback. Use anatomical Dice/surfaces/strain/volume and sampled
+   topology when appropriate, not a single average. Implement finite ordered
+   denser-sampling retry and explicit compatible optimizer/step/grid/prior
+   alternatives from last/best acceptable composed map, with fresh optimizer
+   state. Keep required acceptance fixed. Global attempts/evaluations/time/
+   memory and history bounds cover retries and directions; account for costs
+   and disclose enforcement gaps. Independent forward/backward paired stages
+   accept/reject and restore both maps together; retain joint symmetric atomic
+   constraints and reject unsupported combinations. Classify recoverable
+   failures explicitly, propagate unexpected failures, report the actual
+   returned map and fallback. A surviving initializer/linear map is not a
+   successful deformable result. Do not import cohort workflow code into core.
+3. **R3: intelligent stopping and switching.** Extend existing native accepted-
+   step monitoring with time-window/step-window objective progress, scaled
+   cached gradient diagnostics, physical motion and reversal; add bounded
+   per-label Dice/surface observations at safe cadence. Respect actual accepted
+   states and missing observations, fixed samples/objective within attempts,
+   minimum accepted steps/window/patience, no extra objective calls for passive
+   diagnostics, optional all/any stop rules and unchanged defaults. Keep quality
+   rejection distinct from stagnation and native failure/caps. Implement safe
+   stop-level, advance-level/stage, retry or terminate actions in one finite
+   declared compatible sequence; preserve map composition, reset optimizer
+   state and recheck QC. Plateau alone is not success. Unsupported hooks
+   must reject explicitly. Call the simple signals attractor-inspired
+   stability monitoring; do not implement or promote true Lyapunov control.
+   New unvalidated modes may be report-only or opt-in; never auto-select
+   unvalidated combinations.
+4. **R4: integrate, do not duplicate.** Guide users through one bounded
+   autoconfigurator workflow with two images, optional paired ROIs, presets
+   or resource/time budget and expert overrides. Use verified compatible
+   candidates, native R2/R3 decisions and the same CLI/JSON/Nanobind/Pyable/
+   HTML schema and preflight. Rank acceptable comparable quality and cost;
+   distinguish useful nonrigid results from fallback-only maps. Save resolved
+   JSON, initializer, attempt actions, actual backend, returned map(s),
+   quality and resource provenance. Preserve CPU/CUDA/hybrid/sparse math,
+   no automatic experimental CUDA NGF. Finish package/interface and offline
+   renderer integration, expose separate display windows/checkpoint-budget
+   explanations using saved histories; never re-register to make BMPs.
+   Keep domain-specific cartilage/cohort workflows external.
+5. **R5: final owner validation/release.** Review and reuse all compatible
+   frozen evidence. Prepare just the affected missing Dixon/Oxford comparisons
+   and one current frozen build/package/interface gate. Demonstrate actual
+   accepted deformable results for advertised workflows, not merely returned
+   safe fallbacks. If failures remain, correct confirmed defects or propose
+   explicitly narrowed supported scope for approval; do not relax QC or repeat
+   tuning campaigns. Report every gate with commit, evidence and limitations.
+   Stop for owner decision before release merge/tag/publication or promotion
+   of the default installation.
+
+### Strict test/time/token policy
+
+- Read existing tests, manifests, logs and cached output first; reuse exact
+  compatible evidence. Do not rerun successful patient registrations.
+- One or a few affected tiny deterministic checks per change, roughly 30 s
+  local test execution target. Build affected targets only when practical.
+  Preserve meaningful assertions (e.g. exact map/pair restore, stop-action
+  correctness, budget exhaustion, value/gradient or config parity as relevant).
+  Avoid a growing matrix of every metric/optimizer/stage; test representative
+  supported cases and rejection of unsupported ones. Reuse existing fixtures.
+- No routine full suite/rebuild, large sweeps, patient runs, repeated timings,
+  polling, waiting or monitoring of owner jobs by the agent. Profile only a
+  demonstrated remaining bottleneck; one matched short comparison (at most
+  three brief repeats for noise), with quality and resource reporting.
+- Prepare expensive checks as **owner-run, resumable, fingerprinted handoffs**:
+  immutable pinned source/configuration/input/artifact manifest, per-job limits,
+  status, logs, structured result summaries and one exact command. No overwrite
+  or false resume on changed provenance; prepare affected-only new directories.
+  Agent reads completed saved results when owner provides them. Continue
+  independent required work without waiting at each handoff.
+- Final owner gate once per frozen candidate: CPU/GPU supported builds/suites,
+  matching wheel + Pyable installation, CLI/JSON/HTML/native replay, readiness
+  docs and attribution. Limit real-image validation to affected C-5/C-6 and
+  FT1025/FT1054 only. No cohort or independent new benchmarks. Use fixed
+  criteria, saved references and explicit unknowns; report convergence, useful
+  deformation, anatomical QC, timing and memory separately.
+- Keep work compact: mark R1–R5 implemented/validated/pending/blocked in
+  ROADMAP.md with evidence links and commit each cohesive change. Do not
+  create lengthy duplicate reports or restart old audits. Keep all completed
+  history and frozen outputs. Stop only at genuine dependency/blocker or
+  final owner release gate, not after each small task.
+
+### Scope freeze
+
+No new metrics (SSIM included), optimizer families, wholesale ITK migration,
+speculative GPU campaigns or duplicate engines. Defer genuine Lyapunov research,
+unbounded adaptive transforms/metric weights/optimizer internals, exact PRR,
+polyrigid/articulated/mesh models, TotalSegmentator, wider CUDA/SVF and ITK6
+to independent post-release work. Existing optional providers remain honestly
+scoped; unvalidated choices stay outside guided automatic profiles.
+Focus on supported reliable image/ROI registrations, then v2.2 longitudinal
+virtual patients. Synchronize the older copied instructions in the local non-Git mplus-regression
+workspace and relevant Pyable guidance when working there; do not commit patient data or generated patient images.
+
+## Historical progress and prior instructions (superseded where conflicting)
+
 ### Consolidated status audit — 2026-12-28
 
 `docs/status_2026-12-28.md` and `docs/validation/v21_status_20261228.json` consolidate
@@ -376,7 +497,7 @@ values, label gradients and mapping probes. Peak RSS 29,404 KiB does not establi
 RAM improvement. Three short profile executions total; prepare owner-run timing for
 further changes. Evidence: `docs/validation/v21_shared_support.json`.
 
-## Current instructions — stable v2.1 release sequence
+## Prior instructions — superseded by active R1–R5 directive
 
 Follow the opening "Final sequence for v2.1 and the longitudinal pilot" in
 `ROADMAP.md`. This section overrides conflicting earlier milestone ordering,

@@ -1,5 +1,250 @@
 # Mplus v2.1 development roadmap
 
+## Active release plan — 2026-12-28 (owner-authorized)
+
+**Goal: finish a stable, supported v2.1, not another feature-expansion cycle.**
+The central deliverable is a fast, reproducible two-image registration workflow
+with optional paired anatomical ROIs, bounded automatic configuration and
+intelligent recovery. This section takes precedence over every earlier scope,
+ordering, stop-at-gate and testing instruction in this file. The historical
+progress record and prior technical contracts remain useful evidence; do not
+restart completed work. Preserve v2.0, old explicit JSON defaults and valid
+saved maps. No release merge, tag or publication without owner approval.
+
+Baseline evidence is recorded in [the consolidated status audit](docs/status_2026-12-28.md)
+and `docs/validation/v21_status_20261228.json`. Reuse that audit instead of
+repeating a capability inventory.
+
+### Release status and priority
+
+| Gate | Required outcome | Current starting evidence |
+| --- | --- | --- |
+| R1 — source, package and transaction consolidation | Matching source/build/native wheel/Pyable and verified checkpoint semantics | Source case review; default able package is reported older than source; safeguard manifest mismatch; added linear optimizer/paired-stage checks pending |
+| R2 — native anatomical recovery | Per-stage acceptance, Dice/surface/deformation checks, finite retries and exact rollback for supported forward and independent bidirectional plans | Existing native rollback and ROI-first initialization; denser-sampling recovery currently external |
+| R3 — intelligent stopping and stage progression | Optional bounded plateau/motion/gradient/Dice rules and selection from a finite compatible transform schedule | Existing motion monitor and manually composed linear sequences; new stop/advance/controller policies missing |
+| R4 — integrated guided/expert workflow | One engine, simple auto profile, explicit expert controls and supported-package parity | CLI, JSON, native bindings, Pyable, HTML and calibration implemented; useful recovery and current package gate open |
+| R5 — release acceptance | Useful real-image deformable results, valid numerical checks, budget accounting, final documentation/install and owner decision | Oxford cached-coarse 2 mm refinement accepted; from-scratch Oxford initialization and full-resolution Dixon deformable recovery not accepted |
+
+R1–R5 are the finite v2.1 completion scope. R2/R3 are newly prioritized
+required capabilities, not merely follow-up research. Proceed through independent
+implementation while owner-only validation is pending; never claim a pending
+gate has passed. No extra metric/optimizer families, new broad acceleration
+campaign or additional anatomical model is required to finish this release.
+
+### R1 — pin evidence and consolidate the current engine
+
+- Start with git status, source and package version/location, ITK/CMake build
+  settings, native extension/CLI/renderer hashes, Pyable revision, and existing
+  logs/manifests. The December 28 status audit records source Mplus
+  2.1.0.dev0 but the default able environment imports 2.0.0.dev0; verify locally.
+  That report also records 16/258 changed manifest files (earlier repo record
+  8/258); reconcile actual hashes, never infer acceptance from a mismatched build.
+  Pin an immutable source revision/configuration for each owner validation,
+  without freezing future corrective commits. Only revalidate affected evidence.
+- Reconcile `stage-safeguards-02` and `roi-surface-01` artifacts first. The audit
+  records 267/267 intact ROI-surface frozen files but no terminal summary. Preserve
+  old manifests/results; if source differs, create a new affected-only handoff.
+  Validate added linear optimizer adapters, composed corrections, independent
+  paired-stage checkpoint restoration (including failed backward direction),
+  deterministic seeds and unsupported-combination rejection. Reuse existing
+  tests and older evidence for unchanged implementations. Keep experimental
+  optimizer/provider combinations excluded from auto until accepted.
+- Use the pinned ITK 5.4.8/C++17 toolchain. Keep the consistent scalar objective
+  and documented derivative/optimizer compatibility. No wholesale ITK migration,
+  blanket rewrites or unrelated metric tuning. Preserve existing sparse/shared
+  support, hybrid placement, memory guards, native history and the separate
+  `mplus-debug` renderer. Fix only confirmed defects, including version drift.
+  Prepare matching isolated CPU/GPU installations before changing the user's
+  default environment; package/source import checks must identify actual artifacts.
+
+### R2 — native stage-specific safeguards, bounded retries and rollback
+
+Implement the minimal reusable subset of `docs/stage_safeguard_plan.md` using
+the existing native PairRegistration/QC, not a competing engine. Dataset
+discovery and cohort/application policies stay outside Mplus. The external
+cartilage atlas retry wrapper is evidence/design input, not native functionality.
+
+- Inherit global quality rules with explicit per-stage overrides; validate
+  applicability, required/optional ROIs and missing-measurement behavior.
+  Preserve default policy. Keep quality/acceptance separate from objective
+  terms and convergence. For paired ROIs use existing Dice, ASSD/HD95, tissue
+  strain/volume/shape, coverage and sampled Jacobians as appropriate; compare
+  comparable per-label and per-direction measurements, not just averages.
+  Keep physical coordinates, label correspondence and zero/empty handling explicit.
+- Preserve ROI-first initialization in automatic mode when valid corresponding
+  ROIs exist. An explicitly supplied initial map/strategy wins. Reject unsuitable
+  anatomical initializers and report image-based fallback. Reuse accepted
+  initializer states across compatible probes. Retain validated ROI-only
+  checkpoints and subsequent image/ROI refinements; do not silently relax
+  anatomy or QC to produce a deformation.
+- Expose an opt-in finite ordered retry policy after classified recoverable
+  failure/rejection: first a conservative compatible denser-sampling retry
+  (reuse the external policy's demonstrated behavior); allow explicitly
+  declared compatible optimizer, step, grid or regularization alternatives.
+  Start a new attempt from the exact last/best acceptable composed map,
+  with fresh optimizer state and input images, not from the rejected map.
+  No recursive retry, unbounded search, implicit threshold changes, stale
+  line-search state, swallowed unexpected failures or silently dropped terms.
+  Include a total attempt/evaluation/time/resource budget across stages,
+  directions, retries and calibration as applicable; check remaining budget
+  before retries, account for setup/QC/history, enforce supported limits and
+  disclose non-enforceable limits/observed memory rather than claiming guarantees.
+- Preserve independent T-to-S and S-to-T and existing joint symmetric modes.
+  Support paired stage transactions for independent bidirectional plans:
+  both maps must pass, both restore on rejection, and consistency may be
+  checked on fixed physical probes. Joint symmetric runs remain atomic within
+  their existing supported scope; unsupported combinations fail preflight
+  (including paired ROI-surface plans until genuinely supported). Do not
+  confuse separately optimized backward maps with numerical inverses.
+- Report each attempt, resolved settings, actual backend, quality, stop and
+  classified rejection/fallback reasons, budget accounting, and the exact
+  returned map(s). If no acceptable map, report failure. If only a linear
+  map/initializer survives, report fallback, not deformable success. Keep
+  guidance-label scores distinct from independent accuracy. Positive sampled
+  Jacobians are not global topology proof. Retain complete-map rollback events
+  in offline history. Add targeted tests only for new policy behavior:
+  rejection/retry/skip/exhaustion, stage override, missing required input,
+  paired atomic restore, and returned-map identity.
+
+### R3 — intelligent stopping and adaptive stage progression
+
+Extend `ConvergenceMonitor` and the accepted-step native hooks, not the
+optimizer internals or runtime image renderer. Implement the following
+finite, configurable policy for supported independent paths first; paired
+execution must preserve atomic acceptance and unsupported hooks reject clearly.
+
+- Record rolling objective progress/variance, physical RMS motion on fixed
+  probes, step reversals/cosines and cached appropriately scaled gradient
+  norms when they correspond to accepted parameters. Use explicit minimum
+  accepted steps, window, tolerance and patience; unavailable observations stay
+  unavailable, not invented values. Do not observe line-search trials as
+  accepted steps. Keep sampling/objective/weights fixed within an attempt.
+  No extra objective calls for inexpensive report-only diagnostics.
+- Add optional per-label Dice and surface/ROI change observations at bounded
+  accepted-step cadence or level boundaries using the same physical domain;
+  cache fixed ROI geometry. Keep cost explicit. A constant Dice can hide
+  subvoxel movement; a plateau, step reversal or iteration cap alone is not
+  anatomy acceptance or proof of convergence. Separate hard numerical/QC
+  rejection from stopping. No-ROI workflows use available image/deformation
+  observations and do not fabricate Dice.
+- Expose off/report-only and opt-in combined stop rules with explicit all/any
+  semantics and supported hooks. Distinguish native convergence, policy
+  plateau/oscillation stop, resource cap, failure, and QC rejection. After
+  an acceptable plateau, stop the level or advance to the next configured
+  level/stage as requested; ensure map carry-over and optimizer state reset.
+  If quality is insufficient, try a bounded declared recovery action from
+  the last acceptable map or return/fail clearly. Recheck final QC.
+- Implement a small stage controller over an explicit finite user/profile
+  schedule, e.g. rigid -> similarity -> affine or composed rigid/scale
+  corrections -> coarse -> fine B-spline (optional supported final SVF).
+  Permit skip/advance/end/retry only for declared compatible transitions,
+  based on measurements and remaining budgets. Preserve existing transform
+  composition/direction, spacing and ordering restrictions (no unsupported
+  linear-after-deformation or repeated SVF). Do not infer an arbitrary new
+  transform from a scalar plateau. Report why each transition was chosen.
+  This is bounded adaptive selection, not unrestricted pipeline synthesis.
+- Call this **attractor-inspired trajectory/stability monitoring**, not a
+  Lyapunov exponent or a strange-attractor proof. Genuine Lyapunov estimation
+  or control (including history-dependent optimizer state and perturbation
+  trajectories) is post-release research; if already available, report-only
+  and explicitly experimental, never an unvalidated stop/switch condition.
+  Do not delay v2.1 to implement it.
+- Reuse existing tiny phantoms and trajectory recordings for policy tests.
+  Exercise report-only invariance, plateau/oscillation/no-ROI/unavailable
+  observations, actual stop/advance, budget exhaustion, exact handoff and
+  rollback. Validate no extra objective evaluations for passive diagnostics.
+  Verify enabled-policy usefulness on the final affected owner comparison,
+  not a separate test matrix.
+
+### R4 — one guided/expert registration workflow
+
+- Consolidate the existing bounded autoconfigurator. Two images, optional paired
+  ROIs, understandable speed/quality or time/resource request. Reuse named
+  validated compatible profiles and the same native R2/R3 controller; finite
+  predeclared candidates, no Cartesian tuning grid. Prefer compatible,
+  trustworthy useful deformation when requested; rank using comparable QC
+  evidence, distinguish fallback-only candidates, and account for calibration
+  overhead/failed attempts separately from final registration. A fallback can
+  be returned explicitly but may not certify a nonrigid profile. Keep CPU
+  conservative and experimental CUDA NGF/new adapters out of automatic choices
+  without relevant evidence. No changes to explicit defaults.
+- Share capability/preflight validation and resolved configuration across
+  native API/CLI/JSON, Nanobind, Pyable and HTML guided/expert configuration.
+  Show only supported decisions, missing inputs, policy reasons and resource
+  limits. Reuse existing helpers/schema; update wrappers as needed rather than
+  duplicating controller logic. Persist resolved plan, attempted decisions,
+  selected initialization, returned transforms and input provenance for replay.
+  Document that a wall-time-limited search may vary with machine load.
+- Finish offline BMP/GIF/PNG installation and replay. Reuse the saved Oxford
+  history to offer separate display windows and explain/reserve history
+  checkpoint budgets; no patient registration for visualization changes.
+  Keep runtime free of image rendering and mark incomplete histories honestly.
+  Verify the common workflow in current package(s), including Mplus integration
+  branch of Pyable, label application/geometry and ordinary image-only use.
+- Retain already implemented optional ROI-surface provider with its existing
+  limits; accept it only within the validated supported scope. Exact PRR,
+  polyrigid and articulated workflows remain planned, not claimed features of
+  v2.1. Existing tissue-aware soft rigidity is not exact regional rigidity.
+
+### R5 — minimal owner validation and actual release decision
+
+- Review existing frozen corrective/optimizer, compute-history, anatomical,
+  safeguards and ROI-surface outputs first, including reported failures.
+  Reuse compatible successful tests/results. Reconcile any mismatched source
+  or binary evidence before new owner validation. Do not relaunch unchanged
+  expensive jobs to obtain a green report.
+- Prepare one final affected-only, resumable integrated owner validation:
+  matched Dixon C-5/C-6 image-only/water-fat and ROI-first/fallback/automatic
+  cases as needed; Oxford limited to FT1025 and FT1054, using retained cached
+  references and distinguishing from-scratch and refinement. Reuse passing
+  cases and evaluate only new policies/settings and missing gates. No full
+  dataset. Define quality/acceptance criteria before running; report actual
+  useful nonrigid output separately from rollback, stop reason, independent
+  accuracy when available, Dice/surface, sampled topology, time/evaluations,
+  RAM/VRAM (scope and unavailable measurements), and offline image review.
+  Do not loosen thresholds, inflate budgets repeatedly or use guidance as
+  independent accuracy to pass. If advertised automatic or image/ROI
+  deformable workflows fail, fix demonstrated defects within this scope or
+  explicitly narrow supported release scope for owner approval; do not conceal
+  failure under a successful fallback.
+- Final once-per-frozen-release-candidate owner gate: matching CPU and
+  supported CUDA builds/tests, relevant regression suite, wheel installation
+  in isolated environment, CLI/Nanobind/Pyable/HTML config and history replay,
+  examples, docs, attribution and declared support/limitations. Do not merge,
+  tag, publish or promote the default installation before owner approval.
+  Mark each R1–R5 gate implemented/validated/blocked with commit, evidence
+  path and next action. Report a release-ready candidate or precise blocker;
+  no indefinite feature expansion.
+
+### Post-release only (not v2.1 blockers)
+
+True Lyapunov/chaos research, unconstrained adaptive pipeline synthesis,
+per-iteration metric weight/optimizer changes or residual resampling, extra
+metrics (including SSIM) and optimizers, exact PRR/polyrigid/polyaffine and
+articulated/mesh registration, TotalSegmentator integration, broader CUDA/SVF
+coverage, mixed precision and ITK 6/framework migration are separate
+extensions. Retain existing experimental implementations and research notes.
+The next scientific priority remains v2.2 longitudinal anatomical interpolation
+and virtual patients (motion vs appearance, temporal consistency/uncertainty,
+held-out time points; later pathology/biophysical models). Do not postpone
+that work until all experimental infrastructure has been built.
+
+### Testing and execution constraints
+
+One or a few affected tiny deterministic checks per component, targeting about
+30 seconds of local test execution; build affected targets only when practical.
+Inspect manifests first, reuse compatible evidence, and time an optimization
+only if a measured issue warrants it (one paired run; at most three short
+repeats). No routine full builds/suites, patient runs, polling, waiting or
+exhaustive calibration by the agent. Expensive work gets an immutable,
+fingerprinted, resumable owner-run batch with one command, per-job limits,
+status/logs and structured review results. Keep old artifacts intact; resume
+successful jobs only when relevant source/config/input/artifact provenance
+matches. Continue independent required development while owner gates are
+pending, and stop only for a real blocker or final release approval.
+
+## Historical progress and prior instructions (superseded where conflicting)
+
 ### Consolidated status audit — 2026-12-28
 
 `docs/status_2026-12-28.md` and `docs/validation/v21_status_20261228.json` consolidate
@@ -407,7 +652,7 @@ values, label gradients and mapping probes. Peak RSS 29,404 KiB does not establi
 RAM improvement. Three short profile executions total; prepare owner-run timing for
 further changes. Evidence: `docs/validation/v21_shared_support.json`.
 
-## Final sequence for v2.1 and the longitudinal pilot
+## Prior release scope and longitudinal pilot (historical; R1–R5 supersede ordering and scope)
 
 ### Release objective
 
