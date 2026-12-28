@@ -20,7 +20,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRED = ("dixon_image", "dixon_roi", "oxford_ft1025")
 ORIGINAL_PIN = "d7fab10cfbc4d8b6d517e4fd743ee1de2142f0b9"
-SOURCE_PIN = "5edbd77aa30527dab9c8ca42fe68c449f7479c44"
+SOURCE_PIN = "02cda4e0f617395b0da7a50e349df497bdb77474"
 PYABLE_PIN = "1756ed0700378ef90e26f242afb17e4793667e57"
 
 
