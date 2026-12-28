@@ -22,11 +22,24 @@ and patient privacy intact. Work only on the required release gates.
    ROI-surface handoffs; reuse only relevant matching evidence. Finish affected
    native/CLI/Python/GPU compatibility tests, preserving unsupported restrictions.
    Do not run broad builds or replace the default environment automatically.
-2. **R2: native bounded recovery.** Implement stage-inherited/overridden QC
+2. **R2: anatomical initialization and native bounded recovery.** Implement stage-inherited/overridden QC
    and explicit required/optional input behavior using native registration and
    existing ROI/Jacobian checks. Preserve ROI-first automatic initialization
    with validated physical geometry, explicit-map precedence and reasoned
-   image fallback. Use anatomical Dice/surfaces/strain/volume and sampled
+   image fallback. Required: extend the existing ROI-surface stage, ITK rigid
+   surface/landmark alignment and B-spline fitter to return validated per-label
+   proper rigid maps, a label-balanced global rigid/similarity initializer and
+   a smooth ROI-derived B-spline initializer. Use known physical correspondences;
+   distinguish rigid increments from full rigid maps with scaled/sheared upstream
+   transforms. Reject unreliable labels and unsafe fits; preserve simpler accepted
+   checkpoints, explicit overrides and image fallback. Fit the complete or residual
+   map once, seed subsequent image B-splines without double composition, keep
+   optional tissue rigidity priors. Prefer the supported ROI seed before image
+   deformation in guided profiles when it passes QC, not automatically at any
+   cost. Account for initialization, QC and retries within the same finite budget.
+   Required initial scope is supported independent forward CPU anatomical work
+   plus CPU/GPU image refinement; retain unsupported paired/symmetric surface
+   restrictions. Use anatomical Dice/surfaces/strain/volume and sampled
    topology when appropriate, not a single average. Implement finite ordered
    denser-sampling retry and explicit compatible optimizer/step/grid/prior
    alternatives from last/best acceptable composed map, with fresh optimizer
@@ -47,7 +60,9 @@ and patient privacy intact. Work only on the required release gates.
    diagnostics, optional all/any stop rules and unchanged defaults. Keep quality
    rejection distinct from stagnation and native failure/caps. Implement safe
    stop-level, advance-level/stage, retry or terminate actions in one finite
-   declared compatible sequence; preserve map composition, reset optimizer
+   declared compatible sequence (e.g. global anatomy -> repeated linear
+   corrections -> ROI B-spline seed -> coarse/intermediate/fine B-spline);
+   omit needless stages. Preserve map composition, reset optimizer
    state and recheck QC. Plateau alone is not success. Unsupported hooks
    must reject explicitly. Call the simple signals attractor-inspired
    stability monitoring; do not implement or promote true Lyapunov control.
@@ -64,7 +79,9 @@ and patient privacy intact. Work only on the required release gates.
    no automatic experimental CUDA NGF. Finish package/interface and offline
    renderer integration, expose separate display windows/checkpoint-budget
    explanations using saved histories; never re-register to make BMPs.
-   Keep domain-specific cartilage/cohort workflows external.
+   Expose generic paired-label inputs and the scoped anatomical initializer
+   through the same interfaces. Keep TotalSegmentator/model dependencies and
+   domain-specific cartilage/cohort applications external.
 5. **R5: final owner validation/release.** Review and reuse all compatible
    frozen evidence. Prepare just the affected missing Dixon/Oxford comparisons
    and one current frozen build/package/interface gate. Demonstrate actual
@@ -83,7 +100,10 @@ and patient privacy intact. Work only on the required release gates.
   local test execution target. Build affected targets only when practical.
   Preserve meaningful assertions (e.g. exact map/pair restore, stop-action
   correctness, budget exhaustion, value/gradient or config parity as relevant).
-  Avoid a growing matrix of every metric/optimizer/stage; test representative
+  Reuse the existing tiny two-structure opposite-motion ROI-surface phantom
+  for per-label rigid maps/global fit, seed handoff and failure rollback;
+  do not add a duplicate phantom or separate test campaign. Avoid a growing
+  matrix of every metric/optimizer/stage; test representative
   supported cases and rejection of unsupported ones. Reuse existing fixtures.
 - No routine full suite/rebuild, large sweeps, patient runs, repeated timings,
   polling, waiting or monitoring of owner jobs by the agent. Profile only a
@@ -111,8 +131,9 @@ and patient privacy intact. Work only on the required release gates.
 
 No new metrics (SSIM included), optimizer families, wholesale ITK migration,
 speculative GPU campaigns or duplicate engines. Defer genuine Lyapunov research,
-unbounded adaptive transforms/metric weights/optimizer internals, exact PRR,
-polyrigid/articulated/mesh models, TotalSegmentator, wider CUDA/SVF and ITK6
+unbounded adaptive transforms/metric weights/optimizer internals, globally exact
+piecewise rigidity beyond the required scoped per-ROI initializer, polyrigid/
+articulated/mesh models, external TotalSegmentator application, wider CUDA/SVF and ITK6
 to independent post-release work. Existing optional providers remain honestly
 scoped; unvalidated choices stay outside guided automatic profiles.
 Focus on supported reliable image/ROI registrations, then v2.2 longitudinal

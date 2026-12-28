@@ -4,7 +4,8 @@
 
 **Goal: finish a stable, supported v2.1, not another feature-expansion cycle.**
 The central deliverable is a fast, reproducible two-image registration workflow
-with optional paired anatomical ROIs, bounded automatic configuration and
+with optional paired anatomical ROIs, piecewise-rigid anatomical initialization,
+ROI-derived B-spline initialization, bounded automatic configuration and
 intelligent recovery. This section takes precedence over every earlier scope,
 ordering, stop-at-gate and testing instruction in this file. The historical
 progress record and prior technical contracts remain useful evidence; do not
@@ -20,7 +21,7 @@ repeating a capability inventory.
 | Gate | Required outcome | Current starting evidence |
 | --- | --- | --- |
 | R1 — source, package and transaction consolidation | Matching source/build/native wheel/Pyable and verified checkpoint semantics | Source case review; default able package is reported older than source; safeguard manifest mismatch; added linear optimizer/paired-stage checks pending |
-| R2 — native anatomical recovery | Per-stage acceptance, Dice/surface/deformation checks, finite retries and exact rollback for supported forward and independent bidirectional plans | Existing native rollback and ROI-first initialization; denser-sampling recovery currently external |
+| R2 — native anatomical initialization and recovery | Validated per-ROI rigid maps, anatomical global and B-spline initializers; per-stage quality checks, finite retries and exact rollback | Existing ROI-first initialization and experimental ROI-surface ICP/B-spline stage; native rollback; denser-sampling recovery currently external |
 | R3 — intelligent stopping and stage progression | Optional bounded plateau/motion/gradient/Dice rules and selection from a finite compatible transform schedule | Existing motion monitor and manually composed linear sequences; new stop/advance/controller policies missing |
 | R4 — integrated guided/expert workflow | One engine, simple auto profile, explicit expert controls and supported-package parity | CLI, JSON, native bindings, Pyable, HTML and calibration implemented; useful recovery and current package gate open |
 | R5 — release acceptance | Useful real-image deformable results, valid numerical checks, budget accounting, final documentation/install and owner decision | Oxford cached-coarse 2 mm refinement accepted; from-scratch Oxford initialization and full-resolution Dixon deformable recovery not accepted |
@@ -29,7 +30,8 @@ R1–R5 are the finite v2.1 completion scope. R2/R3 are newly prioritized
 required capabilities, not merely follow-up research. Proceed through independent
 implementation while owner-only validation is pending; never claim a pending
 gate has passed. No extra metric/optimizer families, new broad acceleration
-campaign or additional anatomical model is required to finish this release.
+campaign or advanced anatomical model beyond the scoped per-ROI rigid and
+ROI-derived B-spline initializer below is required to finish this release.
 
 ### R1 — pin evidence and consolidate the current engine
 
@@ -57,7 +59,7 @@ campaign or additional anatomical model is required to finish this release.
   Prepare matching isolated CPU/GPU installations before changing the user's
   default environment; package/source import checks must identify actual artifacts.
 
-### R2 — native stage-specific safeguards, bounded retries and rollback
+### R2 — anatomical initialization, native safeguards, bounded retries and rollback
 
 Implement the minimal reusable subset of `docs/stage_safeguard_plan.md` using
 the existing native PairRegistration/QC, not a competing engine. Dataset
@@ -77,6 +79,44 @@ cartilage atlas retry wrapper is evidence/design input, not native functionality
   initializer states across compatible probes. Retain validated ROI-only
   checkpoints and subsequent image/ROI refinements; do not silently relax
   anatomy or QC to produce a deformation.
+- **Required: scoped piecewise-rigid anatomical initializer and ROI-derived
+  B-spline seed.** Consolidate the existing native `roi_surface` provider
+  ([method and limits](docs/roi_surface_stage.md)), ITK contour/k-d-tree/rigid
+  landmark registration and coefficient fitter; do not build a second engine.
+  For each reliable explicitly corresponding ROI, estimate a bounded proper
+  rigid transformation in physical mm, with centroid/landmark/trimmed surface
+  alignment as appropriate. Return the per-label maps, correspondence quality,
+  bounds, status and rejection reasons. Check empty, missing, ambiguous or
+  incompatible anatomy/geometry; a poor ROI is not a trusted motion anchor.
+  Distinguish rigid local corrections from complete rigid maps, especially
+  when an upstream similarity/affine contains scale or shear. Do not describe
+  their composed scaled maps as exact rigid transforms.
+- Use the same accepted per-label correspondences for two outputs: (a) a
+  conservative global rigid/similarity candidate estimated from label-balanced
+  physical correspondences, for improved linear initialization before image
+  stages; (b) a smooth ROI-derived B-spline candidate fitted to local mapped
+  points with existing bounded fitting, exterior soft anchors, coefficient
+  damping and appropriate optional tissue priors. Estimate the global map
+  directly from correspondences, not by naively averaging rotations or composing
+  independent per-piece maps. Preserve explicit initial-map precedence.
+  Fit and transfer the complete map or a consistently defined residual once;
+  reuse the existing `approximate` initializer to seed later B-spline stages,
+  with no double application or unnecessary repeated image resampling.
+- In the guided ROI workflow, consider the validated global anatomical proposal
+  before the configured linear sequence, and the ROI-derived deformable seed
+  before multilevel image B-spline refinement. Evaluate each candidate against
+  the best accepted simpler map, with label-wise Dice/surface distances,
+  deformation/strain/coverage and sampled Jacobian checks, and reject unsafe
+  fits. Soft anchors and rigid inputs do not guarantee exact rigidity or
+  continuous topology of the blended B-spline. Preserve the accepted anatomical
+  seed for fallback and use the simpler/image-based path if proposals fail or
+  usable ROIs are absent. Charge per-label alignment, fitting, QC and all
+  retries to the same global budget, reuse compatible results, and expose
+  selection/skip/failure reasons in the resolved plan and offline history.
+  Required support is the scoped independent forward CPU anatomical provider
+  with supported mixed CPU/GPU image refinement; do not force all-CUDA or
+  paired/symmetric surface support when incompatible. Other paired workflows
+  retain their existing atomic transaction requirements.
 - Expose an opt-in finite ordered retry policy after classified recoverable
   failure/rejection: first a conservative compatible denser-sampling retry
   (reuse the external policy's demonstrated behavior); allow explicitly
@@ -104,7 +144,12 @@ cartilage atlas retry wrapper is evidence/design input, not native functionality
   Jacobians are not global topology proof. Retain complete-map rollback events
   in offline history. Add targeted tests only for new policy behavior:
   rejection/retry/skip/exhaustion, stage override, missing required input,
-  paired atomic restore, and returned-map identity.
+  paired atomic restore, and returned-map identity. For the anatomical initializer,
+  reuse the existing two-structure opposite-motion tiny phantom: verify proper
+  per-label rigid maps and global fit, known physical-map recovery and composed
+  B-spline seed handoff, rejection/optional missing-ROI fallback and exact restore.
+  Extend existing native/JSON/Python integration checks only as needed. Do not
+  rerun the whole optimizer/metric matrix or add a new cohort.
 
 ### R3 — intelligent stopping and adaptive stage progression
 
@@ -135,8 +180,11 @@ execution must preserve atomic acceptance and unsupported hooks reject clearly.
   If quality is insufficient, try a bounded declared recovery action from
   the last acceptable map or return/fail clearly. Recheck final QC.
 - Implement a small stage controller over an explicit finite user/profile
-  schedule, e.g. rigid -> similarity -> affine or composed rigid/scale
-  corrections -> coarse -> fine B-spline (optional supported final SVF).
+  schedule, e.g. anatomical global initialization -> rigid -> similarity ->
+  rigid/similarity corrections -> affine -> ROI-derived B-spline seed ->
+  coarse -> intermediate -> fine image B-spline (optional final supported SVF).
+  This is an illustrative finite schedule; omit unnecessary stages and choose
+  knot spacing/level counts from the validated profile and anatomy/budget.
   Permit skip/advance/end/retry only for declared compatible transitions,
   based on measurements and remaining budgets. Preserve existing transform
   composition/direction, spacing and ordering restrictions (no unsupported
@@ -181,10 +229,15 @@ execution must preserve atomic acceptance and unsupported hooks reject clearly.
   Keep runtime free of image rendering and mark incomplete histories honestly.
   Verify the common workflow in current package(s), including Mplus integration
   branch of Pyable, label application/geometry and ordinary image-only use.
-- Retain already implemented optional ROI-surface provider with its existing
-  limits; accept it only within the validated supported scope. Exact PRR,
-  polyrigid and articulated workflows remain planned, not claimed features of
-  v2.1. Existing tissue-aware soft rigidity is not exact regional rigidity.
+- Integrate the required scoped per-ROI rigid/global/ROI-B-spline initializer
+  above through expert choices and guided profiles using existing typed API,
+  JSON/CLI/Nanobind/Pyable/HTML. Promote only after affected validation; preserve
+  image-only use and explicit overrides. Keep ROI input generic so an external
+  TotalSegmentator-driven application can supply corresponding segmentation
+  masks with explicit label matching/QC; no model installation, segmentation
+  runtime or cohort application in Mplus core. Per-label rigid maps are not
+  a globally exact piecewise-rigid deformation; exact regional enforcement,
+  polyrigid/polyaffine blends and articulated models remain later work.
 
 ### R5 — minimal owner validation and actual release decision
 
@@ -195,7 +248,10 @@ execution must preserve atomic acceptance and unsupported hooks reject clearly.
   expensive jobs to obtain a green report.
 - Prepare one final affected-only, resumable integrated owner validation:
   matched Dixon C-5/C-6 image-only/water-fat and ROI-first/fallback/automatic
-  cases as needed; Oxford limited to FT1025 and FT1054, using retained cached
+  cases as needed; include one affected comparison of scoped anatomical
+  initialization/ROI-derived B-spline seed versus the available compatible
+  simpler baseline, with accepted nonrigid output, anatomy/strain/Jacobians,
+  initialization/total time, iterations and memory. Reuse existing runs; Oxford limited to FT1025 and FT1054, using retained cached
   references and distinguishing from-scratch and refinement. Reuse passing
   cases and evaluate only new policies/settings and missing gates. No full
   dataset. Define quality/acceptance criteria before running; report actual
@@ -220,8 +276,9 @@ execution must preserve atomic acceptance and unsupported hooks reject clearly.
 
 True Lyapunov/chaos research, unconstrained adaptive pipeline synthesis,
 per-iteration metric weight/optimizer changes or residual resampling, extra
-metrics (including SSIM) and optimizers, exact PRR/polyrigid/polyaffine and
-articulated/mesh registration, TotalSegmentator integration, broader CUDA/SVF
+metrics (including SSIM) and optimizers, globally exact piecewise rigidity,
+polyrigid/polyaffine and articulated/mesh registration, external TotalSegmentator
+application integration, broader CUDA/SVF
 coverage, mixed precision and ITK 6/framework migration are separate
 extensions. Retain existing experimental implementations and research notes.
 The next scientific priority remains v2.2 longitudinal anatomical interpolation
