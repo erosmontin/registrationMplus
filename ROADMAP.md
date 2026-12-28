@@ -16,6 +16,18 @@ Affected-only continuation and evidence: `docs/validation/v21_cpu02_corrections.
 Existing original build, results and manifests remain immutable; final package/
 useful-deformation release gates are not waived.
 
+CPU-02 correction pin: `428e9fbfcdbd1999b0b7572abaf2bd02656e47b9`.
+The affected-only server continuation is prepared, not executed, at
+`/data/SRC/mplus-validation-cpu-02-affected-01/run.sh`.
+All558 reused-baseline and8 continuation fingerprints verify. It reuses original
+`02cda4e` production headers, ITK/link flags and Python module; only two test
+translation units compile. It runs their CPU contract/saved-history replay plus
+the affected Python methods, not patient registrations or the successful suite.
+Local affected checks pass, including sufficient/constrained queue replay and
+exact returned maps. The separate live-progress implementation is `a3715dd`;
+the original server CLI remains unchanged and requires a current-source rebuild
+to expose its new presentation flags.
+
 Owner-requested live text progress is implemented for direct registration:
 `--progress` / `--progress-seconds`, default off, quiet suppresses, flushed stderr
 with cached native observations and explicit value/iteration scope. Independent

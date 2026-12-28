@@ -98,6 +98,10 @@ both ample and constrained queues; constrained loss stays explicitly incomplete.
 See [CPU-02 evidence](validation/v21_cpu02_corrections.json). The affected-only
 continuation rebuilds two test files against the original successful build and
 reuses its module/ITK/saved maps; no successful registration or full suite repeats.
+Owner command: `/data/SRC/mplus-validation-cpu-02-affected-01/run.sh`.
+Prepared at `428e9fb`,558 baseline plus8 correction fingerprints verified;
+execution pending. This leaves the failed original XML/manifest and replayable
+final map intact and does not certify the newer progress CLI or GPU packaging.
 
 - Current native CPU/selected CUDA/hybrid implementation, partial acceleration;
   CUDA NGF remains experimental/excluded from automatic selection. MI may prefer

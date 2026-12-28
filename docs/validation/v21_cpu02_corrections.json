@@ -127,5 +127,24 @@
     },
     "both_final_maps_match_reference_within_mm": 1e-12
   },
-  "pending": "Prepare/fingerprint affected-only server continuation; original successful build/module/ITK and53passingCTestentries reused. GPU/package/useful-deformable acceptance not inferred."
+  "pending": "Owner executes the affected-only server continuation; current-source progress, GPU/package and useful-deformable release acceptance remain separate. No original result/manifest/build artifact was changed.",
+  "continuation": {
+    "source_revision": "428e9fbfcdbd1999b0b7572abaf2bd02656e47b9",
+    "baseline_revision": "02cda4e0f617395b0da7a50e349df497bdb77474",
+    "command": "/data/SRC/mplus-validation-cpu-02-affected-01/run.sh",
+    "manifest_sha256": "14ed96e4795899bddc494c275bbe94806dc76ad2e0bd01ae3d339a6a8e1187f0",
+    "baseline_fingerprints": 558,
+    "continuation_fingerprints": 8,
+    "jobs": [
+      "cuda_regularization_regression_compile",
+      "cuda_regularization_regression_link",
+      "offline_history_regression_compile",
+      "offline_history_regression_link",
+      "cuda_regularization_regression",
+      "async_saved_history",
+      "python_spatial_affected"
+    ],
+    "status": "prepared_not_executed",
+    "scope": "test-only correction against original production headers/module; no current-source progress/GPU/package/patient acceptance"
+  }
 }
