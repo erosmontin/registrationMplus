@@ -99,9 +99,13 @@ See [CPU-02 evidence](validation/v21_cpu02_corrections.json). The affected-only
 continuation rebuilds two test files against the original successful build and
 reuses its module/ITK/saved maps; no successful registration or full suite repeats.
 Owner command: `/data/SRC/mplus-validation-cpu-02-affected-01/run.sh`.
-Prepared at `428e9fb`,558 baseline plus8 correction fingerprints verified;
-execution pending. This leaves the failed original XML/manifest and replayable
-final map intact and does not certify the newer progress CLI or GPU packaging.
+Pinned at `428e9fb`, all seven owner continuation steps passed; 558 baseline,
+8 correction and 25 result fingerprints verified. The 64-frame queue lost no
+checkpoints; the deliberately constrained 4-frame queue reported 20 essential losses
+and incomplete status. Both returned maps match the reference within 1e-12 mm.
+Python CPU rejection passed and CUDA execution correctly skipped. The 53 original
+passing CTest entries are reused. Original XML/manifest and final map remain intact;
+this does not certify the newer progress CLI, GPU or installed packaging.
 
 - Current native CPU/selected CUDA/hybrid implementation, partial acceleration;
   CUDA NGF remains experimental/excluded from automatic selection. MI may prefer

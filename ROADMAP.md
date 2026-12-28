@@ -17,9 +17,14 @@ Existing original build, results and manifests remain immutable; final package/
 useful-deformation release gates are not waived.
 
 CPU-02 correction pin: `428e9fbfcdbd1999b0b7572abaf2bd02656e47b9`.
-The affected-only server continuation is prepared, not executed, at
+The affected-only server continuation completed successfully at
 `/data/SRC/mplus-validation-cpu-02-affected-01/run.sh`.
-All558 reused-baseline and8 continuation fingerprints verify. It reuses original
+All 558 reused-baseline, 8 continuation and 25 output fingerprints verify. All seven
+steps passed; sufficient queue lost 0 checkpoints, forced constrained queue lost 20
+essential checkpoints with explicit incomplete reporting, and both final maps match
+the saved reference within 1e-12 mm. Python CPU rejection passed; CUDA execution
+was correctly skipped. The 53 unchanged successful CTest entries are reused; no
+full-suite rerun or patient registration occurred. It reuses original
 `02cda4e` production headers, ITK/link flags and Python module; only two test
 translation units compile. It runs their CPU contract/saved-history replay plus
 the affected Python methods, not patient registrations or the successful suite.

@@ -127,7 +127,7 @@
     },
     "both_final_maps_match_reference_within_mm": 1e-12
   },
-  "pending": "Owner executes the affected-only server continuation; current-source progress, GPU/package and useful-deformable release acceptance remain separate. No original result/manifest/build artifact was changed.",
+  "pending": "Affected-only CPU-02 owner continuation passed. Current-source progress, GPU/package and useful-deformable release acceptance remain separate. No original result/manifest/build artifact was changed.",
   "continuation": {
     "source_revision": "428e9fbfcdbd1999b0b7572abaf2bd02656e47b9",
     "baseline_revision": "02cda4e0f617395b0da7a50e349df497bdb77474",
@@ -144,7 +144,76 @@
       "async_saved_history",
       "python_spatial_affected"
     ],
-    "status": "prepared_not_executed",
-    "scope": "test-only correction against original production headers/module; no current-source progress/GPU/package/patient acceptance"
+    "status": "affected_checks_passed",
+    "scope": "test-only correction against original production headers/module; no current-source progress/GPU/package/patient acceptance",
+    "owner_review": {
+      "summary_sha256": "1a50975ec8b67fa97bd6c6da80170a2d73070df330b75b409097ea377685ffd9",
+      "baseline_fingerprints_verified": 558,
+      "continuation_fingerprints_verified": 8,
+      "result_fingerprints_verified": 25,
+      "jobs": {
+        "cuda_regularization_regression_compile": {
+          "status": "passed",
+          "exit_code": 0,
+          "seconds": 13.245994513854384
+        },
+        "cuda_regularization_regression_link": {
+          "status": "passed",
+          "exit_code": 0,
+          "seconds": 1.5698012309148908
+        },
+        "offline_history_regression_compile": {
+          "status": "passed",
+          "exit_code": 0,
+          "seconds": 100.76600759592839
+        },
+        "offline_history_regression_link": {
+          "status": "passed",
+          "exit_code": 0,
+          "seconds": 1.871266860049218
+        },
+        "cuda_regularization_regression": {
+          "status": "passed",
+          "exit_code": 0,
+          "seconds": 0.03529953397810459
+        },
+        "async_saved_history": {
+          "status": "passed",
+          "exit_code": 0,
+          "seconds": 1.0781889958307147
+        },
+        "python_spatial_affected": {
+          "status": "passed",
+          "exit_code": 0,
+          "seconds": 0.31752367597073317
+        }
+      },
+      "python": {
+        "tests": 2,
+        "passed": 1,
+        "skipped": 1,
+        "skip_reason": "CUDA execution unavailable in CPU-only build; explicit rejection passed"
+      },
+      "async": {
+        "complete": {
+          "status": "completed",
+          "lost_required": 0,
+          "peak_queued_frames": 30,
+          "warnings": []
+        },
+        "constrained": {
+          "status": "incomplete",
+          "lost_required": 20,
+          "peak_queued_frames": 4,
+          "warnings": [
+            "essential asynchronous checkpoints missing"
+          ]
+        }
+      },
+      "both_final_maps_match_reference_within_mm": 1e-12,
+      "patient_registrations_run": 0,
+      "release_approved": false,
+      "scope": "53 original successful CTest entries reused plus affected contracts/saved-history replay; not a full-suite rerun or current-source packaging acceptance"
+    }
   }
 }
