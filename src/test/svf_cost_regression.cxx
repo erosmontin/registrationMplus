@@ -17,7 +17,7 @@ int main(int argc,char **)
   auto upstream=itk::AffineTransform<double,3>::New();upstream->SetIdentity();itk::Matrix<double,3,3> rotation;rotation.SetIdentity();rotation[0][0]=rotation[1][1]=std::cos(.03);rotation[0][1]=-std::sin(.03);rotation[1][0]=std::sin(.03);upstream->SetMatrix(rotation);itk::Vector<double,3> translation;translation.Fill(.07);upstream->SetTranslation(translation);
   auto reverse=itk::AffineTransform<double,3>::New();upstream->GetInverse(reverse);
   mplus::FlowDirection<Image> f,b;f.Initialize(fixed,moving,s,nullptr,nullptr,w,l,upstream);b.Initialize(moving,fixed,s,nullptr,nullptr,w,l,reverse);f.Level(0);b.Level(0);
-  auto cost=Cost::New();cost->forward=&f;cost->backward=&b;cost->weight=.1;cost->fixedPoints=mplus::PhysicalSamples(fixed,4);cost->movingPoints=mplus::PhysicalSamples(moving,4);
+  auto cost=Cost::New();cost->forward=&f;cost->backward=&b;cost->weight=.1;cost->movingWeight=.03;cost->fixedPoints=mplus::PhysicalSamples(fixed,4);cost->movingPoints=mplus::PhysicalSamples(moving,4);
   Cost::ParametersType p(cost->GetNumberOfParameters());for(std::size_t i=0;i<p.Size();++i)p[i]=.17+.03*std::sin(i*.73);
   const auto anchor=[&](){if(argc<=1)return;const auto nf=f.velocity.spline->GetNumberOfParameters();mplus::FieldParameters pf(nf),pb(nf);for(unsigned i=0;i<nf;++i){pf[i]=p[i];pb[i]=p[nf+i];}f.Integrate(pf);b.Integrate(pb);f.metric->SetCompositionAnchor(f.trace.Displacement());b.metric->SetCompositionAnchor(b.trace.Displacement());};anchor();
   itk::Array<double> g;double value;cost->GetValueAndDerivative(p,value,g);Require(std::abs(cost->GetValue(p)-value)<1e-12,"SVF value paths differ");
@@ -29,7 +29,9 @@ int main(int argc,char **)
   // Uniform finite rigid motion must remain free under both deformation priors.
   auto dense=mplus::DenseFlowTransform::New();dense->Configure(f.velocity.grid,upstream);Require(f.regularizer.Evaluate(dense)<1e-25,"rigid upstream strain penalty");
   if(argc>1){std::cout<<"balanced integrated joint objective and thread invariance PASS\n";return 0;}
-  s.bspline.iterations=1;s.bspline.evaluations=3;
+  // The driver identity fixture must not retain the nonidentity landmark used
+  // above to exercise derivatives of the composed physical objective.
+  s.metric.physical.clear();s.bspline.iterations=1;s.bspline.evaluations=3;
   mplus::PairRegistration<Image> registration;registration.SetFixedImage(fixed);registration.SetMovingImage(fixed);registration.SetRegularizationWeights(w);registration.SetRegularizationLabels(l);registration.SetBackwardRegularizationWeights(w);registration.SetBackwardRegularizationLabels(l);registration.AddStage(s);mplus::PairSettings settings;settings.symmetric=true;settings.inverseConsistencyWeight=.1;registration.SetPairSettings(settings);
   const auto result=registration.Run();Require(result.reports.size()==2 && result.consistency.size()==2,"SVF multiresolution driver");Require(result.inverse && result.velocity && result.backwardVelocity,"SVF outputs");Require(result.inversion.method=="integrated_negative_velocity","SVF inverse conflated with backward");Require(result.flows.front().roundTrip.fixedMaxMM<1e-10,"identity flow inverse");
   return 0;

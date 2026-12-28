@@ -1,4 +1,5 @@
 #include "mplus/ROISurface.h"
+#include "mplus/Convergence.h"
 #include "itkTranslationTransform.h"
 #include <iostream>
 
@@ -15,6 +16,11 @@ int main(){try{
   mplus::ROISurfaceSettings settings;settings.pointsPerLabel=128;settings.anchorGrid=3;settings.fitDamping=.0001;
   const auto result=mplus::RegisterROISurfaces(labels,moving,labels,moving,initial,spline,settings);
   Require(!result.skipped&&result.report["labels"].size()==2,"paired labels not registered");
+  Require(result.pieces.size()==2&&result.global,"typed anatomical outputs missing");
+  for(const auto & piece:result.pieces){Require(piece.completeIsRigid,"translation full map should be proper rigid");Require(std::abs(vnl_det(piece.correction->GetMatrix().GetVnlMatrix())-1)<1e-12,"improper piece correction");}
+  for(const auto & probe:mplus::ConvergenceProbes(labels.GetPointer(),27))Require(result.global->TransformPoint(probe).EuclideanDistanceTo(probe+translation)<1e-8,"label-balanced global physical map incorrect");
+  const auto reverse=mplus::RegisterROISurfaces(moving,labels,moving,labels,itk::IdentityTransform<double,3>::New(),nullptr,settings);
+  for(const auto & probe:mplus::ConvergenceProbes(labels.GetPointer(),27))Require(reverse.global->TransformPoint(result.global->TransformPoint(probe)).EuclideanDistanceTo(probe)<1e-8,"independently fitted opposite map incorrect");
   auto surfaces=mplus::roi_surface_detail::Surfaces(labels,labels,128);double sum=0;std::size_t count=0;
   for(const auto & label:surfaces)for(const auto & p:label.second){sum+=result.transform->TransformPoint(p).EuclideanDistanceTo(p+translation);++count;}
   Require(sum/count<.2,"fixed-to-moving physical translation recovery failed");
@@ -26,6 +32,9 @@ int main(){try{
   for(const auto & label:surfaces)for(const auto & p:label.second){itk::Vector<double,3> delta;for(unsigned a=0;a<3;++a)delta[a]=direction[a][1]*spacing[1]*(label.first==1?1:-1);localError+=local.transform->TransformPoint(p).EuclideanDistanceTo(p+delta);}
   Require(localError/count<.35,"independent opposite ROI motions were lost in the global B-spline fit");
   for(const auto & label:surfaces)for(const auto & p:label.second)Require(vnl_det(mplus::SpatialJacobian(local.transform,p).GetVnlMatrix())>0,"known small local-motion fit folds at a surface sample");
+  auto scaled=itk::Similarity3DTransform<double>::New();scaled->SetIdentity();scaled->SetScale(1.01);
+  const auto scaledResult=mplus::RegisterROISurfaces(labels,moving,labels,moving,scaled,nullptr,settings);
+  for(const auto & piece:scaledResult.pieces)Require(!piece.completeIsRigid,"scaled upstream misreported as complete rigid map");
   settings.onMissing="skip";auto skipped=mplus::RegisterROISurfaces(labels,moving,nullptr,nullptr,initial,spline,settings);Require(skipped.skipped&&!skipped.transform,"missing ROI skip produced a new map");
   settings.onMissing="error";bool missing=false;try{mplus::RegisterROISurfaces(labels,moving,nullptr,nullptr,initial,spline,settings);}catch(const std::invalid_argument &){missing=true;}Require(missing,"missing ROI error ignored");
   settings.maximumMotionMM=.1;bool rejected=false;try{mplus::RegisterROISurfaces(labels,moving,labels,moving,initial,spline,settings);}catch(const std::runtime_error & e){rejected=std::string(e.what()).find("ROI surface rejected:")==0;}Require(rejected,"motion limit ignored");

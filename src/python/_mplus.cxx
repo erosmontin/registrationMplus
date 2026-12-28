@@ -421,6 +421,9 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
   nb::list quality;for(const auto & r:result.quality)quality.append(nb::module_::import_("json").attr("loads")(mplus::QualityJson(r).dump()));
   extra["deformation_quality"]=quality;nb::list returnedQuality;for(const auto & r:result.returnedQuality)returnedQuality.append(nb::module_::import_("json").attr("loads")(mplus::QualityJson(r).dump()));extra["returned_deformation_quality"]=returnedQuality;
   extra["fallbacks"]=result.fallbacks;extra["initialization"]=nb::module_::import_("json").attr("loads")(result.initialization.dump());
+  extra["attempts"]=nb::module_::import_("json").attr("loads")(result.attempts.dump());
+  extra["execution_budget"]=nb::module_::import_("json").attr("loads")(result.executionBudget.dump());
+  extra["point_mapping_convention"]="forward: fixed/reference to moving physical mm; backward: moving to fixed; ITK resampling uses the output-to-input map";
   extra["backward_kind"]=result.backwardKind;
   nb::list backwardReports;
   for(const auto & r:result.backwardReports)

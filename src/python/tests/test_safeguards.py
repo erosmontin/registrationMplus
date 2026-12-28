@@ -5,6 +5,20 @@ import mplus
 
 
 class Safeguards(unittest.TestCase):
+    def test_native_anatomical_recovery_and_stability_configuration(self):
+        config=mplus.configure_anatomical({'stages':[{'name':'deform','transform':'bspline'}]},labels=True)
+        self.assertTrue(config['registration']['initialization']['roi_surface_seed'])
+        config=mplus.configure_recovery(config,[{'sampling':.5,'optimizer':'rsgd'}],labels=True)
+        original=copy.deepcopy(config)
+        result=mplus.configure_safeguards(config,labels=True,stopping={'mode':'stability',
+            'rules':['objective','gradient'],'window':4,'combine':'all','action':'advance_stage'})
+        self.assertEqual(config,original)
+        self.assertEqual(result['stages'][0]['recovery']['retries'][0]['sampling'],.5)
+        self.assertEqual(result['stages'][0]['convergence']['rules'],['objective','gradient'])
+        with self.assertRaises(Exception):
+            mplus.configure_anatomical({'registration':{'bidirectional':True}},labels=True)
+
+
     def test_repeated_sequence_preserves_explicit_options(self):
         sequence = ['similarity', 'rigid', 'similarity', 'rigid', 'scale', 'similarity', 'affine',
                     {'transform': 'bspline', 'grid': {'spacing_mm': 30}}, {'transform': 'svf'}]

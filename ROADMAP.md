@@ -18,13 +18,13 @@ repeating a capability inventory.
 
 ### Release status and priority
 
-| Gate | Required outcome | Current starting evidence |
+| Gate | Required outcome | Current implementation / evidence |
 | --- | --- | --- |
-| R1 — source, package and transaction consolidation | Matching source/build/native wheel/Pyable and verified checkpoint semantics | Source case review; default able package is reported older than source; safeguard manifest mismatch; added linear optimizer/paired-stage checks pending |
-| R2 — native anatomical initialization and recovery | Validated per-ROI rigid maps, anatomical global and B-spline initializers; per-stage quality checks, finite retries and exact rollback | Existing ROI-first initialization and experimental ROI-surface ICP/B-spline stage; native rollback; denser-sampling recovery currently external |
-| R3 — intelligent stopping and stage progression | Optional bounded plateau/motion/gradient/Dice rules and selection from a finite compatible transform schedule | Existing motion monitor and manually composed linear sequences; new stop/advance/controller policies missing |
-| R4 — integrated guided/expert workflow | One engine, simple auto profile, explicit expert controls and supported-package parity | CLI, JSON, native bindings, Pyable, HTML and calibration implemented; useful recovery and current package gate open |
-| R5 — release acceptance | Useful real-image deformable results, valid numerical checks, budget accounting, final documentation/install and owner decision | Oxford cached-coarse 2 mm refinement accepted; from-scratch Oxford initialization and full-resolution Dixon deformable recovery not accepted |
+| R1 — source, package and transaction consolidation | Matching source/build/native wheel/Pyable and checkpoint semantics | Source/evidence pinned, current CPU CLI built; default able unchanged. Final matching CPU/GPU wheels/install remain owner validation |
+| R2 — native anatomical initialization and recovery | Per-ROI/global/B-spline initialization, per-stage QC, finite retry and atomic rollback | Implemented in shared native path; tiny geometry/seed/pair-retry/budget/IC checks pass. Useful new patient deformation/resources pending |
+| R3 — intelligent stopping and stage progression | Bounded accepted-state rules and compatible finite schedule | Independent native window/gradient/motion/ROI rules and advance/retry/terminate implemented; report-only invariance and targeted progression pass. Owner usefulness pending; joint/SVF new in-loop hooks reject |
+| R4 — integrated guided/expert workflow | One engine and shared package/configuration interfaces | CLI/JSON/Nanobind/Python/Pyable/HTML integrated; selects, wrapper and offline separate-window checks pass. Matching installed interfaces/calibration pending |
+| R5 — release acceptance | Useful real-image deformation, numerical/resource/package evidence and owner decision | Final resumable owner protocol implemented; scoped evidence in docs/validation/v21_completion.json. No release acceptance or environment promotion |
 
 R1–R5 are the finite v2.1 completion scope. R2/R3 are newly prioritized
 required capabilities, not merely follow-up research. Proceed through independent
@@ -32,6 +32,11 @@ implementation while owner-only validation is pending; never claim a pending
 gate has passed. No extra metric/optimizer families, new broad acceleration
 campaign or advanced anatomical model beyond the scoped per-ROI rigid and
 ROI-derived B-spline initializer below is required to finish this release.
+
+Current contracts, focused evidence, usage and limitations:
+[docs/v21_completion.md](docs/v21_completion.md). Final owner command and exact
+candidate revision are recorded in the companion validation JSON. Reuse completed
+compatible work; do not promote the default environment or claim patient quality.
 
 ### R1 — pin evidence and consolidate the current engine
 

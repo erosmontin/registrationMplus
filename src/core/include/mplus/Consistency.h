@@ -86,13 +86,14 @@ struct ConsistencyReport
 template<class TForward,class TBackward>
 ConsistencyReport InverseConsistency(const TForward & forward,const TBackward & backward,
   const std::vector<ConsistencyPoint> & fixed,const std::vector<ConsistencyPoint> & moving,
-  double weight,ConsistencyGradient * forwardGradient=nullptr,ConsistencyGradient * backwardGradient=nullptr)
+  double weight,ConsistencyGradient * forwardGradient=nullptr,ConsistencyGradient * backwardGradient=nullptr,double movingWeight=-1)
 {
-  if(!std::isfinite(weight) || weight<0 || fixed.empty() || moving.empty()) throw std::invalid_argument("consistency: invalid weight/domains");
+  if(movingWeight==-1)movingWeight=weight;
+  if(!std::isfinite(weight) || weight<0 || !std::isfinite(movingWeight)||movingWeight<0||fixed.empty() || moving.empty()) throw std::invalid_argument("consistency: invalid weight/domains");
   ConsistencyReport report;report.fixedSamples=fixed.size();report.movingSamples=moving.size();
-  const auto direction=[&](const auto & inner,const auto & outer,const auto & points,auto * innerGradient,auto * outerGradient,double & rms,double & maximum)
+  const auto direction=[&](const auto & inner,const auto & outer,const auto & points,auto * innerGradient,auto * outerGradient,double & rms,double & maximum,double domainWeight)
   {
-    double squared=0;const double scale=weight/points.size();
+    double squared=0;const double scale=domainWeight/points.size();
     for(const auto & x:points)
     {
       const auto y=inner.Value(x);const auto error=outer.Value(y)-x;const double norm=error.GetNorm();
@@ -106,10 +107,10 @@ ConsistencyReport InverseConsistency(const TForward & forward,const TBackward & 
       if(outerGradient)outer.Accumulate(y,error*scale,*outerGradient);
     }
     rms=std::sqrt(squared/points.size());
-    return weight*.5*squared/points.size();
+    return domainWeight*.5*squared/points.size();
   };
-  report.energy=direction(forward,backward,fixed,forwardGradient,backwardGradient,report.fixedRMSMM,report.fixedMaxMM)
-              +direction(backward,forward,moving,backwardGradient,forwardGradient,report.movingRMSMM,report.movingMaxMM);
+  report.energy=direction(forward,backward,fixed,forwardGradient,backwardGradient,report.fixedRMSMM,report.fixedMaxMM,weight)
+              +direction(backward,forward,moving,backwardGradient,forwardGradient,report.movingRMSMM,report.movingMaxMM,movingWeight);
   return report;
 }
 } // namespace mplus

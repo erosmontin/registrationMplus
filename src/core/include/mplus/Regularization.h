@@ -1,4 +1,5 @@
 #pragma once
+#include "mplus/ExecutionBudget.h"
 #include "mplus/MetricBalancing.h"
 #include <functional>
 #ifdef _OPENMP
@@ -524,17 +525,25 @@ public:
     this->AddMetricDiagnostic("dice",value,Norm(component)/diceSettings.weight,Norm(component));componentGradients["dice"]=component;
     return value;
   }
+  bool cacheAcceptedGradient=false;
+  mutable ParametersType acceptedGradientParameters;
+  mutable DerivativeType acceptedGradient;
+  void CacheAcceptedGradient(const ParametersType & p,const DerivativeType & g)const{if(cacheAcceptedGradient){acceptedGradientParameters=p;acceptedGradient=g;}}
+  template<class Scales> double CachedScaledGradient(const ParametersType & p,const Scales & scales)const{
+    if(!cacheAcceptedGradient||acceptedGradientParameters!=p||acceptedGradient.Size()!=p.Size())return NAN;
+    double sum=0;for(unsigned i=0;i<p.Size();++i){const double scale=scales.Size()==p.Size()?scales[i]:1.;if(!std::isfinite(scale)||scale<=0)return NAN;sum+=std::pow(acceptedGradient[i]/scale,2);}return std::sqrt(sum);
+  }
   MeasureType GetValue(const ParametersType & p) const override
-  { EnsureComposition();return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p)+DiceValue(p)+ChannelValue(p); }
+  { MetricBudgetScope budgetScope;EnsureComposition();return Superclass::GetValue(p) + regularizer.Evaluate(p)+PhysicalValue(p)+DiceValue(p)+ChannelValue(p); }
   void GetDerivative(const ParametersType & p, DerivativeType & g) const override
-  { if(this->GetMetricDiagnostics()){MeasureType v;GetValueAndDerivative(p,v,g);return;}EnsureComposition();Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g);DiceValue(p,&g);ChannelValue(p,&g); }
+  { MetricBudgetScope budgetScope;if(this->GetMetricDiagnostics()){MeasureType v;GetValueAndDerivative(p,v,g);return;}EnsureComposition();Superclass::GetDerivative(p,g); regularizer.Evaluate(p,&g);PhysicalValue(p,&g);DiceValue(p,&g);ChannelValue(p,&g);CacheAcceptedGradient(p,g); }
   void GetValueAndDerivative(const ParametersType & p, MeasureType & v, DerivativeType & g) const override
   {
-    EnsureComposition();Superclass::GetValueAndDerivative(p,v,g);if(this->GetMetricDiagnostics())componentGradients=this->GetComponentDiagnosticGradients();v+=PhysicalValue(p,&g)+DiceValue(p,&g)+ChannelValue(p,&g);
-    if(!this->GetMetricDiagnostics()){v+=regularizer.Evaluate(p,&g);return;}
+    MetricBudgetScope budgetScope;EnsureComposition();Superclass::GetValueAndDerivative(p,v,g);if(this->GetMetricDiagnostics())componentGradients=this->GetComponentDiagnosticGradients();v+=PhysicalValue(p,&g)+DiceValue(p,&g)+ChannelValue(p,&g);
+    if(!this->GetMetricDiagnostics()){v+=regularizer.Evaluate(p,&g);CacheAcceptedGradient(p,g);return;}
     const auto imageGradient=g;const double value=regularizer.Evaluate(p,&g);v+=value;
     double norm=0;for(unsigned int i=0;i<g.Size();++i){const double delta=g[i]-imageGradient[i];norm+=delta*delta;}
-    this->AddMetricDiagnostic("regularization",value,std::sqrt(norm),std::sqrt(norm));auto prior=g;for(unsigned i=0;i<g.Size();++i)prior[i]-=imageGradient[i];componentGradients["regularization"]=prior;UpdateCompositionDiagnostics();
+    this->AddMetricDiagnostic("regularization",value,std::sqrt(norm),std::sqrt(norm));auto prior=g;for(unsigned i=0;i<g.Size();++i)prior[i]-=imageGradient[i];componentGradients["regularization"]=prior;UpdateCompositionDiagnostics();CacheAcceptedGradient(p,g);
   }
 protected:
   void GetNCValueAndDerivative(const ParametersType & p,MeasureType & v,DerivativeType & g) const override

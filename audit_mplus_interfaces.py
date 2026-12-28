@@ -59,7 +59,16 @@ def cases():
         'convergence': {'enabled': True, 'early_stop': True}}]}, True
     yield 'invalid_backward_stopping', {'stages': [{'transform': 'rigid'}], 'backward_stages': [
         {'transform': 'rigid', 'optimizer': {'type': 'lbfgs'}, 'convergence': {'enabled': True, 'early_stop': True}}]}, False
-    yield 'symmetric_svf', {'preset': 'svf', 'registration': {'symmetric': True}}, True
+    yield 'symmetric_svf', {'preset': 'svf', 'registration': {'symmetric': True,
+        'inverse_consistency_fixed_weight': .1, 'inverse_consistency_moving_weight': .03}}, True
+    guarded={'deformation_quality':{'enabled':True,'reject':True,'rollback':True},'budget':{'enabled':True,'maximum_attempts':4}}
+    yield 'bounded_recovery_and_stage_quality', {'registration':guarded,'stages':[{'transform':'bspline',
+        'quality':{'minimum_jacobian':.1},'recovery':{'retries':[{'sampling':.5,'optimizer':'rsgd'}]},
+        'convergence':{'enabled':True,'early_stop':True,'rules':['objective','gradient'],'combine':'all','action':'advance_stage'}}]}, True
+    anatomical={'registration':dict(guarded,initialization={'strategy':'auto','roi_surface_seed':True}),
+        'inputs':{'fixed_labels':'fixed_roi.nii.gz','moving_labels':'moving_roi.nii.gz'},'preset':'similarity+bspline'}
+    yield 'anatomical_seed', anatomical, True
+    yield 'unsupported_paired_surface_seed', dict(anatomical,registration=dict(anatomical['registration'],bidirectional=True)), False
     yield 'secondary_channel', {'stages': [{'transform': 'rigid'}], 'channels': [
         {'name': 'secondary', 'fixed': 'fixed_secondary.nii.gz', 'moving': 'moving_secondary.nii.gz',
          'metric': {'mi': {'weight': 0}, 'huber': {'weight': 1}}}]}, True

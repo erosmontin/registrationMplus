@@ -1,5 +1,10 @@
 # Bounded physical-motion monitoring
 
+The R1–R5 continuation also supports bounded objective/gradient/ROI rules and
+finite stage actions on the documented independent native hooks. See
+[current settings, evidence and limits](v21_completion.md). The original motion
+contract and historical evidence below remain preserved.
+
 Each stage optionally accepts:
 
 ```json

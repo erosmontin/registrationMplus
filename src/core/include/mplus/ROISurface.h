@@ -33,9 +33,18 @@ struct ROISurfaceSettings
   }
 };
 
+struct ROIRigidMap
+{
+  short label=0;
+  LinearTransform::Pointer correction;
+  TransformType::Pointer complete;
+  bool completeIsRigid=false;
+};
 struct ROISurfaceResult
 {
   BSplineTransform::Pointer transform;
+  LinearTransform::Pointer global;
+  std::vector<ROIRigidMap> pieces;
   FitReport fit;
   HistoryJson report=HistoryJson::object();
   bool skipped=false;
@@ -90,10 +99,10 @@ inline void Reject(const std::string & reason){throw std::runtime_error("ROI sur
 
 inline ROISurfaceResult RegisterROISurfaces(const itk::ImageBase<3> * fixed,const itk::ImageBase<3> * moving,
   const QualityLabels * fixedLabels,const QualityLabels * movingLabels,const TransformType * upstream,
-  BSplineTransform * spline,const ROISurfaceSettings & settings)
+  BSplineTransform * spline,const ROISurfaceSettings & settings,TransformKind globalKind=TransformKind::Rigid)
 {
   using namespace roi_surface_detail;settings.Validate();
-  if(!fixed||!moving||!upstream||!spline)throw std::invalid_argument("roi_surface requires image geometry, accepted map and B-spline domain");
+  if(!fixed||!moving||!upstream)throw std::invalid_argument("roi_surface requires image geometry and accepted map");
   ROISurfaceResult result;result.report={{"method","roi_surface"},{"execution","CPU ITK label contours, k-d trees, rigid landmark ICP and native B-spline fit"},
     {"surface_representation","deterministically sampled boundary voxel centres in physical mm"},{"status","running"},{"labels",HistoryJson::array()}};
   const auto missing=[&](const std::string & reason){if(settings.onMissing=="error")throw std::invalid_argument("roi_surface: "+reason);result.skipped=true;result.report["status"]="skipped";result.report["reason"]=reason;return result;};
@@ -105,8 +114,15 @@ inline ROISurfaceResult RegisterROISurfaces(const itk::ImageBase<3> * fixed,cons
     for(const auto & item:fs){if(!ms.count(item.first))return missing("mismatched ROI label sets");ids.push_back(item.first);}
   }
   for(short id:ids)if(!fs.count(id)||!ms.count(id))return missing("required corresponding label absent: "+std::to_string(id));
-  std::vector<PointType> fitFixed,fitMoving;
+  if(globalKind!=TransformKind::Rigid&&globalKind!=TransformKind::Similarity)
+    throw std::invalid_argument("roi_surface global output requires rigid or similarity");
+  std::vector<PointType> fitFixed,fitMoving,globalFixed,globalMoving;
+  std::size_t balanced=1024;for(short id:ids)balanced=std::min(balanced,fs.at(id).size());
+  result.report["convention"]="fixed to moving physical mm; correction(upstream(x)); never negative coefficients for inverse";
+  result.report["upstream"]=HistoryTransformIdentity(upstream);
+  result.report["bounds"]={{"maximum_motion_mm",settings.maximumMotionMM},{"maximum_rotation_degrees",settings.maximumRotationDegrees},{"maximum_distance_mm",settings.maximumDistanceMM}};
   for(short id:ids){
+    CheckExecutionBudget();
     const auto & source=fs.at(id);const auto & target=ms.at(id);
     if(source.size()<12||target.size()<12)Reject("insufficient surface support for label "+std::to_string(id));
     std::vector<PointType> mapped;roi_quality_detail::Moments moments;
@@ -118,6 +134,7 @@ inline ROISurfaceResult RegisterROISurfaces(const itk::ImageBase<3> * fixed,cons
     double best=RMS(mapped,target,tree,rigid);unsigned iterations=0;
     if(best>before){rigid->SetIdentity();best=before;}
     for(;iterations<settings.iterations;++iterations){
+      CheckExecutionBudget();
       struct Pair{double distance;std::size_t source,target;};std::vector<Pair> pairs;
       for(std::size_t i=0;i<mapped.size();++i){auto q=rigid->TransformPoint(mapped[i]);auto j=tree->FindClosestPoint(q);const double d=q.EuclideanDistanceTo(target[j]);if(d<=settings.maximumDistanceMM)pairs.push_back({d,i,j});}
       std::stable_sort(pairs.begin(),pairs.end(),[](const Pair & a,const Pair & b){return a.distance<b.distance;});
@@ -135,14 +152,32 @@ inline ROISurfaceResult RegisterROISurfaces(const itk::ImageBase<3> * fixed,cons
     const auto matrix=rigid->GetMatrix();double trace=0;for(unsigned a=0;a<3;++a)trace+=matrix[a][a];
     const double degrees=std::acos(std::clamp((trace-1)/2,-1.,1.))*180/std::acos(-1.);double motion=0;
     for(const auto & p:mapped)motion=std::max(motion,p.EuclideanDistanceTo(rigid->TransformPoint(p)));
-    if(motion>settings.maximumMotionMM||degrees>settings.maximumRotationDegrees||best>before+1e-6)Reject("surface motion/rotation bound or distance regression for label "+std::to_string(id));
+    if(motion>settings.maximumMotionMM||degrees>settings.maximumRotationDegrees||best>before+1e-6||best>settings.maximumDistanceMM)Reject("surface motion/rotation bound or distance regression for label "+std::to_string(id));
     for(std::size_t i=0;i<source.size();++i){fitFixed.push_back(source[i]);fitMoving.push_back(rigid->TransformPoint(mapped[i]));}
+    ROIRigidMap piece;piece.label=id;piece.correction=rigid;piece.complete=Compose(rigid,upstream);
+    piece.completeIsRigid=true;
+    for(const auto & p:source){const auto j=SpatialJacobian(piece.complete,p);const auto gram=j.GetVnlMatrix().transpose()*j.GetVnlMatrix();
+      for(unsigned a=0;a<3;++a)for(unsigned b=0;b<3;++b)if(std::abs(gram[a][b]-(a==b?1.:0.))>1e-5)piece.completeIsRigid=false;
+      if(std::abs(vnl_det(j.GetVnlMatrix())-1)>1e-5)piece.completeIsRigid=false;
+    }
+    result.pieces.push_back(piece);
+    // Same count per label: large ROIs must not dominate global alignment.
+    for(std::size_t j=0;j<balanced;++j){const auto i=j*(source.size()-1)/(balanced-1);globalFixed.push_back(source[i]);globalMoving.push_back(piece.complete->TransformPoint(source[i]));}
     result.iterations+=iterations;
-    result.report["labels"].push_back({{"id",id},{"fixed_points",source.size()},{"moving_points",target.size()},
+    result.report["labels"].push_back({{"id",id},{"status","bounded_candidate"},{"map_role","proper rigid correction after upstream"},{"complete_map_is_rigid_on_samples",piece.completeIsRigid},{"complete_map",HistoryTransformIdentity(piece.complete)},{"fixed_points",source.size()},{"moving_points",target.size()},
       {"iterations",iterations},{"nearest_surface_rms_before_mm",before},{"nearest_surface_rms_after_mm",best},
       {"maximum_correction_mm",motion},{"rotation_degrees",degrees},{"rigid_parameters",std::vector<double>(rigid->GetParameters().begin(),rigid->GetParameters().end())},
       {"rigid_fixed_parameters",std::vector<double>(rigid->GetFixedParameters().begin(),rigid->GetFixedParameters().end())}});
   }
+  result.global=LandmarkLinearTransform(globalKind,globalFixed,globalMoving);
+  if(vnl_det(result.global->GetMatrix().GetVnlMatrix())<=0)Reject("improper global anatomical map");
+  double globalError=0,upstreamError=0;
+  for(std::size_t i=0;i<globalFixed.size();++i){globalError+=result.global->TransformPoint(globalFixed[i]).SquaredEuclideanDistanceTo(globalMoving[i]);upstreamError+=upstream->TransformPoint(globalFixed[i]).SquaredEuclideanDistanceTo(globalMoving[i]);}
+  result.report["global"]={{"type",ToString(globalKind)},{"label_balanced",true},{"points_per_label",balanced},
+    {"parameters",std::vector<double>(result.global->GetParameters().begin(),result.global->GetParameters().end())},
+    {"fixed_parameters",std::vector<double>(result.global->GetFixedParameters().begin(),result.global->GetFixedParameters().end())},
+    {"correspondence_rms_mm",std::sqrt(globalError/globalFixed.size())},{"upstream_correspondence_rms_mm",std::sqrt(upstreamError/globalFixed.size())}};
+  if(!spline){result.report["execution"]="CPU ITK contours, per-label rigid ICP and label-balanced global landmark fit";result.report["status"]="candidate";result.report["output"]="complete global anatomical map; QC required";return result;}
   const std::size_t surfaceCount=fitFixed.size();const auto region=fixed->GetLargestPossibleRegion();
   for(unsigned z=0;z<settings.anchorGrid;++z)for(unsigned y=0;y<settings.anchorGrid;++y)for(unsigned x=0;x<settings.anchorGrid;++x){
     const unsigned coordinate[3]={x,y,z};itk::ContinuousIndex<double,3> index;

@@ -105,6 +105,13 @@ class BrowserWorkflow(unittest.TestCase):
           change('[data-stopping-mode="2"]','motion');
           check(config.stages[2].convergence.early_stop,'motion not enabled');
           check(document.querySelector('[data-nested="convergence.motion_mm"]'),'motion threshold absent');
+          change('[data-stopping-mode="2"]','stability');
+          check(document.querySelector('[data-nested="convergence.rules"]').multiple,'rules must be discrete multi-select');
+          check(document.querySelector('[data-nested="convergence.combine"]').tagName==='SELECT','all/any is not a select');
+          check(document.querySelector('[data-nested="convergence.action"]').tagName==='SELECT','stage action is not a select');
+          document.querySelector('[data-index="2"] [data-action="add-retry"]').click();
+          check(config.stages[2].recovery.retries.length===1&&config.registration.budget.enabled,'bounded retry/budget absent');
+          check(document.querySelector('[data-index="2"] [data-nested="recovery.retries.0.optimizer"]').tagName==='SELECT','retry optimizer is not a select');
           change('[data-global="registration.deformation_quality.checkpoint_scope"]','stage_pairs');
           check(config.registration.bidirectional&&config.registration.deformation_quality.rollback,'paired rollback not enabled');
           check(safetyIssues().length===0,'valid stage-pair policy flagged');

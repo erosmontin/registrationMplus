@@ -8,6 +8,7 @@
 // Sampled displacements are never copied onto control points.
 
 #include "mplus/Outputs.h"
+#include "mplus/ExecutionBudget.h"
 #include "mplus/Transforms.h"
 
 #include "itkDisplacementFieldTransform.h"
@@ -171,6 +172,7 @@ inline FitReport FitBSplineDisplacements(BSplineTransform * bspline, const std::
     unsigned int it = 0;
     for (; it < maxIterations && bnorm > 0.0; ++it)
     {
+      CheckExecutionBudget();
       double rr = 0.0;
       for (double v : r)
         rr += v * v;

@@ -5,10 +5,13 @@ namespace mplus {
 struct AnatomicalInitializationSettings {
  // Legacy is the unchanged explicit registration path. Auto is used by calibration.
  std::string strategy="legacy";
+ bool roiSurfaceSeed=false;
+ double seedGridSpacingMM=30;
  unsigned iterations=12,maximumSide=48;
  double minimumDice=.1,maximumASSDMM=10,maximumHD95MM=30,maximumMotionMM=200,maximumRotationDegrees=45;
  void Validate()const{
   if(strategy!="legacy"&&strategy!="auto"&&strategy!="roi"&&strategy!="image")throw std::invalid_argument("initialization strategy: legacy, auto, roi or image required");
+  if(!std::isfinite(seedGridSpacingMM)||seedGridSpacingMM<=0)throw std::invalid_argument("seed_grid_spacing_mm must be positive finite");
   if(iterations>64||maximumSide<8||maximumSide>96)throw std::invalid_argument("initialization requires <=64 iterations and maximum_side 8..96");
   for(double x:{minimumDice,maximumASSDMM,maximumHD95MM,maximumMotionMM,maximumRotationDegrees})if(!std::isfinite(x)||x<0)throw std::invalid_argument("invalid anatomical initialization threshold");
   if(minimumDice>1||maximumRotationDegrees>180||maximumMotionMM<=0)throw std::invalid_argument("invalid anatomical initialization range");
@@ -80,6 +83,12 @@ template<class Image> AnatomicalInitializationResult SelectAnatomicalInitializer
   Registration<Image> registration;registration.SetFixedImage(fixed);registration.SetMovingImage(moving);registration.SetFixedLabels(fixedLabels);registration.SetMovingLabels(movingLabels);registration.SetInitialTransform(result.transform);registration.AddStage(stage);
   try{const auto refined=registration.Run();auto rigid=MakeLinearTransform(TransformKind::Rigid);const auto * part=dynamic_cast<const LinearTransform *>(refined.transform->GetNthTransformConstPointer(0));if(!part)throw std::runtime_error("ROI rigid refinement returned unexpected transform");CopyLinearTransform(part,rigid);assess("roi_distance_rigid",rigid,true);for(const auto & r:refined.reports)result.report["refinement_reports"].push_back({{"stop",r.stopCondition},{"evaluations",r.evaluations},{"seconds",r.seconds},{"execution",r.execution}});}
   catch(const itk::ExceptionObject & e){result.report["refinement_error"]=e.GetDescription();}
+ }
+ if(settings.roiSurfaceSeed){
+  try{ROISurfaceSettings surface;const auto pieces=RegisterROISurfaces(fixed,moving,fixedLabels,movingLabels,result.transform,nullptr,surface);
+    result.report["per_roi_rigid"]=pieces.report;assess("roi_surfaces_global",pieces.global,true);}
+  catch(const BudgetExhausted &){throw;}
+  catch(const std::runtime_error & e){if(std::string(e.what()).find("ROI surface rejected:")!=0)throw;result.report["surface_fallback_reason"]=e.what();}
  }
  if(!anatomical)result.report["fallback_reason"]=std::isfinite(best)?"ROI candidates did not improve an acceptable image reference":"no ROI candidate passed initialization overlap/surface/motion checks";
  result.report["acceptable_on_screening_grid"]=std::isfinite(best);return finish();

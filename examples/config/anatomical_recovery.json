@@ -1,0 +1,33 @@
+{
+  "schema": "mplus.config",
+  "version": 1,
+  "backend": "cpu",
+  "threads": 4,
+  "inputs": {
+    "fixed": "fixed.nii.gz", "moving": "moving.nii.gz",
+    "fixed_labels": "fixed_roi.nii.gz", "moving_labels": "moving_roi.nii.gz"
+  },
+  "outputs": {"transform": "result/transform.h5", "image": "result/registered.nii.gz"},
+  "registration": {
+    "initialization": {"strategy": "auto", "roi_surface_seed": true, "seed_grid_spacing_mm": 30},
+    "budget": {"enabled": true, "maximum_attempts": 12, "maximum_evaluations": 3000, "maximum_seconds": 1200},
+    "deformation_quality": {
+      "enabled": true, "reject": true, "rollback": true,
+      "continue_after_rejection": true, "reject_optimizer_failures": true,
+      "minimum_jacobian": 0.1, "maximum_fold_fraction": 0,
+      "tissues": {"1": {"minimum_dice": 0.1}, "2": {"minimum_dice": 0.1}}
+    }
+  },
+  "stages": [
+    {"name": "global_similarity", "transform": "similarity", "linear_handoff": "compose",
+     "levels": [{"shrink": 4, "smoothing_mm": 2}, {"shrink": 2, "smoothing_mm": 1}],
+     "optimizer": {"type": "rsgd", "iterations": 40}},
+    {"name": "image_bspline_30mm", "transform": "bspline", "initializer": "approximate",
+     "grid": {"geometry": "exact_spacing", "spacing_mm": 30, "border_knots": 1},
+     "metric": {"mi": {"weight": 1, "sampling": 0.2}},
+     "regularization": {"bending": 0.05},
+     "optimizer": {"type": "lbfgsb", "iterations": 30, "evaluations": 90},
+     "convergence": {"enabled": true, "early_stop": false, "rules": ["motion", "objective"], "combine": "all", "window": 5},
+     "recovery": {"retries": [{"sampling": 0.4}, {"sampling": 0.8, "step_scale": 0.5, "optimizer": "rsgd"}]}}
+  ]
+}

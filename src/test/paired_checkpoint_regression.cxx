@@ -28,18 +28,32 @@ int main(){try{
   settings.quality.minimumMappedFraction=.9;
   // Only the second backward attempt should fail coverage. Both maps roll back.
   settings.backwardStages={backFirst,bounded("bad_backward",5),bounded("after_rejection",0)};
-  const auto result=run(settings,{first,bounded("bad_backward",.15),bounded("after_rejection",0)});
-  Require(result.quality.size()==8,"paired checkpoint history missing");
+  settings.budget.enabled=true;settings.budget.maximumAttempts=8;
+  mplus::RetrySettings retry;retry.sampling=1;
+  auto bad=bounded("bad_backward",.15);bad.retries={retry};settings.backwardStages[1].retries={retry};
+  const auto result=run(settings,{first,bad,bounded("after_rejection",0)});
+  Require(result.attempts.size()==4&&!result.attempts[1]["accepted"].get<bool>()&&!result.attempts[2]["accepted"].get<bool>(),"bounded retries/attempt decisions missing");
+  Require(result.executionBudget["attempts"]==4,"attempt accounting lost across directions/retries");
+  Require(result.quality.size()==10,"paired checkpoint history missing");
   Require(result.quality[4].accepted&&!result.quality[5].accepted,"backward-only rejection not exercised");
   Require(result.returnedQuality.size()==2&&result.returnedQuality[0].checkpoint=="stage_pair_2:after_rejection","later pair not returned");
   Require(result.fallbacks.size()==1,"paired rollback reason missing");
-  Require(result.reports.size()==3&&result.backwardReports.size()==3,"directional reports lost");
+  Require(result.reports.size()==4&&result.backwardReports.size()==4,"directional reports lost");
   Require(result.reports[1].checkpointRejected&&result.backwardReports[1].checkpointRejected,"both rejected attempts must be marked");
   for(const auto & p:mplus::ConvergenceProbes(image.GetPointer(),27)){
     Require(result.transform->TransformPoint(p).EuclideanDistanceTo(reference.transform->TransformPoint(p))<1e-10,"forward checkpoint not restored");
     Require(result.backward->TransformPoint(p).EuclideanDistanceTo(reference.backward->TransformPoint(p))<1e-10,"backward checkpoint was replaced by inverse forward");
   }
-  auto config=mplus::ParseConfig({{"stages",{mplus::StageJson(first)}},{"backward_stages",{mplus::StageJson(backFirst)}},
+  auto exhaustedSettings=settings;exhaustedSettings.budget.maximumAttempts=1;
+  const auto exhausted=run(exhaustedSettings,{first,bad,bounded("after_rejection",0)});
+  Require(exhausted.executionBudget["exhausted"]==true&&exhausted.attempts.size()==2,"global attempt exhaustion not explicit");
+  for(const auto & p:mplus::ConvergenceProbes(image.GetPointer(),27)){
+    Require(exhausted.transform->TransformPoint(p).EuclideanDistanceTo(reference.transform->TransformPoint(p))<1e-10,"budget exhaustion lost accepted forward");
+    Require(exhausted.backward->TransformPoint(p).EuclideanDistanceTo(reference.backward->TransformPoint(p))<1e-10,"budget exhaustion lost accepted backward");
+  }
+  auto firstJson=mplus::StageJson(first),backJson=mplus::StageJson(backFirst);
+  firstJson["optimizer"]["bounds_mm"]={.09,.11};backJson["optimizer"]["bounds_mm"]={.19,.21};
+  auto config=mplus::ParseConfig({{"stages",{firstJson}},{"backward_stages",{backJson}},
     {"registration",{{"bidirectional",true},{"deformation_quality",mplus::QualityJson(settings.quality)}}}});
   mplus::ResolveConfig(config);Require(config.registration.quality.checkpointScope=="stage_pairs","scope roundtrip");
   const auto reject=[&](mplus::Config c){try{mplus::ResolveConfig(c);}catch(const std::exception &){return true;}return false;};

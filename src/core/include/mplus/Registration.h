@@ -10,6 +10,8 @@
 #include "mplus/DebugSnapshots.h"
 #include "mplus/Convergence.h"
 #include "mplus/ImageChannels.h"
+#include "mplus/DeformationQuality.h"
+#include <optional>
 
 #include "itkMplus.h"
 
@@ -126,6 +128,15 @@ struct SVFSettings
       throw std::invalid_argument("svf: invalid squaring_steps/padding_mm/minimum_jacobian/inverse_tolerance_mm");
   }
 };
+struct RetrySettings
+{
+  double sampling=0,stepScale=1,gridSpacingMM=0,bending=-1,rigidity=-1;
+  std::string optimizer;
+  void Validate()const{
+    if(!std::isfinite(sampling)||sampling<0||sampling>1||!std::isfinite(stepScale)||stepScale<=0||!std::isfinite(gridSpacingMM)||gridSpacingMM<0||!std::isfinite(bending)||(bending<0&&bending!=-1)||!std::isfinite(rigidity)||(rigidity<0&&rigidity!=-1))
+      throw std::invalid_argument("invalid recovery sampling/step/grid/regularization settings");
+  }
+};
 struct Stage
 {
   std::string name;
@@ -139,6 +150,9 @@ struct Stage
   SVFSettings svf;
   RegularizationSettings regularization;
   ConvergenceSettings convergence;
+  std::optional<DeformationQualitySettings> qualityOverride;
+  bool requiredROIs=false;
+  std::vector<RetrySettings> retries;
   // Full linear initialization is used only without an upstream map. Scale-only
   // stages also use this setting to choose their fixed-space scaling centre.
   Initializer initializer = Initializer::Moments;
@@ -149,14 +163,39 @@ struct Stage
   double defaultPixelValue = 0.0;
 };
 
-inline HistoryJson HistoryStageMetadata(const Stage & stage){if(stage.method=="roi_surface")return {{"family","bspline"},{"method","roi_surface"},{"execution","CPU"},{"optimizer","per-label rigid ICP and B-spline coefficient fit"}};HistoryJson j={{"family",ToString(stage.kind)},{"linear_handoff",stage.linearHandoff},{"optimizer",stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?(stage.bspline.type==NonrigidOptimizer::LBFGSB?"lbfgsb":stage.bspline.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd"):(LinearOptimizerName(stage.linear.type))},{"derivative_mode",Name(stage.metric.GetDerivativeComposition())},{"sampling_seed",stage.metric.seed},{"threads",stage.metric.threads},{"regularization",{{"bending",stage.regularization.bending},{"rigidity",stage.regularization.rigidity}}}};for(const auto & term:std::vector<std::pair<std::string,MetricTerm>>{{"mi",stage.metric.mi},{"nmi",stage.metric.nmi},{"ngf",stage.metric.ngf},{"mse",stage.metric.mse},{"nc",stage.metric.nc},{"gd",stage.metric.gd}})if(term.second.weight||term.second.derivative)j["configured_weights"][term.first]={{"value",term.second.weight},{"derivative",term.second.derivative}};for(const auto & term:stage.metric.physical)j["configured_weights"][term.kind]={{"value",term.weight},{"derivative",term.derivative}};return j;}
+inline HistoryJson HistoryStageMetadata(const Stage & stage){if(stage.method=="roi_surface")return {{"family",ToString(stage.kind)},{"method","roi_surface"},{"execution","CPU"},{"optimizer","per-label rigid ICP and B-spline coefficient fit"}};HistoryJson j={{"family",ToString(stage.kind)},{"linear_handoff",stage.linearHandoff},{"optimizer",stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?(stage.bspline.type==NonrigidOptimizer::LBFGSB?"lbfgsb":stage.bspline.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd"):(LinearOptimizerName(stage.linear.type))},{"derivative_mode",Name(stage.metric.GetDerivativeComposition())},{"sampling_seed",stage.metric.seed},{"threads",stage.metric.threads},{"regularization",{{"bending",stage.regularization.bending},{"rigidity",stage.regularization.rigidity}}}};for(const auto & term:std::vector<std::pair<std::string,MetricTerm>>{{"mi",stage.metric.mi},{"nmi",stage.metric.nmi},{"ngf",stage.metric.ngf},{"mse",stage.metric.mse},{"nc",stage.metric.nc},{"gd",stage.metric.gd}})if(term.second.weight||term.second.derivative)j["configured_weights"][term.first]={{"value",term.second.weight},{"derivative",term.second.derivative}};for(const auto & term:stage.metric.physical)j["configured_weights"][term.kind]={{"value",term.weight},{"derivative",term.derivative}};return j;}
+
+inline Stage RetryStage(const Stage & original,const RetrySettings & retry)
+{
+  retry.Validate();Stage stage=original;stage.retries.clear();
+  const bool nonlinear=stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF;
+  if(stage.method!="image")throw std::invalid_argument("recovery alternatives currently require image stages");
+  if(retry.sampling){for(auto * t:{&stage.metric.mi,&stage.metric.nmi,&stage.metric.mse,&stage.metric.ngf,&stage.metric.nc,&stage.metric.gd})if(t->weight||t->derivative){if(retry.sampling<t->sampling)throw std::invalid_argument("recovery sampling must not reduce active sampling");t->sampling=retry.sampling;}
+    if(stage.metric.label.kappa||stage.metric.label.kappaDerivative){if(stage.metric.label.sampling>1||retry.sampling<stage.metric.label.sampling)throw std::invalid_argument("recovery cannot reduce/convert absolute label sampling");stage.metric.label.sampling=retry.sampling;}
+    for(auto & term:stage.metric.physical)if(term.Enabled()&&term.kind!="landmark"){if(retry.sampling<term.sampling)throw std::invalid_argument("recovery cannot reduce physical sampling");term.sampling=retry.sampling;}}
+  if(retry.gridSpacingMM){if(!nonlinear)throw std::invalid_argument("retry grid requires nonlinear stage");stage.bspline.gridSpacingMM=retry.gridSpacingMM;stage.bsplineInit=BSplineInit::Approximate;}
+  if(retry.bending>=0||retry.rigidity>=0){if(!nonlinear)throw std::invalid_argument("retry priors require nonlinear stage");if(retry.bending>=0)stage.regularization.bending=retry.bending;if(retry.rigidity>=0)stage.regularization.rigidity=retry.rigidity;}
+  stage.linear.maximumStep*=retry.stepScale;stage.linear.defaultStepLength*=retry.stepScale;stage.linear.learningRate*=retry.stepScale;
+  stage.bspline.maximumStep*=retry.stepScale;stage.bspline.defaultStepLength*=retry.stepScale;
+  if(!retry.optimizer.empty()){
+    bool found=false;
+    if(nonlinear){for(auto v:{NonrigidOptimizer::LBFGSB,NonrigidOptimizer::LBFGS,NonrigidOptimizer::RSGD})if(retry.optimizer==(v==NonrigidOptimizer::LBFGSB?"lbfgsb":v==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd")){stage.bspline.type=v;found=true;}}
+    else for(auto v:{LinearOptimizer::RSGD,LinearOptimizer::LBFGS,LinearOptimizer::ConjugateGradient})if(retry.optimizer==LinearOptimizerName(v)){stage.linear.type=v;found=true;}
+    if(found&&!nonlinear&&stage.linear.type!=LinearOptimizer::RSGD)stage.linear.scales=ParameterScales::PhysicalShift;
+    if(!found)throw std::invalid_argument("retry optimizer must be an existing supported rsgd/lbfgs/conjugate_gradient linear or lbfgsb/lbfgs/rsgd nonrigid adapter");
+  }
+  return stage;
+}
 
 inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
 {
+ if(stage.retries.size()>4)throw std::invalid_argument("at most four declared recovery alternatives per stage");
+ if(stage.qualityOverride)stage.qualityOverride->Validate();
+ for(const auto & retry:stage.retries)ValidateOptimizerCompatibility(RetryStage(stage,retry),joint);
  if(stage.method!="image"&&stage.method!="roi_surface")throw std::invalid_argument("stage.method must be image or roi_surface");
  if(stage.method=="roi_surface"){
    stage.roiSurface.Validate();
-   if(stage.kind!=TransformKind::BSpline||joint)throw std::invalid_argument("roi_surface requires an independent B-spline stage");
+   if((stage.kind!=TransformKind::BSpline&&stage.kind!=TransformKind::Rigid&&stage.kind!=TransformKind::Similarity)||joint)throw std::invalid_argument("roi_surface requires an independent rigid, similarity or B-spline stage");
    if(stage.regularization.Enabled()||stage.convergence.enabled||!stage.metric.backends.empty()||stage.metric.cuda)
      throw std::invalid_argument("roi_surface uses CPU surface ICP and coefficient fitting; image regularization, convergence and CUDA placement do not apply");
    return;
@@ -256,8 +295,10 @@ public:
   void SetRegularizationLabels(const BSplineRegularizer::LabelImage * image) { m_RegularizationLabels = image; }
   void SetChannels(const std::vector<ImageChannel> & channels){m_Channels=channels;for(auto & c:m_Channels)c.Load();}
   const std::vector<ImageChannel> & GetChannels() const {return m_Channels;}
+  void SetManagedStagePolicy(bool value){m_ManagedStagePolicy=value;}
   void SetDebugObserver(DebugObserver observer) { m_DebugObserver=std::move(observer); }
   DebugObserver GetDebugObserver() const {return m_DebugObserver;}
+  void SetStages(const std::vector<Stage> & stages){m_Stages=stages;}
   void AddStage(const Stage & stage) { m_Stages.push_back(stage); }
   const std::vector<Stage> & GetStages() const { return m_Stages; }
 
@@ -268,6 +309,7 @@ public:
     if (m_Stages.empty())
       throw std::invalid_argument("Registration: no stages");
 
+    for(const auto & stage:m_Stages)if(!m_ManagedStagePolicy&&(stage.qualityOverride||!stage.retries.empty()||(stage.convergence.earlyStop&&stage.convergence.action=="retry")))throw std::invalid_argument("quality/recovery/retry actions require PairRegistration");
     for(const auto & stage:m_Stages)if(stage.kind==TransformKind::SVF)throw std::invalid_argument("SVF stages require PairRegistration");
     Result result;
     m_FixedLevels.clear();
@@ -299,6 +341,7 @@ public:
       else
         RunLinearStage(stage, result);
       if(m_DebugObserver)m_DebugObserver(Upstream(result,true),stage.name,0,0,NAN,"stage_end",HistoryStageMetadata(stage));
+      if(!result.reports.empty()&&result.reports.back().convergence.value("early_stop_requested",false)&&result.reports.back().convergence.value("action",std::string())=="terminate")break;
     }
 
     result.transform = Upstream(result, true);
@@ -308,6 +351,7 @@ public:
   }
 
 private:
+  static bool EndStageAfterPolicy(const Result & result){if(result.reports.empty())return false;const auto & c=result.reports.back().convergence;return c.value("early_stop_requested",false)&&c.value("action",std::string("advance_level"))!="advance_level";}
   using RegistrationType = itk::ImageRegistrationMethod<ImageType, ImageType>;
   using InterpolatorType = itk::LinearInterpolateImageFunction<ImageType, double>;
 
@@ -464,6 +508,11 @@ private:
     registration->SetInitialTransformParameters(transform->GetParameters());
 
     ConvergenceMonitor monitor(stage.convergence);
+    metric->cacheAcceptedGradient=stage.convergence.enabled;
+    ROIQualityCache roiCache;
+    std::map<short,TissueQualityCriteria> observedTissues;for(short id:stage.convergence.roiLabels)observedTissues[id]={};
+    if(stage.convergence.earlyStop&&std::find(stage.convergence.rules.begin(),stage.convergence.rules.end(),"roi")!=stage.convergence.rules.end()&&(!m_FixedLabels||!m_MovingLabels))throw std::invalid_argument("ROI stopping requires paired label images");
+    double roiSeconds=0;unsigned roiObservations=0;
     const auto snapshot=[&](const auto & parameters,double value,unsigned iteration,const std::string & event){
       if(!m_DebugObserver)return;
       auto part=transform->Clone();part->SetParameters(parameters);TransformType::Pointer total=part;
@@ -479,7 +528,15 @@ private:
     if(m_DebugObserver)snapshot(transform->GetParameters(),std::numeric_limits<double>::quiet_NaN(),0,"level");
     if(m_DebugObserver||stage.convergence.enabled){observer=AcceptedDebugObserver::New();observer->callback=[&](const auto & p,double v,unsigned i){
       HistoryJson diagnostics=HistoryJson::object();if(stage.convergence.enabled&&stage.metric.diagnostics)HistoryMetricMetadata(metric.GetPointer(),p,diagnostics);
-      if(stage.convergence.enabled&&monitor.Observe(mapped(p),v,i,diagnostics)){
+      HistoryJson roi=HistoryJson::object();
+      if(stage.convergence.enabled&&stage.convergence.roiEvery&&i%stage.convergence.roiEvery==0&&m_FixedLabels&&m_MovingLabels){
+        CheckExecutionBudget();const auto begin=std::chrono::steady_clock::now();
+        auto part=transform->Clone();part->SetParameters(p);TransformType::Pointer total=part;
+        if(stage.kind==TransformKind::BSpline){auto upstream=Upstream(result,true);if(upstream->GetNumberOfTransforms())total=Compose(upstream,part);}
+        for(const auto & item:EvaluateROIs(total,fixed,m_FixedLabels,m_MovingLabels,observedTissues,&roiCache))roi[std::to_string(item.first)]={{"defined",item.second.defined},{"dice",item.second.dice},{"assd_mm",item.second.assdMM},{"hd95_mm",item.second.hd95MM}};
+        roiSeconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();++roiObservations;CheckExecutionBudget();
+      }
+      if(stage.convergence.enabled&&monitor.Observe(mapped(p),v,i,diagnostics,metric->CachedScaledGradient(p,optimizer->GetScales()),NAN,roi)){
         if constexpr(std::is_same_v<TOptimizer,itk::LBFGSBOptimizer>){optimizer->SetMaximumNumberOfIterations(0);stoppedByMotion=true;}
         else if constexpr(std::is_same_v<TOptimizer,itk::RegularStepGradientDescentOptimizer>){optimizer->StopOptimization();stoppedByMotion=true;}
       }
@@ -520,8 +577,8 @@ private:
     if constexpr(std::is_same_v<TOptimizer,ReportedAmoebaOptimizer>)report.iterationCountAvailable=false;
     if constexpr(std::is_base_of_v<itk::SingleValuedNonLinearVnlOptimizer,TOptimizer>)report.objectiveAtReturnedParameters=optimizer->GetCachedCurrentPosition()==last&&optimizer->GetCachedValue()==report.value;
     report.stopCondition = optimizer->GetStopConditionDescription();
-    if(stoppedByMotion)report.stopCondition+="; optional physical-motion early stop (not anatomical acceptance or objective convergence)";
-    if(stage.convergence.enabled){constexpr bool supported=std::is_same_v<TOptimizer,itk::LBFGSBOptimizer>||std::is_same_v<TOptimizer,itk::RegularStepGradientDescentOptimizer>;report.convergence=monitor.Report(supported?"accepted iterations":"level boundaries only; native accepted iterations unavailable");}
+    if(stoppedByMotion)report.stopCondition+="; optional physical-motion early stop / stability policy: "+stage.convergence.action+" (not anatomical acceptance or objective convergence)";
+    if(stage.convergence.enabled){constexpr bool supported=std::is_same_v<TOptimizer,itk::LBFGSBOptimizer>||std::is_same_v<TOptimizer,itk::RegularStepGradientDescentOptimizer>;report.convergence=monitor.Report(supported?"accepted iterations":"level boundaries only; native accepted iterations unavailable");report.convergence["roi_observations"]=roiObservations;report.convergence["roi_seconds"]=roiSeconds;}
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     report.execution=metric->GetExecutionDescription();report.sampling=metric->GetFixedSamplingDescription();
     if(stage.regularization.Enabled()) report.execution+="; "+metric->regularizer.ExecutionDescription();
@@ -576,9 +633,10 @@ private:
                           ? PhysicalShiftScales(transform.GetPointer(), m_Fixed.GetPointer(), lineSearch ? 1 : 2)
                           : LinearScales(linear, s.translationScale);
     const auto runLevels = [&](auto * optimizer) {
-      for (unsigned int l = 0; l < stage.levels.size(); ++l)
-        RunLevel(stage, l, transform.GetPointer(), optimizer, m_Moving.GetPointer(), m_MovingLabels.GetPointer(),
-                 result);
+      for (unsigned int l = 0; l < stage.levels.size(); ++l){
+        RunLevel(stage, l, transform.GetPointer(), optimizer, m_Moving.GetPointer(), m_MovingLabels.GetPointer(),result);
+        if(EndStageAfterPolicy(result))break;
+      }
     };
     if(s.type==LinearOptimizer::GradientDescent){auto o=itk::GradientDescentOptimizer::New();o->MinimizeOn();o->SetScales(scales);o->SetLearningRate(s.learningRate);o->SetNumberOfIterations(s.iterations);runLevels(o.GetPointer());}
     else if(s.type==LinearOptimizer::Amoeba){auto o=ReportedAmoebaOptimizer::New();o->MinimizeOn();o->SetScales(scales);o->SetMaximumNumberOfIterations(s.iterations);o->SetParametersConvergenceTolerance(s.parameterTolerance);o->SetFunctionConvergenceTolerance(s.valueTolerance);itk::Array<double> delta(transform->GetNumberOfParameters());for(unsigned i=0;i<delta.Size();++i)delta[i]=s.simplexDelta;o->SetInitialSimplexDelta(delta,false);o->SetOptimizeWithRestarts(false);runLevels(o.GetPointer());}
@@ -627,13 +685,15 @@ private:
     double coefficients=1;
     for(unsigned a=0;a<3;++a)coefficients*=std::ceil((m_Fixed->GetSpacing()[a]*(m_Fixed->GetLargestPossibleRegion().GetSize()[a]-1)+2*b.marginMM)/b.gridSpacingMM)+2*b.borderKnots+8;
     if(!std::isfinite(coefficients)||coefficients>100000)throw std::invalid_argument("roi_surface: grid exceeds conservative 100000-control-point limit; use a coarser grid");
-    auto spline=MakeBSplineTransform(m_Fixed.GetPointer(),b.gridSpacingMM,b.borderKnots,b.marginMM,b.geometry);
-    const auto surface=RegisterROISurfaces(m_Fixed,m_Moving,m_FixedLabels,m_MovingLabels,Upstream(result,true),spline,stage.roiSurface);
+    BSplineTransform::Pointer spline;if(stage.kind==TransformKind::BSpline)spline=MakeBSplineTransform(m_Fixed.GetPointer(),b.gridSpacingMM,b.borderKnots,b.marginMM,b.geometry);
+    else if(!result.bsplines.empty()||result.deformation)throw std::invalid_argument("global anatomical linear stage cannot follow deformation");
+    const auto surface=RegisterROISurfaces(m_Fixed,m_Moving,m_FixedLabels,m_MovingLabels,Upstream(result,true),spline,stage.roiSurface,stage.kind==TransformKind::Similarity?TransformKind::Similarity:TransformKind::Rigid);
     LevelReport report;report.stage=stage.name;report.spacing=m_Fixed->GetSpacing();report.size=m_Fixed->GetLargestPossibleRegion().GetSize();
-    report.iterations=surface.iterations;report.value=NAN;report.execution="CPU roi_surface (ITK contours/k-d trees/rigid landmark solver; native B-spline coefficient fit)";
-    report.stopCondition=surface.skipped?"ROI surface skipped: "+surface.report.value("reason",std::string()):"ROI surface: bounded ICP and B-spline fit completed; inspect QC acceptance";
+    report.iterations=surface.iterations;report.value=NAN;report.execution=stage.kind==TransformKind::BSpline?"CPU roi_surface (ITK contours/k-d trees/rigid landmark solver; native B-spline coefficient fit)":"CPU roi_surface (per-label ICP; label-balanced global landmark fit)";
+    report.stopCondition=surface.skipped?"ROI surface skipped: "+surface.report.value("reason",std::string()):"ROI surface: bounded ICP and "+std::string(stage.kind==TransformKind::BSpline?"B-spline":"global landmark")+" fit completed; inspect QC acceptance";
     report.roiSurface=surface.report;report.seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
-    if(!surface.skipped){
+    if(!surface.skipped&&stage.kind!=TransformKind::BSpline){result.linear=surface.global;}
+    else if(!surface.skipped){
       report.meshSize=spline->GetTransformDomainMeshSize();report.coefficientSize=spline->GetCoefficientImages()[0]->GetLargestPossibleRegion().GetSize();
       for(unsigned a=0;a<3;++a)report.knotSpacingMM[a]=spline->GetTransformDomainPhysicalDimensions()[a]/report.meshSize[a];
       result.linear=nullptr;result.deformation=nullptr;result.bsplines.clear();result.bsplines.push_back(surface.transform);
@@ -694,7 +754,7 @@ private:
     }
 
     NativeOptimizer driver(b,n);
-    driver.Visit([&](auto * optimizer){for(unsigned l=0;l<stage.levels.size();++l)RunLevel(stage,l,transform.GetPointer(),optimizer,moving.GetPointer(),movingLabels.GetPointer(),result);});
+    driver.Visit([&](auto * optimizer){for(unsigned l=0;l<stage.levels.size();++l){RunLevel(stage,l,transform.GetPointer(),optimizer,moving.GetPointer(),movingLabels.GetPointer(),result);if(EndStageAfterPolicy(result))break;}});
     result.bsplines.push_back(transform);
   }
 
@@ -708,6 +768,7 @@ private:
   std::vector<PointType> m_FixedLandmarks, m_MovingLandmarks;
   std::vector<Stage> m_Stages;
   DebugObserver m_DebugObserver;
+  bool m_ManagedStagePolicy=false;
   std::vector<ImageChannel> m_Channels;
   mutable std::map<LevelKey, typename ImageType::ConstPointer> m_FixedLevels;
   mutable std::map<LevelKey, typename LabelImageType::ConstPointer> m_FixedLevelLabels;

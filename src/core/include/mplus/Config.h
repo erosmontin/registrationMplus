@@ -609,7 +609,31 @@ inline std::vector<Stage> PresetStages(const std::string & preset)
   return stages;
 }
 
-inline Stage ParseStage(const Json & json, const std::string & path)
+inline DeformationQualitySettings ParseQuality(const Json & value,const std::string & path,DeformationQualitySettings s={})
+{
+  detail::Object q(value,path);
+      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("rollback",s.rollback);q.Get("checkpoint_scope",s.checkpointScope);q.Get("reject_optimizer_failures",s.rejectOptimizerFailures);q.Get("preserve_roi_quality",s.preserveROIQuality);q.Get("continue_after_rejection",s.continueAfterRejection);q.Get("roi_quality_tolerance",s.roiQualityTolerance);q.Get("spacing_mm",s.spacingMM);
+      if(q.Has("tissues"))
+      {
+        const auto & entries=q.At("tissues");if(!entries.is_object())throw ConfigError("quality tissues must be an object");s.tissues.clear();
+        for(const auto & entry:entries.items())
+        {
+          std::size_t used=0;int label=0;try{label=std::stoi(entry.key(),&used);}catch(...){throw ConfigError("quality tissue label must be an integer");}
+          if(used!=entry.key().size()||label==0||label<std::numeric_limits<short>::min()||label>std::numeric_limits<short>::max())throw ConfigError("quality tissue label outside nonzero short range");
+          detail::Object t(entry.value(),q.Path("tissues")+"."+entry.key());auto & c=s.tissues[short(label)];
+          t.Get("minimum_dice",c.minimumDice);t.Get("maximum_hd95_mm",c.maximumHD95MM);t.Get("maximum_assd_mm",c.maximumASSDMM);
+          t.Get("minimum_volume_ratio",c.minimumVolumeRatio);t.Get("maximum_volume_ratio",c.maximumVolumeRatio);t.Get("maximum_shape_change",c.maximumShapeChange);
+          t.Get("minimum_jacobian",c.minimumJacobian);t.Get("maximum_fold_fraction",c.maximumFoldFraction);t.Get("maximum_mean_strain",c.maximumMeanStrain);t.Finish();
+        }
+      }
+      q.Get("jacobian_step_mm",s.jacobianStepMM);q.Get("maximum_fold_fraction",s.maximumFoldFraction);q.Get("minimum_jacobian",s.minimumJacobian);q.Get("maximum_mean_strain",s.maximumMeanStrain);q.Get("minimum_mapped_fraction",s.minimumMappedFraction);
+      q.Get("bone_jacobian_floor",s.boneJacobianFloor);q.Get("maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction);
+      q.Get("maximum_bone_mean_strain",s.maximumBoneMeanStrain);q.Get("bone_labels",s.boneLabels);q.Finish();s.Validate();
+  return s;
+}
+inline Json QualityJson(const DeformationQualitySettings & s);
+
+inline Stage ParseStage(const Json & json, const std::string & path,const DeformationQualitySettings & inheritedQuality={})
 {
   detail::Object o(json, path);
   std::string transform;
@@ -619,10 +643,20 @@ inline Stage ParseStage(const Json & json, const std::string & path)
   Stage s = DefaultStage(detail::OneOf(o.Path("transform"), transform, detail::TransformNames()));
   o.Get("name", s.name);
   o.Get("method",s.method);
+  o.Get("required_rois",s.requiredROIs);
+  if(o.Has("quality"))s.qualityOverride=ParseQuality(o.At("quality"),o.Path("quality"),inheritedQuality);
+  if(o.Has("recovery")){
+    detail::Object policy(o.At("recovery"),o.Path("recovery"));
+    if(policy.Has("retries")){const auto & list=policy.At("retries");if(!list.is_array()||list.size()>4)throw ConfigError("recovery.retries must be an array with at most four alternatives");
+      for(const auto & entry:list){detail::Object v(entry,"recovery.retries[]");RetrySettings retry;
+        v.Get("sampling",retry.sampling);v.Get("step_scale",retry.stepScale);v.Get("grid_spacing_mm",retry.gridSpacingMM);v.Get("bending",retry.bending);v.Get("rigidity",retry.rigidity);v.Get("optimizer",retry.optimizer);v.Finish();retry.Validate();s.retries.push_back(retry);}}
+    policy.Finish();
+  }
   if(s.method=="roi_surface"){
     s.bspline.gridSpacingMM=30;s.bspline.borderKnots=1;s.bspline.geometry=BSplineGridGeometry::ExactSpacing;
     s.bsplineInit=BSplineInit::Approximate;s.levels={{1,0}};
     if(o.Has("grid")){
+      if(s.kind!=TransformKind::BSpline)throw ConfigError("roi_surface grid only applies to B-spline output");
       detail::Object g(o.At("grid"),o.Path("grid"));
       if(g.Has("border_knots")){const auto & value=g.At("border_knots");if(!(value.is_number_integer()||value.is_number_unsigned())||value.get<double>()<0||value.get<double>()>8)throw ConfigError(g.Path("border_knots")+": expected integer in 0..8");}
       g.Get("spacing_mm",s.bspline.gridSpacingMM);g.Get("border_knots",s.bspline.borderKnots);g.Get("margin_mm",s.bspline.marginMM);
@@ -740,7 +774,11 @@ inline Stage ParseStage(const Json & json, const std::string & path)
     s.svf.Validate();
     if(s.bsplineInit!=BSplineInit::Residual)throw ConfigError("SVF supports residual initializer only");
   }
-  if(o.Has("convergence")){detail::Object c(o.At("convergence"),o.Path("convergence"));auto & v=s.convergence;c.Get("enabled",v.enabled);c.Get("early_stop",v.earlyStop);c.Get("minimum_iterations",v.minimumIterations);c.Get("patience",v.patience);c.Get("maximum_records",v.maximumRecords);c.Get("probes",v.probes);c.Get("motion_mm",v.motionMM);c.Finish();v.Validate();}
+  if(o.Has("convergence")){detail::Object c(o.At("convergence"),o.Path("convergence"));auto & v=s.convergence;c.Get("enabled",v.enabled);c.Get("early_stop",v.earlyStop);c.Get("minimum_iterations",v.minimumIterations);c.Get("patience",v.patience);c.Get("maximum_records",v.maximumRecords);c.Get("probes",v.probes);c.Get("motion_mm",v.motionMM);
+    for(const auto * key:{"window","roi_every","minimum_iterations","patience","maximum_records","probes"})if(c.Has(key)){const auto & n=c.At(key);if(!(n.is_number_integer()||n.is_number_unsigned())||n.get<double>()<0||n.get<double>()>10000)throw ConfigError("convergence counts must be bounded nonnegative integers");}
+    c.Get("window",v.window);c.Get("roi_every",v.roiEvery);c.Get("objective_relative",v.objectiveRelative);c.Get("gradient_tolerance",v.gradientTolerance);c.Get("reversal_cosine",v.reversalCosine);c.Get("minimum_seconds",v.minimumSeconds);c.Get("window_seconds",v.windowSeconds);c.Get("dice_tolerance",v.diceTolerance);c.Get("surface_tolerance_mm",v.surfaceToleranceMM);c.Get("rules",v.rules);c.Get("combine",v.combine);c.Get("action",v.action);
+    if(c.Has("roi_labels")){const auto & ids=c.At("roi_labels");if(!ids.is_array())throw ConfigError("roi_labels must be positive int16 IDs");for(const auto & id:ids){if(!(id.is_number_integer()||id.is_number_unsigned())||id.get<double>()<1||id.get<double>()>32767)throw ConfigError("roi_labels must be positive int16 IDs");v.roiLabels.push_back(id.get<short>());}}
+    c.Finish();v.Validate();}
   detail::ReadMetric(o, s.metric);
   detail::ReadOptimizer(o, s);
   const bool nonrigid=s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF;
@@ -758,9 +796,12 @@ inline Stage ParseStage(const Json & json, const std::string & path)
 inline Json StageJson(const Stage & s)
 {
   Json j{ { "name", s.name }, { "transform", ToString(s.kind) } };
+  if(s.requiredROIs)j["required_rois"]=true;
+  if(s.qualityOverride)j["quality"]=QualityJson(*s.qualityOverride);
+  if(!s.retries.empty()){j["recovery"]["retries"]=Json::array();for(const auto & v:s.retries)j["recovery"]["retries"].push_back({{"sampling",v.sampling},{"step_scale",v.stepScale},{"grid_spacing_mm",v.gridSpacingMM},{"bending",v.bending},{"rigidity",v.rigidity},{"optimizer",v.optimizer}});}
   if(s.method=="roi_surface"){
     j["method"]=s.method;const auto & v=s.roiSurface;
-    j["grid"]={{"spacing_mm",s.bspline.gridSpacingMM},{"border_knots",s.bspline.borderKnots},{"margin_mm",s.bspline.marginMM},{"geometry",s.bspline.geometry==BSplineGridGeometry::Legacy?"legacy":"exact_spacing"}};
+    if(s.kind==TransformKind::BSpline)j["grid"]={{"spacing_mm",s.bspline.gridSpacingMM},{"border_knots",s.bspline.borderKnots},{"margin_mm",s.bspline.marginMM},{"geometry",s.bspline.geometry==BSplineGridGeometry::Legacy?"legacy":"exact_spacing"}};
     j["roi_surface"]={{"labels",v.labels},{"on_missing",v.onMissing},{"points_per_label",v.pointsPerLabel},{"iterations",v.iterations},{"fit_iterations",v.fitIterations},{"anchor_grid",v.anchorGrid},
       {"maximum_distance_mm",v.maximumDistanceMM},{"maximum_motion_mm",v.maximumMotionMM},{"maximum_rotation_degrees",v.maximumRotationDegrees},{"trim_fraction",v.trimFraction},
       {"motion_tolerance_mm",v.motionToleranceMM},{"fit_damping",v.fitDamping},{"maximum_fit_error_mm",v.maximumFitErrorMM}};
@@ -794,7 +835,7 @@ inline Json StageJson(const Stage & s)
     }
   }
   if(s.kind==TransformKind::SVF)j["svf"]={{"squaring_steps",s.svf.squaringSteps},{"padding_mm",s.svf.paddingMM},{"minimum_jacobian",s.svf.minimumJacobian},{"inverse_tolerance_mm",s.svf.inverseToleranceMM}};
-  const auto & v=s.convergence;j["convergence"]={{"enabled",v.enabled},{"early_stop",v.earlyStop},{"minimum_iterations",v.minimumIterations},{"patience",v.patience},{"maximum_records",v.maximumRecords},{"probes",v.probes},{"motion_mm",v.motionMM}};
+  const auto & v=s.convergence;j["convergence"]={{"enabled",v.enabled},{"early_stop",v.earlyStop},{"minimum_iterations",v.minimumIterations},{"patience",v.patience},{"maximum_records",v.maximumRecords},{"probes",v.probes},{"motion_mm",v.motionMM},{"window",v.window},{"roi_every",v.roiEvery},{"objective_relative",v.objectiveRelative},{"gradient_tolerance",v.gradientTolerance},{"reversal_cosine",v.reversalCosine},{"minimum_seconds",v.minimumSeconds},{"window_seconds",v.windowSeconds},{"dice_tolerance",v.diceTolerance},{"surface_tolerance_mm",v.surfaceToleranceMM},{"rules",v.rules},{"combine",v.combine},{"action",v.action},{"roi_labels",v.roiLabels}};
   j["metric"] = detail::MetricJson(s.metric);
   j["optimizer"] = detail::OptimizerJson(s);
   j["default_pixel_value"] = s.defaultPixelValue;
@@ -826,7 +867,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     detail::Object r(o.At("registration"),o.Path("registration"));
     if(r.Has("initialization")){
       const auto & value=r.At("initialization");auto & v=config.registration.initialization;
-      if(value.is_string())v.strategy=value.get<std::string>();else{detail::Object q(value,r.Path("initialization"));q.Get("strategy",v.strategy);q.Get("iterations",v.iterations);q.Get("maximum_side",v.maximumSide);q.Get("minimum_dice",v.minimumDice);q.Get("maximum_assd_mm",v.maximumASSDMM);q.Get("maximum_hd95_mm",v.maximumHD95MM);q.Get("maximum_motion_mm",v.maximumMotionMM);q.Get("maximum_rotation_degrees",v.maximumRotationDegrees);q.Finish();}v.Validate();
+      if(value.is_string())v.strategy=value.get<std::string>();else{detail::Object q(value,r.Path("initialization"));q.Get("strategy",v.strategy);q.Get("roi_surface_seed",v.roiSurfaceSeed);q.Get("seed_grid_spacing_mm",v.seedGridSpacingMM);q.Get("iterations",v.iterations);q.Get("maximum_side",v.maximumSide);q.Get("minimum_dice",v.minimumDice);q.Get("maximum_assd_mm",v.maximumASSDMM);q.Get("maximum_hd95_mm",v.maximumHD95MM);q.Get("maximum_motion_mm",v.maximumMotionMM);q.Get("maximum_rotation_degrees",v.maximumRotationDegrees);q.Finish();}v.Validate();
     }
     if(r.Has("debug"))
     {
@@ -836,29 +877,16 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     }
     if(r.Has("deformation_quality"))
     {
-      detail::Object q(r.At("deformation_quality"),r.Path("deformation_quality"));
-      auto & s=config.registration.quality;
-      q.Get("enabled",s.enabled);q.Get("reject",s.reject);q.Get("rollback",s.rollback);q.Get("checkpoint_scope",s.checkpointScope);q.Get("reject_optimizer_failures",s.rejectOptimizerFailures);q.Get("preserve_roi_quality",s.preserveROIQuality);q.Get("continue_after_rejection",s.continueAfterRejection);q.Get("roi_quality_tolerance",s.roiQualityTolerance);q.Get("spacing_mm",s.spacingMM);
-      if(q.Has("tissues"))
-      {
-        const auto & entries=q.At("tissues");if(!entries.is_object())throw ConfigError("quality tissues must be an object");s.tissues.clear();
-        for(const auto & entry:entries.items())
-        {
-          std::size_t used=0;int label=0;try{label=std::stoi(entry.key(),&used);}catch(...){throw ConfigError("quality tissue label must be an integer");}
-          if(used!=entry.key().size()||label==0||label<std::numeric_limits<short>::min()||label>std::numeric_limits<short>::max())throw ConfigError("quality tissue label outside nonzero short range");
-          detail::Object t(entry.value(),q.Path("tissues")+"."+entry.key());auto & c=s.tissues[short(label)];
-          t.Get("minimum_dice",c.minimumDice);t.Get("maximum_hd95_mm",c.maximumHD95MM);t.Get("maximum_assd_mm",c.maximumASSDMM);
-          t.Get("minimum_volume_ratio",c.minimumVolumeRatio);t.Get("maximum_volume_ratio",c.maximumVolumeRatio);t.Get("maximum_shape_change",c.maximumShapeChange);
-          t.Get("minimum_jacobian",c.minimumJacobian);t.Get("maximum_fold_fraction",c.maximumFoldFraction);t.Get("maximum_mean_strain",c.maximumMeanStrain);t.Finish();
-        }
-      }
-      q.Get("jacobian_step_mm",s.jacobianStepMM);q.Get("maximum_fold_fraction",s.maximumFoldFraction);q.Get("minimum_jacobian",s.minimumJacobian);q.Get("maximum_mean_strain",s.maximumMeanStrain);q.Get("minimum_mapped_fraction",s.minimumMappedFraction);
-      q.Get("bone_jacobian_floor",s.boneJacobianFloor);q.Get("maximum_bone_compressed_fraction",s.maximumBoneCompressedFraction);
-      q.Get("maximum_bone_mean_strain",s.maximumBoneMeanStrain);q.Get("bone_labels",s.boneLabels);q.Finish();s.Validate();
+      config.registration.quality=ParseQuality(r.At("deformation_quality"),r.Path("deformation_quality"));
     }
+    if(r.Has("budget")){detail::Object b(r.At("budget"),r.Path("budget"));auto & v=config.registration.budget;
+      for(const auto * key:{"maximum_attempts","maximum_evaluations","maximum_rss_bytes"})if(b.Has(key)){const auto & n=b.At(key);if(std::string(key)=="maximum_attempts"&&n.is_number()&&n.get<double>()>256)throw ConfigError("budget maximum_attempts must be 1..256");if(!(n.is_number_integer()||n.is_number_unsigned())||n.get<double>()<0||n.get<double>()>double(std::numeric_limits<unsigned long>::max()/2))throw ConfigError("budget counts/bytes must be bounded nonnegative integers");}
+      b.Get("enabled",v.enabled);b.Get("maximum_attempts",v.maximumAttempts);b.Get("maximum_evaluations",v.maximumEvaluations);b.Get("maximum_seconds",v.maximumSeconds);b.Get("maximum_rss_bytes",v.maximumRSSBytes);b.Finish();v.Validate();}
     r.Get("bidirectional",config.registration.bidirectional);
     r.Get("symmetric",config.registration.symmetric);
     r.Get("inverse_consistency_weight",config.registration.inverseConsistencyWeight);
+    r.Get("inverse_consistency_fixed_weight",config.registration.inverseConsistencyFixedWeight);
+    r.Get("inverse_consistency_moving_weight",config.registration.inverseConsistencyMovingWeight);
     r.Get("consistency_spacing_mm",config.registration.consistencySpacingMM);
     r.Get("compute_inverse",config.registration.computeInverse);
     r.Get("inverse_tolerance_mm",config.registration.inversion.toleranceMM);
@@ -873,7 +901,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
     if(!stages.is_array() || stages.empty()) throw ConfigError("backward_stages: nonempty array required");
     config.registration.backwardStages.clear();
     for(std::size_t i=0;i<stages.size();++i)
-      config.registration.backwardStages.push_back(ParseStage(stages[i],"backward_stages["+std::to_string(i)+"]"));
+      config.registration.backwardStages.push_back(ParseStage(stages[i],"backward_stages["+std::to_string(i)+"]",config.registration.quality));
   }
   o.Get("preset", config.preset);
   o.Get("backend", config.backend);
@@ -931,7 +959,7 @@ inline Config ParseConfig(const Json & json, Config config = Config{})
       throw ConfigError("config.stages: expected a non-empty array");
     config.stages.clear();
     for (std::size_t i = 0; i < stages.size(); ++i)
-      config.stages.push_back(ParseStage(stages[i], "config.stages[" + std::to_string(i) + "]"));
+      config.stages.push_back(ParseStage(stages[i], "config.stages[" + std::to_string(i) + "]",config.registration.quality));
     config.preset = "custom";
   }
   else
@@ -974,6 +1002,24 @@ inline void ResolveConfig(Config & config)
   if(!config.registration.backwardStages.empty()) config.registration.bidirectional=true;
   if(!config.outputs.backwardTransform.empty() || !config.outputs.backwardJacobian.empty() || !config.outputs.backwardVelocity.empty() || !config.outputs.backwardDisplacement.empty()) config.registration.bidirectional=true;
   ValidateCheckpointPlan(config.registration,config.stages);
+  config.registration.budget.Validate();
+  if(config.registration.initialization.roiSurfaceSeed){
+    if(config.backend=="cuda")throw ConfigError("ROI surface initialization runs on CPU; use cpu/auto/hybrid for supported image refinement");
+    const auto & q=config.registration.quality;
+    if(config.registration.bidirectional||config.registration.symmetric)throw ConfigError("ROI surface initialization currently requires independent forward mode; bidirectional/symmetric image modes remain supported");
+    if(!q.enabled||!q.reject||!q.rollback||!config.registration.budget.enabled)throw ConfigError("ROI surface seed requires enabled/reject/rollback QC and shared budget");
+  }
+  if(config.registration.budget.enabled&&!config.registration.quality.rollback)throw ConfigError("shared execution budget requires managed rollback to retain acceptable checkpoints");
+  for(double w:{config.registration.inverseConsistencyFixedWeight,config.registration.inverseConsistencyMovingWeight})if(!std::isfinite(w)||(w<0&&w!=-1))throw ConfigError("directional inverse consistency weight must be -1 (inherit) or nonnegative");
+  if(!config.registration.symmetric&&(config.registration.inverseConsistencyWeight!=0||config.registration.inverseConsistencyFixedWeight>0||config.registration.inverseConsistencyMovingWeight>0))throw ConfigError("inverse consistency requires joint symmetric registration");
+  for(const auto * plan:{&config.stages,&config.registration.backwardStages})for(const auto & stage:*plan){
+    if(stage.convergence.earlyStop&&stage.convergence.action=="retry"&&stage.retries.empty())throw ConfigError("retry stopping requires finite declared recovery alternatives");
+    if(stage.requiredROIs&&(config.inputs.fixedLabels.empty()||config.inputs.movingLabels.empty()))throw ConfigError("required_rois needs paired ROI inputs");
+    if((stage.qualityOverride||!stage.retries.empty())&&!config.registration.quality.rollback)throw ConfigError("stage quality/recovery requires global enabled/reject/rollback");
+    if(stage.qualityOverride&&(!stage.qualityOverride->enabled||!stage.qualityOverride->reject||!stage.qualityOverride->rollback))throw ConfigError("stage quality override must retain enabled/reject/rollback");
+    if(!stage.retries.empty()&&(!config.registration.budget.enabled||!config.registration.channels.empty()))throw ConfigError("stage recovery requires enabled shared budget and currently excludes image channels");
+    if((stage.qualityOverride||!stage.retries.empty())&&(config.registration.symmetric||config.registration.bidirectional)&&config.registration.quality.checkpointScope!="stage_pairs"&&config.stages.size()!=1)throw ConfigError("multistage bidirectional recovery needs independent stage_pairs");
+  }
   const auto surfacePlan=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return s.method=="roi_surface";});};
   if(surfacePlan(config.stages)||surfacePlan(config.registration.backwardStages)){
     const auto & q=config.registration.quality;
@@ -1115,7 +1161,7 @@ inline Json ConfigJson(const Config & c)
                    { "round_trip_moving",str(c.outputs.roundTripMoving) } } },
                { "stages", stages } };
   const auto & init=c.registration.initialization;
-  result["registration"]={{"initialization",{{"strategy",init.strategy},{"iterations",init.iterations},{"maximum_side",init.maximumSide},{"minimum_dice",init.minimumDice},{"maximum_assd_mm",init.maximumASSDMM},{"maximum_hd95_mm",init.maximumHD95MM},{"maximum_motion_mm",init.maximumMotionMM},{"maximum_rotation_degrees",init.maximumRotationDegrees}}},{"symmetric",c.registration.symmetric},{"inverse_consistency_weight",c.registration.inverseConsistencyWeight},
+  result["registration"]={{"budget",{{"enabled",c.registration.budget.enabled},{"maximum_attempts",c.registration.budget.maximumAttempts},{"maximum_evaluations",c.registration.budget.maximumEvaluations},{"maximum_seconds",c.registration.budget.maximumSeconds},{"maximum_rss_bytes",c.registration.budget.maximumRSSBytes}}},{"initialization",{{"strategy",init.strategy},{"roi_surface_seed",init.roiSurfaceSeed},{"seed_grid_spacing_mm",init.seedGridSpacingMM},{"iterations",init.iterations},{"maximum_side",init.maximumSide},{"minimum_dice",init.minimumDice},{"maximum_assd_mm",init.maximumASSDMM},{"maximum_hd95_mm",init.maximumHD95MM},{"maximum_motion_mm",init.maximumMotionMM},{"maximum_rotation_degrees",init.maximumRotationDegrees}}},{"symmetric",c.registration.symmetric},{"inverse_consistency_weight",c.registration.inverseConsistencyWeight},{"inverse_consistency_fixed_weight",c.registration.inverseConsistencyFixedWeight},{"inverse_consistency_moving_weight",c.registration.inverseConsistencyMovingWeight},
      {"debug",{{"enabled",c.registration.debug.enabled},{"snapshot_inputs",c.registration.debug.snapshotInputs},{"maximum_bytes",c.registration.debug.maximumBytes},{"inputs",c.registration.debug.inputPaths},{"directory",c.registration.debug.directory},{"maximum_frames",c.registration.debug.maximumFrames},{"every_iterations",c.registration.debug.everyIterations},{"spacing_mm",c.registration.debug.spacingMM},{"motion_mm",c.registration.debug.motionMM},{"objective_improvement",c.registration.debug.improvement},{"maximum_seconds",c.registration.debug.maximumSeconds},{"grid_mm",c.registration.debug.gridMM}}},
      {"deformation_quality",QualityJson(c.registration.quality)},{"consistency_spacing_mm",c.registration.consistencySpacingMM},{"bidirectional",c.registration.bidirectional},{"compute_inverse",c.registration.computeInverse},
      {"inverse_tolerance_mm",c.registration.inversion.toleranceMM},{"inverse_iterations",c.registration.inversion.iterations},{"inverse_refinement",c.registration.inversion.refinement},

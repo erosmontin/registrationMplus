@@ -1,5 +1,10 @@
 # Optional ROI surface stage
 
+The R1–R5 continuation adds global rigid/similarity output, typed per-label maps
+and an opt-in anatomical workflow. See [current contracts and limits](v21_completion.md).
+The fitting controls below apply to B-spline output; global outputs use surface
+alignment controls only. Earlier preparation status below is historical.
+
 The experimental `method: "roi_surface"` stage returns one B-spline map for later
 registration stages. It uses paired label boundaries to propose local alignment
 before image-based refinement. Implementation is shared by the native CLI and

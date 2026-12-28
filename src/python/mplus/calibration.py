@@ -19,7 +19,12 @@ import time
 def _json(path, value):
     path = Path(path)
     temp = path.with_suffix(path.suffix + '.tmp')
-    temp.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n')
+    def explicit_unknown(item):
+        if isinstance(item, float) and not math.isfinite(item): return None
+        if isinstance(item, dict): return {key:explicit_unknown(v) for key,v in item.items()}
+        if isinstance(item, (list,tuple)): return [explicit_unknown(v) for v in item]
+        return item
+    temp.write_text(json.dumps(explicit_unknown(value), indent=2, allow_nan=False) + '\n')
     temp.replace(path)
 
 
@@ -181,6 +186,13 @@ def _worker(path):
                       assd_mm=float(np.mean([t['assd_mm'] for t in tissues])),
                       shape_change=float(np.mean([t['normalized_shape_change'] for t in tissues])),
                       log_volume_ratio=float(np.mean([abs(math.log(max(t['volume_ratio_warped_to_native_moving'],1e-30))) for t in tissues])))
+    returned = r.pair_report.get('returned_deformation_quality', [])
+    checkpoint = returned[0].get('checkpoint', '') if returned else ''
+    attempted = [item for item in r.reports if not item.get('checkpoint_rejected')]
+    returned_deformable = bool(attempted and attempted[-1].get('coefficient_size') and any(attempted[-1]['coefficient_size']))
+    if checkpoint == 'initialization': returned_deformable = False
+    report['returned_deformable'] = returned_deformable
+    report['fallback_only'] = not returned_deformable and any(s.get('transform') in ('bspline','svf') for s in job['config'].get('stages', []))
     artifact = Path(job['result']).with_suffix('.h5')
     r.transform.write(str(artifact))
     report['transform'] = {'path': str(artifact), 'sha256': _hash(artifact)}
@@ -388,7 +400,7 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         configuration=copy.deepcopy(configuration)
         if initialization_report:
             configuration.setdefault('inputs',{})['initial_transform']=initialization_report['transform']['path']
-            configuration['registration']['initialization']={'strategy':'legacy'}  # frozen initializer reused, no repeated ROI probe
+            configuration['registration']['initialization']=dict(configuration['registration'].get('initialization',{}), strategy='legacy')  # frozen global initializer reused; ROI seed depends on subsequent linear map
             for key in ('fixed_labels','moving_labels'):
                 if key in runtime_inputs:configuration['inputs'][key]=runtime_inputs[key]['path']
                 else:configuration['inputs'].pop(key,None)
@@ -450,14 +462,15 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         run(candidate['name']+'_screen',candidate['screen'])
     acceptable = [j for j in state['jobs'] if j['acceptable'] and j['name'].endswith('_screen')]
     if acceptable and plan['native']['maximum_refinements'] and time.monotonic()<deadline:
-        best = max(acceptable,key=lambda j:j['score'])
+        best = max(acceptable,key=lambda j:(bool(j.get('returned_deformable')),j['score']))
         candidate = next(c for c in plan['native']['candidates'] if c['name']+'_screen'==best['name'])
         run(candidate['name']+'_refine',candidate['refine'])
     acceptable = [j for j in state['jobs'] if j['acceptable']]
-    selected = max(acceptable,key=lambda j:j['score']) if acceptable else None
+    selected = max(acceptable,key=lambda j:(bool(j.get('returned_deformable')),j['score'])) if acceptable else None
     state.update(status='completed' if selected else 'no_acceptable_configuration',
                  consumed_seconds=old_consumed+time.monotonic()-begin,
                  selected_job=selected['name'] if selected else None,
+                 selected_result_kind=('accepted_deformable_stage' if selected.get('returned_deformable') else 'fallback_or_linear_only') if selected else 'none',
                  budget_seconds=budget,setup_cleanup_overrun_seconds=max(0,time.monotonic()-deadline))
     if selected:
         validate_saved_transform(selected)

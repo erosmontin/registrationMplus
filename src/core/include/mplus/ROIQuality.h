@@ -49,19 +49,35 @@ inline double Percentile95(std::vector<double> v)
 inline double VoxelVolume(const itk::ImageBase<3> * image)
 {double volume=std::abs(vnl_det(image->GetDirection().GetVnlMatrix()));for(double s:image->GetSpacing())volume*=s;return volume;}
 }
+// Per-level cache; inputs and physical reference are immutable during an attempt.
+struct ROIQualityCache {
+  using Mask=itk::Image<unsigned char,3>;using Distance=itk::Image<float,3>;
+  const itk::ImageBase<3> * reference=nullptr;
+  const QualityLabels * fixed=nullptr,*moving=nullptr;
+  QualityLabels::Pointer fixedWarp;
+  std::map<short,roi_quality_detail::Moments> original;
+  std::map<short,Mask::Pointer> contours;
+  std::map<short,Distance::Pointer> distances;
+};
 inline std::map<short,ROIQualityReport> EvaluateROIs(const TransformType * transform,const itk::ImageBase<3> * reference,
-  const QualityLabels * fixed,const QualityLabels * moving,const std::map<short,TissueQualityCriteria> & tissues)
+  const QualityLabels * fixed,const QualityLabels * moving,const std::map<short,TissueQualityCriteria> & tissues,ROIQualityCache * cache=nullptr)
 {
   std::map<short,ROIQualityReport> reports;if(tissues.empty())return reports;
   if(!fixed||!moving)throw std::invalid_argument("ROI quality requires corresponding fixed and moving labels");
-  auto identity=itk::IdentityTransform<double,3>::New();auto f=WarpLabels(fixed,identity,reference),w=WarpLabels(moving,transform,reference);
+  if(cache&&cache->reference&&(cache->reference!=reference||cache->fixed!=fixed||cache->moving!=moving))throw std::invalid_argument("ROI observation cache input/reference changed");
+  auto identity=itk::IdentityTransform<double,3>::New();
+  QualityLabels::Pointer f=cache&&cache->fixedWarp?cache->fixedWarp:WarpLabels(fixed,identity,reference);
+  auto w=WarpLabels(moving,transform,reference);
+  if(cache){cache->reference=reference;cache->fixed=fixed;cache->moving=moving;cache->fixedWarp=f;}
   using Mask=itk::Image<unsigned char,3>;using Distance=itk::Image<float,3>;
   for(const auto & [label,criteria]:tissues)
   {
     ROIQualityReport r;roi_quality_detail::Moments original,warped;
     auto fm=MapLike<Mask>(reference),wm=MapLike<Mask>(reference);std::size_t intersection=0;
-    for(itk::ImageRegionConstIteratorWithIndex<QualityLabels> it(moving,moving->GetLargestPossibleRegion());!it.IsAtEnd();++it)
+    if(cache&&cache->original.count(label))original=cache->original.at(label);
+    else {for(itk::ImageRegionConstIteratorWithIndex<QualityLabels> it(moving,moving->GetLargestPossibleRegion());!it.IsAtEnd();++it)
       if(it.Get()==label){PhysicalPoint p;moving->TransformIndexToPhysicalPoint(it.GetIndex(),p);original.Add(p);}
+      if(cache)cache->original[label]=original;}
     const auto n=f->GetLargestPossibleRegion().GetNumberOfPixels();
     for(std::size_t i=0;i<n;++i)
     {
@@ -77,11 +93,17 @@ inline std::map<short,ROIQualityReport> EvaluateROIs(const TransformType * trans
     for(int a=0;a<3;++a){norm+=os[a]*os[a];delta+=(os[a]-ws[a])*(os[a]-ws[a]);}
     if(!(norm>0)){reports[label]=r;continue;}r.shapeChange=std::sqrt(delta/norm);
     using Contour=itk::BinaryContourImageFilter<Mask,Mask>;auto fc=Contour::New(),wc=Contour::New();
-    fc->SetInput(fm);wc->SetInput(wm);fc->SetForegroundValue(1);wc->SetForegroundValue(1);fc->Update();wc->Update();
+    fc->SetInput(fm);wc->SetInput(wm);fc->SetForegroundValue(1);wc->SetForegroundValue(1);wc->Update();
+    Mask::Pointer fixedContour;
+    if(cache&&cache->contours.count(label))fixedContour=cache->contours.at(label);
+    else{fc->Update();fixedContour=fc->GetOutput();fixedContour->DisconnectPipeline();if(cache)cache->contours[label]=fixedContour;}
     using Map=itk::SignedMaurerDistanceMapImageFilter<Mask,Distance>;auto fd=Map::New(),wd=Map::New();
-    fd->SetInput(fc->GetOutput());wd->SetInput(wc->GetOutput());for(auto m:{fd,wd}){m->SetSquaredDistance(false);m->SetUseImageSpacing(true);m->Update();}
+    fd->SetInput(fixedContour);wd->SetInput(wc->GetOutput());wd->SetSquaredDistance(false);wd->SetUseImageSpacing(true);wd->Update();
+    Distance::Pointer fixedDistance;
+    if(cache&&cache->distances.count(label))fixedDistance=cache->distances.at(label);
+    else{fd->SetSquaredDistance(false);fd->SetUseImageSpacing(true);fd->Update();fixedDistance=fd->GetOutput();fixedDistance->DisconnectPipeline();if(cache)cache->distances[label]=fixedDistance;}
     std::vector<double> a,b;double sum=0;
-    for(std::size_t i=0;i<n;++i){if(fc->GetOutput()->GetBufferPointer()[i]){double d=std::abs(wd->GetOutput()->GetBufferPointer()[i]);b.push_back(d);sum+=d;}if(wc->GetOutput()->GetBufferPointer()[i]){double d=std::abs(fd->GetOutput()->GetBufferPointer()[i]);a.push_back(d);sum+=d;}}
+    for(std::size_t i=0;i<n;++i){if(fixedContour->GetBufferPointer()[i]){double d=std::abs(wd->GetOutput()->GetBufferPointer()[i]);b.push_back(d);sum+=d;}if(wc->GetOutput()->GetBufferPointer()[i]){double d=std::abs(fixedDistance->GetBufferPointer()[i]);a.push_back(d);sum+=d;}}
     if(!a.empty()&&!b.empty()){r.hd95MM=std::max(roi_quality_detail::Percentile95(a),roi_quality_detail::Percentile95(b));r.assdMM=sum/(a.size()+b.size());r.defined=std::isfinite(r.hd95MM)&&std::isfinite(r.assdMM)&&std::isfinite(r.shapeChange)&&std::isfinite(r.volumeRatio);}
     reports[label]=r;
   }

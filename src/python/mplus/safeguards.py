@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 
-def roi_surface_stage(*, name='roi_surface', label_ids=None, grid_spacing_mm=30,
+def roi_surface_stage(*, name='roi_surface', label_ids=None, grid_spacing_mm=30, transform='bspline',
                       on_missing='error', **settings):
     """Build an optional CPU ROI-surface stage returning one B-spline map.
 
@@ -20,8 +20,9 @@ def roi_surface_stage(*, name='roi_surface', label_ids=None, grid_spacing_mm=30,
     surface['on_missing'] = on_missing
     if label_ids is not None:
         surface['labels'] = list(label_ids)
-    return {'name': name, 'transform': 'bspline', 'method': 'roi_surface',
-            'grid': {'spacing_mm': grid_spacing_mm}, 'roi_surface': surface}
+    stage={'name': name, 'transform': transform, 'method': 'roi_surface', 'roi_surface': surface}
+    if transform=='bspline':stage['grid']={'spacing_mm':grid_spacing_mm}
+    return stage
 
 
 def configure_sequence(sequence, config=None, *, iterations=None, labels=False):
@@ -98,12 +99,12 @@ def configure_safeguards(config=None, *, stopping=None, stage_indices=None,
             raise ValueError('stage_indices applies to stopping; supply stopping settings')
     if stopping is not None:
         if not isinstance(stopping, dict):
-            raise ValueError('stopping must be a dict with mode off, monitor or motion')
+            raise ValueError('stopping must be a dict with mode off, monitor, motion or stability')
         options = deepcopy(stopping)
         mode = options.pop('mode', None)
-        if mode not in ('off', 'monitor', 'motion'):
-            raise ValueError('stopping mode must be off, monitor or motion')
-        allowed = {'minimum_iterations', 'patience', 'motion_mm', 'probes', 'maximum_records'}
+        if mode not in ('off', 'monitor', 'motion', 'stability'):
+            raise ValueError('stopping mode must be off, monitor, motion or stability')
+        allowed = {'minimum_iterations', 'patience', 'motion_mm', 'probes', 'maximum_records', 'window', 'roi_every', 'objective_relative', 'gradient_tolerance', 'reversal_cosine', 'minimum_seconds', 'window_seconds', 'dice_tolerance', 'surface_tolerance_mm', 'rules', 'combine', 'action', 'roi_labels'}
         if options.keys() - allowed:
             raise ValueError('unknown stopping options: ' + ', '.join(sorted(options.keys() - allowed)))
         for key in ('minimum_iterations', 'patience', 'probes', 'maximum_records'):
@@ -111,7 +112,7 @@ def configure_safeguards(config=None, *, stopping=None, stage_indices=None,
                 raise ValueError(key + ' must be an integer')
         for plan in plans:
             for index in range(len(plan)) if stage_indices is None else stage_indices:
-                plan[index]['convergence'].update(options, enabled=mode != 'off', early_stop=mode == 'motion')
+                plan[index]['convergence'].update(options, enabled=mode != 'off', early_stop=mode in ('motion', 'stability'))
     changed_quality = any(value is not None for value in
                           (checkpoint_scope, continue_after_rejection, tissues, preserve_roi_quality))
     if changed_quality:
@@ -151,7 +152,7 @@ def explain_config(config=None, *, labels=False):
             nonlinear = stage['transform'] in ('bspline', 'svf')
             if stage.get('method') == 'roi_surface':
                 stages.append({'direction': plan_name, 'index': index, 'name': stage['name'],
-                               'transform': 'bspline', 'method': 'roi_surface',
+                               'transform': stage['transform'], 'method': 'roi_surface',
                                'optimizer': 'per-label rigid ICP and coefficient fit',
                                'execution': 'cpu', 'surface_settings': deepcopy(stage['roi_surface']),
                                'monitoring_scope': 'stage_boundaries', 'stopping': 'bounded_surface_iterations'})
@@ -161,7 +162,7 @@ def explain_config(config=None, *, labels=False):
             accepted_events = not joint and stage['transform'] != 'svf' and (
                 kind == 'rsgd' or nonlinear and kind == 'lbfgsb')
             convergence = stage['convergence']
-            mode = ('motion' if convergence['early_stop'] else 'monitor') if convergence['enabled'] else 'off'
+            mode = (('motion' if convergence.get('rules',['motion'])==['motion'] else 'stability') if convergence['early_stop'] else 'monitor') if convergence['enabled'] else 'off'
             stages.append({'direction': plan_name, 'index': index, 'name': stage['name'],
                            'transform': stage['transform'], 'optimizer': kind,
                            'linear_handoff': stage.get('linear_handoff'),
@@ -176,5 +177,52 @@ def explain_config(config=None, *, labels=False):
                                            else 'pipeline_pair' if direction != 'forward' else 'stages'),
             'notes': ['Iteration/evaluation caps do not establish convergence or anatomical acceptance.',
                       'Motion stopping is heuristic; anatomical checks still apply.',
-                      'Dice-change stopping and Lyapunov/attractor stopping are not implemented.',
+                      'Optional per-label ROI plateau monitoring has explicit cadence/cost; Lyapunov control is not implemented.',
                       'Backend placement is requested; inspect execution reports for actual CPU/GPU use.']}
+
+
+def configure_recovery(config, retries, *, stage_indices=None, budget=None, labels=False):
+    """Attach <=4 finite alternatives to selected forward/backward stages.
+
+    Alternatives use native sampling, optimizer, step_scale, grid_spacing_mm,
+    bending and rigidity keys. QC is fixed across attempts; a fresh optimizer
+    starts at the last accepted map. Native preflight rejects incompatible plans.
+    Budget enforcement is cooperative; hard process limits remain external.
+    """
+    from . import resolve_config
+    if not isinstance(retries, (list, tuple)) or len(retries)>4:
+        raise ValueError('retries must be a list of at most four native alternatives')
+    result=deepcopy(config)
+    registration=result.setdefault('registration', {})
+    registration.setdefault('deformation_quality', {}).update(enabled=True,reject=True,rollback=True)
+    registration.setdefault('budget', {}).update(deepcopy(budget or {}), enabled=True)
+    plans=[result.get('stages', [])]
+    if result.get('backward_stages'): plans.append(result['backward_stages'])
+    if not plans[0]: raise ValueError('recovery helper requires explicit stages')
+    for plan in plans:
+        indices=range(len(plan)) if stage_indices is None else stage_indices
+        for index in indices:
+            if isinstance(index,bool) or not isinstance(index,int) or not 0<=index<len(plan):raise ValueError('invalid stage index')
+            plan[index]['recovery']={'retries':deepcopy(list(retries))}
+    return resolve_config(result,labels=labels)
+
+
+def configure_anatomical(config=None, *, grid_spacing_mm=30, budget_seconds=120, labels=False):
+    """Opt into CPU anatomical global/ROI B-spline initialization with image refinement.
+
+    Keeps explicit initial transforms and stricter supplied tissue criteria.
+    Optional absent ROIs retain the image path. Surface proposals require native
+    QC; rejected proposals continue from accepted maps. Current scope is forward
+    anatomy with supported CPU/hybrid refinement; swap images for reverse use.
+    This is an explicit experimental profile, pending owner recovery acceptance.
+    """
+    from . import resolve_config
+    request=deepcopy(config or {'preset':'similarity+bspline'})
+    registration=request.setdefault('registration',{})
+    initialization=registration.setdefault('initialization',{})
+    if isinstance(initialization,str): initialization={'strategy':initialization};registration['initialization']=initialization
+    initialization.setdefault('strategy','auto')
+    initialization.update(roi_surface_seed=True,seed_grid_spacing_mm=grid_spacing_mm)
+    registration.setdefault('deformation_quality',{}).update(enabled=True,reject=True,rollback=True)
+    registration.setdefault('budget',{}).update(enabled=True,maximum_seconds=budget_seconds)
+    return resolve_config(request,labels=labels)

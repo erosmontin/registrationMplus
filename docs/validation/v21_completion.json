@@ -1,0 +1,108 @@
+{
+  "schema": "mplus.v21.completion.v1",
+  "source_base": "bf396740c1549fb6ccf99579ef50e2f479f5ebcb",
+  "pyable_revision": "4e57863",
+  "local_checks": {
+    "roi_geometry": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-geometry-test.log",
+      "sha256": "aa6e50e37d5d619ccacdbb9918e7534648c3d5fec65bccfda79e4f5f96d2c1c4"
+    },
+    "roi_seed_stage": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-guided-corrective-test.log",
+      "sha256": "3582ebb4ba0f96f5383d2f2d649ce886e546e1d170230f11c848c4671e207d24"
+    },
+    "paired_retry_budget": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-paired-final-test.log",
+      "sha256": "3996ae0be6eedda0a731954b8a95686d55e37e23eb90138b46599cc4c3245211"
+    },
+    "asymmetric_ic": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-consistency-test.log",
+      "sha256": "c6260a5043bc14acdf837f9a04666f78be921682567eb4850e192e49c0587b0d"
+    },
+    "joint_objective": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-joint-test.log",
+      "sha256": "d3856120f9b3c20ab9eadbdb08386b818b94dea5cf1b0cf6467e37a34c36c126"
+    },
+    "stability": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r3-native-test.log",
+      "sha256": "87051c4acbea26b85233a4c80cc580de02184f33be8ed625e030f7d75702d5e7"
+    },
+    "html_stability_retry": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-browser.log",
+      "sha256": "ba204c5ac9223d1cba1670bd9d3998b67419d14c1f6db56aa94de04ca5925f94"
+    },
+    "html_surface": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-surface-browser.log",
+      "sha256": "70d933ce2b7fb60d9e1b6bc8cabe2df859229d5256c816d2687f5eea1dc7c7bf"
+    },
+    "pyable_configuration_only_prior_native": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-pyable-wrapper.log",
+      "sha256": "43d363fee6fa3da712da9c6f68d9a338c11184d44b645d0adfe9a086c1642d44"
+    },
+    "offline_windows": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-renderer-test.log",
+      "sha256": "f34772b0aa3b53ae44c7eaf2d37f1248213fbb1e7ef13b22d60bf488201e2c3f"
+    },
+    "svf_joint_weighted_objective": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-svf-corrective-test.log",
+      "sha256": "af0252cf3dc7573da9f3f2318697732896bd75d53598008817a71d7fea8442b9",
+      "maximum_directional_FD_error": 1.73255e-10,
+      "fixture_fix": "Identity driver excludes the nonidentity derivative-test landmark."
+    }
+  },
+  "native_header_sha256": {
+    "src/core/include/mplus/AnatomicalInitialization.h": "feb833d15ead5d39de29282268f88d1437ac367055d9e03e170bedd50403165d",
+    "src/core/include/mplus/BSplineInit.h": "8934b11990316c1ab246decd14cf990fd0505ea3383ad0bbeb5ba464a628c2af",
+    "src/core/include/mplus/Calibration.h": "f284e4ffe2eb0b123e88ec0626b3d6cc2138b23d2fe91fba6948d35543591211",
+    "src/core/include/mplus/Config.h": "a934cb95e98b90e044060055c68ccaa232a6c54ff3e2fe515b8f305c64fb7bb9",
+    "src/core/include/mplus/Consistency.h": "762b893aefc4de8fe5fda05b682d50e7719113da71e23da8b780d7be2a174365",
+    "src/core/include/mplus/Convergence.h": "449589ba5a5358b2564db3b1d06012ad1b3ac314bf557e299562f7b06d4d1d8d",
+    "src/core/include/mplus/DebugSnapshots.h": "50f3d4c058f146e4415022a87a3b57b3a53b3ad6d9b8fb009b0d5121bd0740e9",
+    "src/core/include/mplus/DeformationQuality.h": "27794e5fa7d8dda42b9c8ec9fe32eb56f38d0b6ca9f7019b957d3f7618785da2",
+    "src/core/include/mplus/DerivativeComposition.h": "cd72de91e9576a889d1befac2b82b38d67a6348b88c92464bbdee15bed47986c",
+    "src/core/include/mplus/ExecutionBudget.h": "b340feaeb2e7d52cb5a65185f98924d36b2df26ee74931956e04a95d2e79bd29",
+    "src/core/include/mplus/FlowRegularization.h": "9b39f8f81862ad3dcb6bb5f28ca13672d9a16c4bf84fc65421d9407d3ec344f5",
+    "src/core/include/mplus/HistoryReplay.h": "912789fd0dc374052f6fbce6daf5da8009744ed76a8a571b5c21c423b6d3c2ec",
+    "src/core/include/mplus/ImageChannels.h": "2ec9a582e83621d07067997e0d96f3a15888e24b623a42b1da9c9c9e1408745e",
+    "src/core/include/mplus/MetricBalancing.h": "697f56f3381390186977dfb4c4dc6d2c67cf960c2ebedf661c0461de79189f95",
+    "src/core/include/mplus/MetricSettings.h": "49712b500bf2a7d0dda888e1cadea66b381cf773b0d0d137385d6fcecee7ac1d",
+    "src/core/include/mplus/NativeOptimizer.h": "ff0aa6965b258fff990d98d3f62722074db71676ec82c40c8d7efb1b38f7d3b7",
+    "src/core/include/mplus/Outputs.h": "228886bc9d803877692b9c0698c3aabc2dc36f97494e61acedf20dbd33beb8e9",
+    "src/core/include/mplus/PairRegistration.h": "211815360d6b2b593ae2873492fe46ff9bce84b013035935f57d2cc878b97a17",
+    "src/core/include/mplus/PhysicalMetrics.h": "8fe7e6a6588c0c3dffef9fc5f31bec0f06845861eaca3e56aa46bb3598192a0a",
+    "src/core/include/mplus/Pyramid.h": "ed597cad87232091b0cd3085ea681a912c37eaea427595dbd06a2f35a4035750",
+    "src/core/include/mplus/ROIQuality.h": "a216a9e90f46cd466b0fd129d2d31f87096043df6df43d18168819c935268d4f",
+    "src/core/include/mplus/ROISurface.h": "e3558ff8c06758ff4598352cba7d242913678e0a8d92e5017af6f026e2101ba7",
+    "src/core/include/mplus/Registration.h": "64219e3d5d248049868e4557635141520035265d64f4d76053a16d7bcbb8fd06",
+    "src/core/include/mplus/Regularization.h": "e9088b7e9942ca6f6a93e3750b44c991fdacc995395ca94039ad7e9faa5c9af3",
+    "src/core/include/mplus/SVFMath.h": "dabb3e7f61f3bba1b2679c26d46b01d30f4170af9e5d8e8fab1b430bfb30612a",
+    "src/core/include/mplus/SVFRegistration.h": "324784771df611d22b966af3874c9425c673a3479a4dfd4a0007f46cdd1a0ad2",
+    "src/core/include/mplus/SoftDice.h": "1329ab0a7fe37e89cb75f6b355b45837e8086b9e263c9851d6d6610f5a578e75",
+    "src/core/include/mplus/SymmetricRegistration.h": "114af302f10b46a434d116af0bfabbadac0a3146fd07f6a12406359a438ecae8",
+    "src/core/include/mplus/TransformOps.h": "f3bb4cf270e384758cdaa86ceceddc6a5cdaeecb93b47b8f3279f8ce7b1ef79e",
+    "src/core/include/mplus/Transforms.h": "dfdc48c2701536f0f1f2da6034fb0a3590b13778c87493a8f8276f05a17bbab3"
+  },
+  "final_owner_validation": "pending; candidate/handoff pin follows preparation",
+  "default_able_unchanged": true,
+  "patient_registrations_by_agent": false,
+  "owner_jobs_launched_or_monitored": false,
+  "full_suites_by_agent": false,
+  "matching_package_acceptance": false,
+  "useful_new_patient_deformable_acceptance": false,
+  "release_approved": false,
+  "scope": "Focused component checks, not complete current-source/package/recovery acceptance. Exact frozen candidate owner validation remains required.",
+  "old_evidence": "docs/validation/v21_r1_consolidation.json",
+  "local_build_python_not_promoted": true,
+  "final_current_source_installation_required": true
+}

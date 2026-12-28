@@ -17,7 +17,7 @@ int main()
   f->SetParameters(pf);b->SetParameters(pb);
   auto sf=mplus::PhysicalSamples(fixed,3),sm=mplus::PhysicalSamples(moving,3);
   mplus::ConsistencyGradient gf(pf.Size()),gb(pb.Size());gf.Fill(0);gb.Fill(0);
-  auto value=mplus::InverseConsistency(mplus::SplineDifferential{f},mplus::SplineDifferential{b},sf,sm,.7,&gf,&gb);
+  auto value=mplus::InverseConsistency(mplus::SplineDifferential{f},mplus::SplineDifferential{b},sf,sm,.7,&gf,&gb,.2);
   double analytic=0;
   for(std::size_t i=0;i<pf.Size();++i)analytic+=gf[i]*std::sin(i*.45);
   for(std::size_t i=0;i<pb.Size();++i)analytic+=gb[i]*std::cos(i*.67);
@@ -28,7 +28,7 @@ int main()
       auto a=pf,c=pb;for(std::size_t i=0;i<a.Size();++i)a[i]+=sign*step*std::sin(i*.45);
       for(std::size_t i=0;i<c.Size();++i)c[i]+=sign*step*std::cos(i*.67);
       f->SetParameters(a);b->SetParameters(c);
-      return mplus::InverseConsistency(mplus::SplineDifferential{f},mplus::SplineDifferential{b},sf,sm,.7).energy;
+      return mplus::InverseConsistency(mplus::SplineDifferential{f},mplus::SplineDifferential{b},sf,sm,.7,nullptr,nullptr,.2).energy;
     };
     const double numeric=(evaluate(1)-evaluate(-1))/(2*step);
     std::cout<<"IC h "<<step<<" analytic "<<analytic<<" numeric "<<numeric<<" error "<<std::abs(numeric-analytic)<<'\n';
@@ -45,6 +45,12 @@ int main()
       for(int c=0;c<3;++c)Require(std::abs(j[c][a]-v[c])<1e-8,"physical spline spatial Jacobian incorrect");
     }
   }
+  // Direct IC descent, with asymmetric domain weights, must reduce both
+  // composition errors on this shared known-flow fixture.
+  auto a=pf,c=pb;for(std::size_t i=0;i<a.Size();++i)a[i]-=.1*gf[i];for(std::size_t i=0;i<c.Size();++i)c[i]-=.1*gb[i];
+  f->SetParameters(a);b->SetParameters(c);
+  const auto reduced=mplus::InverseConsistency(mplus::SplineDifferential{f},mplus::SplineDifferential{b},sf,sm,.7,nullptr,nullptr,.2);
+  Require(reduced.energy<value.energy&&reduced.fixedRMSMM<value.fixedRMSMM&&reduced.movingRMSMM<value.movingRMSMM,"inverse-consistency descent did not reduce round-trip errors");
   f->SetIdentity();b->SetIdentity();gf.Fill(0);gb.Fill(0);
   const auto zero=mplus::InverseConsistency(mplus::SplineDifferential{f},mplus::SplineDifferential{b},sf,sm,1,&gf,&gb);
   Require(zero.energy==0 && zero.fixedRMSMM==0 && zero.movingRMSMM==0,"identity consistency not zero");

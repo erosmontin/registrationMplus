@@ -11,8 +11,9 @@ namespace mplus
 struct PairSettings
 {
   bool bidirectional=false,computeInverse=false,symmetric=false;
-  double inverseConsistencyWeight=0,consistencySpacingMM=4;
+  double inverseConsistencyWeight=0,inverseConsistencyFixedWeight=-1,inverseConsistencyMovingWeight=-1,consistencySpacingMM=4;
   InversionSettings inversion;
+  ExecutionLimits budget;
   DeformationQualitySettings quality;
   DebugSettings debug;
   AnatomicalInitializationSettings initialization;
@@ -39,6 +40,7 @@ class PairRegistration : public Registration<TImage>
   using Base=Registration<TImage>;
 public:
   using LabelImageType=typename Base::LabelImageType;
+  PairRegistration(){Base::SetManagedStagePolicy(true);}
   struct Result : Base::Result
   {
     TransformType::Pointer backward,inverse;
@@ -50,7 +52,7 @@ public:
     InversionReport inversion;
     std::vector<ConsistencyReport> consistency;
     std::string backwardKind="not_requested";
-    HistoryJson initialization=HistoryJson::object();
+    HistoryJson initialization=HistoryJson::object(),attempts=HistoryJson::array(),executionBudget=HistoryJson::object();
   };
   void SetChannels(const std::vector<ImageChannel> & channels){Base::SetChannels(channels);settings.channels=Base::GetChannels();}
   void SetPairSettings(const PairSettings & s) { settings=s;SetChannels(settings.channels); }
@@ -59,6 +61,7 @@ public:
   void SetFixedLabels(const LabelImageType * x) { fixedLabels=x; Base::SetFixedLabels(x); }
   void SetMovingLabels(const LabelImageType * x) { movingLabels=x; Base::SetMovingLabels(x); }
   void SetInitialTransform(const TransformType * x) { initial=x; Base::SetInitialTransform(x); }
+  void SetBackwardInitialTransform(const TransformType * x){backwardInitial=x;}
   void SetInitialLinearTransform(const LinearTransform * x) { SetInitialTransform(x); }
   void SetInitialLandmarks(const std::vector<PointType> & f,const std::vector<PointType> & m)
   { fp=f;mp=m;Base::SetInitialLandmarks(f,m); }
@@ -67,6 +70,14 @@ public:
   void SetRegularizationWeights(const BSplineRegularizer::WeightImage * x) { forwardWeights=x;Base::SetRegularizationWeights(x); }
   void SetRegularizationLabels(const BSplineRegularizer::LabelImage * x) { forwardLabels=x;Base::SetRegularizationLabels(x); }
   Result Run() const
+  {
+    ExecutionBudgetScope scope(settings.budget);
+    auto result=RunImpl();
+    if(scope.owner)result.executionBudget=activeExecutionBudget->Report();
+    return result;
+  }
+private:
+  Result RunImpl() const
   {
     if(settings.debug.enabled)
     {
@@ -84,12 +95,24 @@ public:
       sink->Finish();return result;
     }
     settings.initialization.Validate();
+    if(settings.budget.enabled&&!settings.quality.rollback&&!attemptChild)throw std::invalid_argument("execution budget requires managed quality rollback");
+    for(const auto * plan:{&Base::GetStages(),&settings.backwardStages})for(const auto & stage:*plan){
+      if(!attemptChild&&stage.convergence.earlyStop&&stage.convergence.action=="retry"&&stage.retries.empty())throw std::invalid_argument("retry stopping action needs finite declared recovery alternatives");
+      if(stage.requiredROIs&&(!fixedLabels||!movingLabels))throw std::invalid_argument("stage requires paired ROIs: "+stage.name);
+      if(stage.qualityOverride&&(!stage.qualityOverride->enabled||!stage.qualityOverride->reject||!stage.qualityOverride->rollback))throw std::invalid_argument("stage quality must retain enabled/reject/rollback");
+      if((!stage.retries.empty()||stage.qualityOverride)&&(settings.symmetric||settings.bidirectional)&&settings.quality.checkpointScope!="stage_pairs"&&Base::GetStages().size()!=1)throw std::invalid_argument("multistage bidirectional recovery/quality overrides require independent stage_pairs");
+      if((!stage.retries.empty()||stage.qualityOverride)&&!settings.quality.rollback)throw std::invalid_argument("stage recovery/quality overrides require global enabled/reject/rollback QC");
+      if(!stage.retries.empty()&&!settings.budget.enabled)throw std::invalid_argument("recovery requires an explicit shared execution budget");
+      if(!stage.retries.empty()&&!settings.channels.empty())throw std::invalid_argument("recovery with image channels is unsupported until channel alternatives are declared");
+      ValidateOptimizerCompatibility(stage,settings.symmetric);
+    }
     if(settings.initialization.strategy!="legacy"){
       auto copy=*this;copy.settings.initialization.strategy="legacy";HistoryJson report;
       const bool explicitState=initial||!fp.empty();
       if(explicitState&&!fixedLabels&&!movingLabels)report={{"requested",settings.initialization.strategy},{"selected",initial?"explicit_transform":"explicit_landmarks"},{"reason","explicit initial state takes precedence"}};
       else{
         auto selectionSettings=settings.initialization;if(explicitState){selectionSettings.strategy="image";selectionSettings.iterations=0;}
+        if(activeExecutionBudget)activeExecutionBudget->Attempt();
         const auto selected=SelectAnatomicalInitializer(fixed.GetPointer(),moving.GetPointer(),fixedLabels.GetPointer(),movingLabels.GetPointer(),selectionSettings);report=selected.report;
         if(!selected.guidanceUsable){
           const auto needsLabels=[](const auto & stages){return std::any_of(stages.begin(),stages.end(),[](const auto & s){return (s.method=="roi_surface"&&s.roiSurface.onMissing=="error")||s.metric.label.kappa||s.metric.label.kappaDerivative||s.metric.dice.Enabled()||(s.metric.sampler==MetricSettings::Sampler::Anatomical&&s.metric.samplerBoundaryFraction>0);});};
@@ -98,10 +121,48 @@ public:
           copy.SetFixedLabels(nullptr);copy.SetMovingLabels(nullptr);report["guidance_fallback"]="unusable paired labels omitted from image-only path";
         }else{copy.SetFixedLabels(selected.fixedLabels);copy.SetMovingLabels(selected.movingLabels);}
         if(explicitState){report["requested"]=settings.initialization.strategy;report["selected"]=initial?"explicit_transform":"explicit_landmarks";report["reason"]="explicit initial state takes precedence";report.erase("transform");}
-        else{copy.SetInitialTransform(selected.transform);if(Base::GetDebugObserver())Base::GetDebugObserver()(selected.transform,"initializer",0,0,NAN,"initialization_selected",report);}
+        else{copy.SetInitialTransform(selected.transform);
+          if((settings.bidirectional||settings.symmetric)&&!backwardInitial){if(activeExecutionBudget)activeExecutionBudget->Attempt();const auto reverse=SelectAnatomicalInitializer(moving.GetPointer(),fixed.GetPointer(),movingLabels.GetPointer(),fixedLabels.GetPointer(),selectionSettings);copy.backwardInitial=reverse.transform;report["backward"]=reverse.report;}
+          if(Base::GetDebugObserver())Base::GetDebugObserver()(selected.transform,"initializer",0,0,NAN,"initialization_selected",report);}
       }
-      auto result=copy.Run();result.initialization=std::move(report);return result;
+      auto result=copy.Run();if(result.initialization.contains("roi_surface_seed"))report["roi_surface_seed"]=result.initialization["roi_surface_seed"];result.initialization=std::move(report);return result;
     }
+    if(settings.initialization.roiSurfaceSeed){
+      if(settings.symmetric||settings.bidirectional)throw std::invalid_argument("ROI-surface seed currently supports independent forward CPU anatomy; swap inputs for a separate reverse anatomical run; other bidirectional image workflows remain supported");
+      if(!settings.quality.enabled||!settings.quality.reject||!settings.quality.rollback||!settings.budget.enabled)throw std::invalid_argument("ROI-surface seed requires enabled/reject/rollback QC and shared execution budget");
+      auto copy=*this;copy.settings.initialization.roiSurfaceSeed=false;
+      if(!initial&&settings.initialization.strategy=="legacy"){
+        copy.settings.initialization.strategy="auto";copy.settings.initialization.roiSurfaceSeed=true;return copy.Run();
+      }
+      HistoryJson selection={{"requested",true},{"status","skipped"},{"reason","paired ROIs unavailable"}};
+      if(fixedLabels&&movingLabels){
+        std::vector<Stage> plan;bool inserted=false;
+        for(const auto & stage:Base::GetStages()){
+          if(!inserted&&stage.kind==TransformKind::BSpline&&stage.method=="image"){
+            Stage seed;seed.name="anatomical_roi_seed";seed.kind=TransformKind::BSpline;seed.method="roi_surface";seed.levels={{1,0}};
+            seed.bspline.gridSpacingMM=settings.initialization.seedGridSpacingMM;seed.bspline.geometry=BSplineGridGeometry::ExactSpacing;seed.bspline.borderKnots=1;seed.roiSurface.onMissing="skip";
+            plan.push_back(seed);inserted=true;
+          }
+          auto next=stage;if(inserted&&next.kind==TransformKind::BSpline&&next.method=="image")next.bsplineInit=BSplineInit::Approximate;
+          plan.push_back(next);
+        }
+        if(inserted){
+          // Optional guided workflow adds existing initializer thresholds only for
+          // labels without explicit criteria. No supplied acceptance is relaxed.
+          for(itk::ImageRegionConstIterator<LabelImageType> it(fixedLabels,fixedLabels->GetBufferedRegion());!it.IsAtEnd();++it)if(it.Get()>0&&!copy.settings.quality.tissues.count(it.Get())){
+            TissueQualityCriteria q;q.minimumDice=settings.initialization.minimumDice;q.maximumASSDMM=settings.initialization.maximumASSDMM;q.maximumHD95MM=settings.initialization.maximumHD95MM;
+            copy.settings.quality.tissues[it.Get()]=q;
+          }
+          copy.settings.quality.continueAfterRejection=true;copy.Base::SetStages(plan);
+          selection={{"requested",true},{"status","scheduled"},{"seed_grid_spacing_mm",settings.initialization.seedGridSpacingMM},{"fallback_policy","failed seed returns acceptable checkpoint then continues image stages"},{"refinement_initializer","approximate; full map absorbed exactly once up to reported fit residual"}};
+          for(const auto & stage:plan)selection["resolved_stage_names"].push_back(stage.name);
+        }else selection["reason"]="no image B-spline stage in explicit plan";
+      }
+      auto result=copy.Run();result.initialization["roi_surface_seed"]=selection;return result;
+    }
+    const double fixedIC=settings.inverseConsistencyFixedWeight<0?settings.inverseConsistencyWeight:settings.inverseConsistencyFixedWeight;
+    const double movingIC=settings.inverseConsistencyMovingWeight<0?settings.inverseConsistencyWeight:settings.inverseConsistencyMovingWeight;
+    if(!std::isfinite(settings.inverseConsistencyFixedWeight)||(settings.inverseConsistencyFixedWeight<0&&settings.inverseConsistencyFixedWeight!=-1)||!std::isfinite(settings.inverseConsistencyMovingWeight)||(settings.inverseConsistencyMovingWeight<0&&settings.inverseConsistencyMovingWeight!=-1)||(!settings.symmetric&&(fixedIC||movingIC)))throw std::invalid_argument("directional inverse consistency requires symmetric registration and nonnegative weights (or -1 inheritance)");
     if(!std::isfinite(settings.inverseConsistencyWeight) || settings.inverseConsistencyWeight<0 ||
        !std::isfinite(settings.consistencySpacingMM) || settings.consistencySpacingMM<=0 ||
        (!settings.symmetric && settings.inverseConsistencyWeight!=0))
@@ -159,7 +220,7 @@ public:
       if(!fp.empty())throw std::invalid_argument("symmetric SVF landmarks require an explicit initial transform");
       TransformType::Pointer reverse;
       if(initial){auto inverse=InvertTransform(initial,fixed,FlowGrid::Padded(moving,backwardStages.front().svf.paddingMM).geometry.GetPointer(),settings.inversion);if(!inverse.transform)throw std::invalid_argument("symmetric SVF upstream inversion: "+inverse.report.status);reverse=inverse.transform;}
-      auto result=RegisterFlow(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),&backwardStages.front(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),settings.inverseConsistencyWeight,settings.consistencySpacingMM,initial.GetPointer(),reverse.GetPointer(),Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels);
+      auto result=RegisterFlow(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),&backwardStages.front(),fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),backwardWeights.GetPointer(),backwardLabels.GetPointer(),fixedIC,settings.consistencySpacingMM,initial.GetPointer(),reverse.GetPointer(),Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels,movingIC,backwardInitial.GetPointer());
       static_cast<typename Base::Result &>(out)=result.forward;out.backward=result.backward.transform;out.backwardReports=result.backward.reports;
       out.inverse=result.forwardFlow.inverse;out.velocity=result.forwardFlow.velocity;out.backwardVelocity=result.backwardFlow.velocity;
       out.flows={result.forwardFlow,result.backwardFlow};out.consistency=result.consistency;out.backwardKind="symmetric_jointly_optimized";
@@ -170,8 +231,8 @@ public:
         throw std::invalid_argument("symmetric registration currently supports one B-spline stage per direction, with multiresolution levels");
       const auto result=RegisterSymmetric(fixed.GetPointer(),moving.GetPointer(),forwardStages.front(),backwardStages.front(),
         fixedLabels.GetPointer(),movingLabels.GetPointer(),forwardWeights.GetPointer(),forwardLabels.GetPointer(),
-        backwardWeights.GetPointer(),backwardLabels.GetPointer(),settings.inverseConsistencyWeight,
-        settings.consistencySpacingMM,initial.GetPointer(),fp,mp,Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels);
+        backwardWeights.GetPointer(),backwardLabels.GetPointer(),fixedIC,
+        settings.consistencySpacingMM,initial.GetPointer(),fp,mp,Base::GetDebugObserver(),backwardDebug,settings.channels,backwardChannels,movingIC,backwardInitial.GetPointer());
       static_cast<typename Base::Result &>(out)=result.forward;
       out.backward=result.backward.transform;out.backwardReports=result.backward.reports;
       out.consistency=result.consistency;out.backwardKind="symmetric_jointly_optimized";
@@ -239,17 +300,26 @@ private:
     if(!fixed||!moving||Base::GetStages().empty())throw std::invalid_argument("quality rollback requires images and stages");
     if(!settings.quality.tissues.empty() && (!fixedLabels||!movingLabels))throw std::invalid_argument("ROI rollback requires corresponding labels");
     Result accepted;bool haveAccepted=false;std::vector<DeformationQualityReport> history;
+    auto forwardPolicy=settings.quality,backwardPolicy=settings.quality;
+    HistoryJson attempts=HistoryJson::array();
     const auto assess=[&](Result & candidate,const std::string & checkpoint){
       bool ok=true;const auto start=history.size();
       auto evaluate=[&](const TransformType * t,const TImage * domain,const LabelImageType * labels,const LabelImageType * other,const std::string & direction){
-        auto q=EvaluateDeformationQuality(t,domain,settings.quality,labels,direction,other,direction=="forward"?moving.GetPointer():fixed.GetPointer());q.checkpoint=checkpoint;ok=ok&&q.accepted;history.push_back(q);
+        CheckExecutionBudget();const auto & policy=direction=="forward"?forwardPolicy:backwardPolicy;auto q=EvaluateDeformationQuality(t,domain,policy,labels,direction,other,direction=="forward"?moving.GetPointer():fixed.GetPointer());q.checkpoint=checkpoint;ok=ok&&q.accepted;history.push_back(q);
       };
-      evaluate(candidate.transform,fixed,!settings.quality.tissues.empty()?fixedLabels.GetPointer():(forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer()),movingLabels,"forward");
-      if(settings.symmetric||settings.bidirectional){if(!candidate.backward)return false;evaluate(candidate.backward,moving,!settings.quality.tissues.empty()?movingLabels.GetPointer():(backwardLabels?backwardLabels.GetPointer():movingLabels.GetPointer()),fixedLabels,"backward");}
+      evaluate(candidate.transform,fixed,!forwardPolicy.tissues.empty()?fixedLabels.GetPointer():(forwardLabels?forwardLabels.GetPointer():fixedLabels.GetPointer()),movingLabels,"forward");
+      if(settings.symmetric||settings.bidirectional){if(!candidate.backward)return false;evaluate(candidate.backward,moving,!backwardPolicy.tissues.empty()?movingLabels.GetPointer():(backwardLabels?backwardLabels.GetPointer():movingLabels.GetPointer()),fixedLabels,"backward");}
       std::string rejection;
-      if(settings.quality.rejectOptimizerFailures)for(const auto * reports:{&candidate.reports,&candidate.backwardReports})for(const auto & r:*reports)if(!r.checkpointRejected&&OptimizerFailed(r.stopCondition))rejection="optimizer failure";
+      for(unsigned d=0;d<2;++d){const auto & policy=d?backwardPolicy:forwardPolicy;const auto & reports=d?candidate.backwardReports:candidate.reports;
+        if(policy.rejectOptimizerFailures)for(const auto & r:reports)if(!r.checkpointRejected&&OptimizerFailed(r.stopCondition))rejection="optimizer failure";
+      }
       std::vector<DeformationQualityReport> current(history.begin()+start,history.end());
-      if(ok&&rejection.empty()&&settings.quality.preserveROIQuality&&!accepted.returnedQuality.empty()&&ROIQualityRegressed(current,accepted.returnedQuality,settings.quality.roiQualityTolerance))rejection="ROI quality regressed from best acceptable checkpoint";
+      if(ok&&rejection.empty()&&!accepted.returnedQuality.empty())for(const auto & q:current){
+        const auto & policy=q.direction=="forward"?forwardPolicy:backwardPolicy;
+        if(!policy.preserveROIQuality)continue;
+        std::vector<DeformationQualityReport> before;for(const auto & saved:accepted.returnedQuality)if(saved.direction==q.direction)before.push_back(saved);
+        if(ROIQualityRegressed({q},before,policy.roiQualityTolerance))rejection="ROI quality regressed from best acceptable checkpoint: "+q.direction;
+      }
       if(!rejection.empty()){ok=false;for(std::size_t i=start;i<history.size();++i){history[i].accepted=false;history[i].reason+="; "+rejection;}}
       if(ok)candidate.returnedQuality=std::move(current);
       return ok;
@@ -259,7 +329,7 @@ private:
     if(settings.symmetric||settings.bidirectional)
     {
       auto inv=InvertTransform(accepted.transform,fixed,moving,settings.inversion);
-      accepted.backward=inv.transform;accepted.backwardKind="initialization_inverse";
+      accepted.backward=backwardInitial?backwardInitial->Clone():inv.transform;accepted.backwardKind=backwardInitial?"explicit_backward_initialization":"initialization_inverse";
     }
     haveAccepted=assess(accepted,"initialization");
     const bool paired=settings.quality.checkpointScope=="stage_pairs";
@@ -267,17 +337,47 @@ private:
     const auto & stages=Base::GetStages();const std::size_t count=atomic?1:stages.size();
     for(std::size_t i=0;i<count;++i)
     {
-      PairRegistration child;auto configuration=settings;configuration.quality.enabled=false;configuration.quality.rollback=false;configuration.quality.checkpointScope="pipeline";configuration.quality.preserveROIQuality=false;configuration.quality.continueAfterRejection=false;configuration.quality.rejectOptimizerFailures=false;configuration.computeInverse=false;
-      if(paired&&!settings.backwardStages.empty())configuration.backwardStages={settings.backwardStages[i]};
-      child.SetDebugObserver(Base::GetDebugObserver());child.backwardDebug=backwardDebug;
-      child.SetPairSettings(configuration);child.SetFixedImage(fixed);child.SetMovingImage(moving);child.SetFixedLabels(fixedLabels);child.SetMovingLabels(movingLabels);
-      child.SetRegularizationWeights(forwardWeights);child.SetRegularizationLabels(forwardLabels);child.SetBackwardRegularizationWeights(backwardWeights);child.SetBackwardRegularizationLabels(backwardLabels);
-      if(i==0){child.SetInitialTransform(initial);if(!fp.empty())child.SetInitialLandmarks(fp,mp);}else{child.SetInitialTransform(accepted.transform);if(paired)child.backwardInitial=accepted.backward;}
-      if(atomic)for(const auto & stage:stages)child.AddStage(stage);else child.AddStage(stages[i]);
+      const Stage & forwardStage=stages[i];
+      const Stage & backwardStage=(!(settings.symmetric||settings.bidirectional)||settings.backwardStages.empty())?forwardStage:settings.backwardStages[i];
+      forwardPolicy=forwardStage.qualityOverride.value_or(settings.quality);
+      backwardPolicy=backwardStage.qualityOverride.value_or(settings.quality);
+      if(atomic&&stages.size()!=1&&(forwardStage.qualityOverride||backwardStage.qualityOverride||!forwardStage.retries.empty()||!backwardStage.retries.empty()))
+        throw std::invalid_argument("per-stage overrides/retries in bidirectional runs require independent stage_pairs; joint single-stage retries supported only as a matching pair");
+      if((paired||atomic)&&forwardStage.retries.size()!=backwardStage.retries.size())throw std::invalid_argument("paired stages need equal declared retry counts");
       const std::string checkpoint=atomic?"joint_final":(paired?"stage_pair_":"stage_")+std::to_string(i)+":"+stages[i].name;
-      Result candidate;std::string failure;
-      try{candidate=child.Run();if(!assess(candidate,checkpoint))failure="anatomical criteria rejected "+checkpoint;}
-      catch(const std::runtime_error & e){failure=e.what();if(failure.find("SVF rejected:")!=0&&failure.find("ROI surface rejected:")!=0)throw;}
+      Result candidate;std::string failure;bool budgetExhausted=false;
+      const unsigned retryCount=forwardStage.retries.size();
+      for(unsigned attempt=0;attempt<=retryCount;++attempt){
+        PairRegistration child;child.attemptChild=true;auto configuration=settings;configuration.quality.enabled=false;configuration.quality.rollback=false;configuration.quality.checkpointScope="pipeline";configuration.quality.preserveROIQuality=false;configuration.quality.continueAfterRejection=false;configuration.quality.rejectOptimizerFailures=false;configuration.computeInverse=false;
+        auto fs=attempt?RetryStage(forwardStage,forwardStage.retries[attempt-1]):forwardStage;
+        auto bs=attempt?RetryStage(backwardStage,backwardStage.retries[attempt-1]):backwardStage;
+        fs.retries.clear();bs.retries.clear();fs.qualityOverride.reset();bs.qualityOverride.reset();
+        if(attempt&&settings.symmetric){fs.bsplineInit=BSplineInit::Approximate;bs.bsplineInit=BSplineInit::Approximate;}
+        if(paired||(atomic&&stages.size()==1&&(settings.symmetric||settings.bidirectional)))configuration.backwardStages={bs};
+        else for(auto & s:configuration.backwardStages){s.retries.clear();s.qualityOverride.reset();}
+        child.SetDebugObserver(Base::GetDebugObserver());child.backwardDebug=backwardDebug;
+        child.SetPairSettings(configuration);child.SetFixedImage(fixed);child.SetMovingImage(moving);child.SetFixedLabels(fixedLabels);child.SetMovingLabels(movingLabels);
+        child.SetRegularizationWeights(forwardWeights);child.SetRegularizationLabels(forwardLabels);child.SetBackwardRegularizationWeights(backwardWeights);child.SetBackwardRegularizationLabels(backwardLabels);
+        if(i==0&&attempt==0){child.SetInitialTransform(initial);child.backwardInitial=backwardInitial;if(!fp.empty())child.SetInitialLandmarks(fp,mp);}
+        else{child.SetInitialTransform(accepted.transform);if(paired||atomic)child.backwardInitial=accepted.backward;}
+        if(atomic&&stages.size()>1)for(auto stage:stages){stage.retries.clear();stage.qualityOverride.reset();child.AddStage(stage);}else child.AddStage(fs);
+        failure.clear();candidate=Result{};
+        try{
+          if(activeExecutionBudget)activeExecutionBudget->Attempt();
+          candidate=child.Run();
+          if(!assess(candidate,checkpoint))failure="anatomical criteria rejected "+checkpoint;
+          if(failure.empty())for(const auto * reports:{&candidate.reports,&candidate.backwardReports})if(!reports->empty()){const auto & c=reports->back().convergence;if(c.value("early_stop_requested",false)&&c.value("action",std::string())=="retry")failure="stability policy requested bounded retry";}
+          if(failure.empty()&&retryCount)for(const auto * reports:{&candidate.reports,&candidate.backwardReports})for(const auto & r:*reports)if(OptimizerFailed(r.stopCondition))failure="optimizer failure";
+        }
+        catch(const BudgetExhausted & e){failure=e.what();budgetExhausted=true;}
+        catch(const std::runtime_error & e){failure=e.what();if(failure.find("SVF rejected:")!=0&&failure.find("ROI surface rejected:")!=0)throw;}
+        attempts.push_back({{"checkpoint",checkpoint},{"attempt",attempt},{"accepted",failure.empty()},{"reason",failure},{"sampling",fs.metric.mi.sampling},{"fresh_optimizer",true},{"seed",attempt?"last acceptable composed map":"configured upstream"}});
+        if(failure.empty()||budgetExhausted||attempt==retryCount||!haveAccepted)break;
+        for(auto & r:candidate.reports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.reports.push_back(r);}
+        for(auto & r:candidate.backwardReports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.backwardReports.push_back(r);}
+        if(Base::GetDebugObserver()){if(candidate.transform)Base::GetDebugObserver()(candidate.transform,checkpoint,0,0,NAN,"rejected_attempt",{{"reason",failure},{"attempt",attempt}});Base::GetDebugObserver()(accepted.transform,checkpoint,0,0,NAN,"retry",{{"reason",failure},{"next_attempt",attempt+1}});}
+        if(backwardDebug&&accepted.backward)backwardDebug(accepted.backward,checkpoint,0,0,NAN,"retry",{{"reason",failure},{"next_attempt",attempt+1}});
+      }
       if(!failure.empty())
       {
         if(!haveAccepted)throw std::runtime_error("quality rollback: no acceptable checkpoint; "+failure);
@@ -286,17 +386,19 @@ private:
         if(Base::GetDebugObserver()){if(candidate.transform)Base::GetDebugObserver()(candidate.transform,checkpoint,0,0,NAN,"rejected_stage",{{"rejected",true},{"reason",failure}});Base::GetDebugObserver()(accepted.transform,checkpoint,0,0,NAN,"rollback",{{"reason",failure}});}
         if(backwardDebug&&accepted.backward){if(candidate.backward)backwardDebug(candidate.backward,checkpoint,0,0,NAN,"rejected_stage",{{"rejected",true},{"reason",failure}});backwardDebug(accepted.backward,checkpoint,0,0,NAN,"rollback",{{"reason",failure}});}
         accepted.fallbacks.push_back("rollback from "+checkpoint+" to last acceptable checkpoint: "+failure);
-        if(settings.quality.continueAfterRejection && !atomic && i+1<count)continue;
+        if(settings.quality.continueAfterRejection && !budgetExhausted && !atomic && i+1<count)continue;
         break;
       }
-      if(i && !atomic){candidate.reports.insert(candidate.reports.begin(),accepted.reports.begin(),accepted.reports.end());candidate.backwardReports.insert(candidate.backwardReports.begin(),accepted.backwardReports.begin(),accepted.backwardReports.end());candidate.fits.insert(candidate.fits.begin(),accepted.fits.begin(),accepted.fits.end());candidate.fallbacks.insert(candidate.fallbacks.begin(),accepted.fallbacks.begin(),accepted.fallbacks.end());}
-      accepted=std::move(candidate);haveAccepted=true;
+      {candidate.reports.insert(candidate.reports.begin(),accepted.reports.begin(),accepted.reports.end());candidate.backwardReports.insert(candidate.backwardReports.begin(),accepted.backwardReports.begin(),accepted.backwardReports.end());candidate.fits.insert(candidate.fits.begin(),accepted.fits.begin(),accepted.fits.end());candidate.fallbacks.insert(candidate.fallbacks.begin(),accepted.fallbacks.begin(),accepted.fallbacks.end());}
+      bool terminate=false;for(const auto * reports:{&candidate.reports,&candidate.backwardReports})if(!reports->empty()){const auto & c=reports->back().convergence;terminate=terminate||(c.value("early_stop_requested",false)&&c.value("action",std::string())=="terminate");}
+      accepted=std::move(candidate);haveAccepted=true;if(terminate)break;
     }
     if(!haveAccepted)throw std::runtime_error("quality rollback: no acceptable transformation");
-    accepted.quality=std::move(history);
+    accepted.quality=std::move(history);accepted.attempts=std::move(attempts);
     if(settings.computeInverse && !accepted.inverse){auto inv=InvertTransform(accepted.transform,fixed,moving,settings.inversion);accepted.inverse=inv.transform;accepted.inversion=inv.report;}
     return accepted;
   }
+  bool attemptChild=false;
   PairSettings settings;
   DebugObserver backwardDebug;
   typename TImage::ConstPointer fixed,moving;

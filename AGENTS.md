@@ -137,6 +137,15 @@ reuse candidates and R4 toolbox-inspired improvements in ROADMAP.md.
    Stop for owner decision before release merge/tag/publication or promotion
    of the default installation.
 
+### Mandatory directional preservation
+
+Preserve v2.0 forward/backward, independent bidirectional, joint symmetric
+B-spline and SVF capabilities. Keep inverse consistency optional and directional
+priors in their own physical domains. Paired QC/recovery commits/restores both
+maps atomically. New unavailable accepted-step hooks and CPU/GPU combinations
+must reject or report their explicit scope, never silently alias another mode.
+Current implementation/contracts and owner gate: `docs/v21_completion.md`.
+
 ### Strict test/time/token policy
 
 - Read existing tests, manifests, logs and cached output first; reuse exact

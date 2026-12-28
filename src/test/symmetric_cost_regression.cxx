@@ -16,7 +16,7 @@ int main()
   { it.Set(.5+.03*it.GetIndex()[0]);l->SetPixel(it.GetIndex(),it.GetIndex()[0]<8 ? 1:2); }
   mplus::RegularizationSettings reg;reg.bending=.02;reg.rigidity=.03;reg.labelWeights[1]={2,3};reg.labelWeights[2]={.4,.2};
   mplus::MetricSettings ms;ms.mi.weight=ms.mi.derivative=0;ms.mse.weight=ms.mse.derivative=1;ms.mse.sampling=1;ms.threads=1;ms.overlapPaddingMM=2;
-  auto cost=Cost::New();cost->forward=f;cost->backward=b;cost->weight=.1;
+  auto cost=Cost::New();cost->forward=f;cost->backward=b;cost->weight=.1;cost->movingWeight=.03;
   cost->fixedPoints=mplus::PhysicalSamples(fixed,4);cost->movingPoints=mplus::PhysicalSamples(moving,4);
   const auto metric=[&](Image * x,Image * y,mplus::BSplineTransform * t)
   {

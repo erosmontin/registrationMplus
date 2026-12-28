@@ -14,13 +14,13 @@ public:
   typename Metric::Pointer forwardMetric,backwardMetric;
   BSplineTransform::Pointer forward,backward;
   std::vector<ConsistencyPoint> fixedPoints,movingPoints;
-  double weight=0;
+  double weight=0,movingWeight=-1;
   mutable unsigned long evaluations=0;
   unsigned int GetNumberOfParameters() const override { return forward->GetNumberOfParameters()+backward->GetNumberOfParameters(); }
   MeasureType GetValue(const ParametersType & p) const override { return Evaluate(p,nullptr); }
   void GetDerivative(const ParametersType & p,DerivativeType & g) const override { Evaluate(p,&g); }
   void GetValueAndDerivative(const ParametersType & p,MeasureType & value,DerivativeType & g) const override { value=Evaluate(p,&g); }
-  ConsistencyReport Consistency() const { return InverseConsistency(SplineDifferential{forward},SplineDifferential{backward},fixedPoints,movingPoints,weight); }
+  ConsistencyReport Consistency() const { return InverseConsistency(SplineDifferential{forward},SplineDifferential{backward},fixedPoints,movingPoints,weight,nullptr,nullptr,movingWeight); }
 private:
   double Evaluate(const ParametersType & p,DerivativeType * gradient) const
   {
@@ -31,7 +31,7 @@ private:
     DerivativeType gf,gb;double vf,vb;
     forwardMetric->GetValueAndDerivative(pf,vf,gf);backwardMetric->GetValueAndDerivative(pb,vb,gb);
     for(unsigned int i=0;i<nf;++i)gf[i]*=.5;for(unsigned int i=0;i<nb;++i)gb[i]*=.5;
-    const auto consistency=InverseConsistency(SplineDifferential{forward},SplineDifferential{backward},fixedPoints,movingPoints,weight,&gf,&gb);
+    const auto consistency=InverseConsistency(SplineDifferential{forward},SplineDifferential{backward},fixedPoints,movingPoints,weight,&gf,&gb,movingWeight);
     gradient->SetSize(nf+nb);for(unsigned int i=0;i<nf;++i)(*gradient)[i]=gf[i];for(unsigned int i=0;i<nb;++i)(*gradient)[nf+i]=gb[i];
     return .5*(vf+vb)+consistency.energy;
   }
@@ -50,7 +50,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
   const BSplineRegularizer::WeightImage * fw,const BSplineRegularizer::LabelImage * fl,
   const BSplineRegularizer::WeightImage * bw,const BSplineRegularizer::LabelImage * bl,
   double consistencyWeight,double sampleSpacing,const TransformType * initial=nullptr,
-  const std::vector<PointType> & fp={},const std::vector<PointType> & mp={},DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={})
+  const std::vector<PointType> & fp={},const std::vector<PointType> & mp={},DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={},double movingConsistencyWeight=-1,const TransformType * backwardInitial=nullptr)
 {
   ValidateOptimizerCompatibility(sf,true);ValidateOptimizerCompatibility(sb,true);
   ValidateChannelOptimizerCompatibility(sf,forwardChannels,true);ValidateChannelOptimizerCompatibility(sb,backwardChannels,true);
@@ -73,7 +73,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     const auto reverse=InvertTransform(initial,fixed,moving);
     if(!reverse.transform)throw std::invalid_argument("symmetric initial transform inversion: "+reverse.report.status);
     result.forward.fits.emplace_back(sf.name,FitBSplineToTransform(f,initial,fixed));
-    result.backward.fits.emplace_back(sb.name,FitBSplineToTransform(b,reverse.transform,moving));
+    result.backward.fits.emplace_back(sb.name,FitBSplineToTransform(b,backwardInitial?backwardInitial:reverse.transform.GetPointer(),moving));
   }
   else if(!fp.empty())
   { result.forward.fits.emplace_back(sf.name,FitBSplineToLandmarks(f,fp,mp));result.backward.fits.emplace_back(sb.name,FitBSplineToLandmarks(b,mp,fp)); }
@@ -102,7 +102,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
   };
   for(unsigned int level=0;level<sf.levels.size();++level)
   {
-    auto cost=SymmetricCost<TImage>::New();cost->forward=f;cost->backward=b;cost->weight=consistencyWeight;
+    auto cost=SymmetricCost<TImage>::New();cost->forward=f;cost->backward=b;cost->weight=consistencyWeight;cost->movingWeight=movingConsistencyWeight;
     cost->fixedPoints=fixedSamples;cost->movingPoints=movingSamples;
     cost->forwardMetric=metric(sf,fixed,moving,fixedLabels,movingLabels,f,fw,fl,level);
     cost->backwardMetric=metric(sb,moving,fixed,movingLabels,fixedLabels,b,bw,bl,level);

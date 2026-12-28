@@ -109,13 +109,13 @@ class FlowCost : public itk::SingleValuedCostFunction
 public:
   using Self=FlowCost;using Pointer=itk::SmartPointer<Self>;itkNewMacro(Self);
   FlowDirection<TImage> * forward=nullptr,*backward=nullptr;
-  std::vector<ConsistencyPoint> fixedPoints,movingPoints;double weight=0;
+  std::vector<ConsistencyPoint> fixedPoints,movingPoints;double weight=0,movingWeight=-1;
   mutable unsigned long evaluations=0;
   unsigned int GetNumberOfParameters() const override {return forward->velocity.spline->GetNumberOfParameters()+(backward?backward->velocity.spline->GetNumberOfParameters():0);}
   MeasureType GetValue(const ParametersType & p) const override {return Evaluate(p,nullptr);}
   void GetDerivative(const ParametersType & p,DerivativeType & g) const override {Evaluate(p,&g);}
   void GetValueAndDerivative(const ParametersType & p,MeasureType & v,DerivativeType & g) const override {v=Evaluate(p,&g);}
-  ConsistencyReport Consistency() const {return InverseConsistency(DenseDifferential{forward->transform},DenseDifferential{backward->transform},fixedPoints,movingPoints,weight);}
+  ConsistencyReport Consistency() const {return InverseConsistency(DenseDifferential{forward->transform},DenseDifferential{backward->transform},fixedPoints,movingPoints,weight,nullptr,nullptr,movingWeight);}
 private:
   double Evaluate(const ParametersType & p,DerivativeType * gradient) const
   {
@@ -125,7 +125,7 @@ private:
     double value=factor*forward->Evaluate(gradient?&gf:nullptr);
     if(backward)value+=factor*backward->Evaluate(gradient?&gb:nullptr);
     if(gradient){for(auto & x:gf)x*=factor;for(auto & x:gb)x*=factor;}
-    if(backward)value+=InverseConsistency(DenseDifferential{forward->transform},DenseDifferential{backward->transform},fixedPoints,movingPoints,weight,gradient?&gf:nullptr,gradient?&gb:nullptr).energy;
+    if(backward)value+=InverseConsistency(DenseDifferential{forward->transform},DenseDifferential{backward->transform},fixedPoints,movingPoints,weight,gradient?&gf:nullptr,gradient?&gb:nullptr,movingWeight).energy;
     if(gradient){const auto cf=forward->Pullback(gf);gradient->SetSize(p.Size());for(unsigned int i=0;i<nf;++i)(*gradient)[i]=cf[i];if(backward){const auto cb=backward->Pullback(gb);for(unsigned int i=0;i<cb.Size();++i)(*gradient)[nf+i]=cb[i];}}
     return value;
   }
@@ -172,13 +172,13 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
   const itk::Image<short,3> * fl,const itk::Image<short,3> * ml,
   const BSplineRegularizer::WeightImage * fw,const BSplineRegularizer::LabelImage * ft,
   const BSplineRegularizer::WeightImage * bw,const BSplineRegularizer::LabelImage * bt,double weight,double spacing,
-  const TransformType * upstream=nullptr,const TransformType * inverseUpstream=nullptr,DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={})
+  const TransformType * upstream=nullptr,const TransformType * inverseUpstream=nullptr,DebugObserver forwardDebug={},DebugObserver backwardDebug={},const std::vector<ImageChannel> & forwardChannels={},const std::vector<ImageChannel> & backwardChannels={},double movingConsistencyWeight=-1,const TransformType * backwardInitial=nullptr)
 {
   ValidateOptimizerCompatibility(sf,sb!=nullptr);if(sb)ValidateOptimizerCompatibility(*sb,true);
   ValidateChannelOptimizerCompatibility(sf,forwardChannels,sb!=nullptr);if(sb)ValidateChannelOptimizerCompatibility(*sb,backwardChannels,true);
   if(sb && (sf.bspline.type!=sb->bspline.type || sf.bspline.lineSearchAccuracy!=sb->bspline.lineSearchAccuracy || sf.bspline.defaultStepLength!=sb->bspline.defaultStepLength || sf.bspline.minimumStep!=sb->bspline.minimumStep || sf.bspline.maximumStep!=sb->bspline.maximumStep || sf.bspline.relaxation!=sb->bspline.relaxation || sf.levels.size()!=sb->levels.size() || sf.bspline.iterations!=sb->bspline.iterations || sf.bspline.evaluations!=sb->bspline.evaluations || sf.bspline.corrections!=sb->bspline.corrections || sf.bspline.costFunctionConvergenceFactor!=sb->bspline.costFunctionConvergenceFactor || sf.bspline.projectedGradientTolerance!=sb->bspline.projectedGradientTolerance))throw std::invalid_argument("symmetric SVF requires matching levels and shared optimizer settings");
-  FlowDirection<TImage> f,b;f.channels=forwardChannels;b.channels=backwardChannels;f.Initialize(fixed,moving,sf,fl,ml,fw,ft,upstream);if(sb)b.Initialize(moving,fixed,*sb,ml,fl,bw,bt,inverseUpstream);
-  FlowRunResult<TImage> out;auto cost=FlowCost<TImage>::New();cost->forward=&f;cost->backward=sb?&b:nullptr;cost->weight=weight;
+  FlowDirection<TImage> f,b;f.channels=forwardChannels;b.channels=backwardChannels;f.Initialize(fixed,moving,sf,fl,ml,fw,ft,upstream);if(sb)b.Initialize(moving,fixed,*sb,ml,fl,bw,bt,backwardInitial?backwardInitial:inverseUpstream);
+  FlowRunResult<TImage> out;auto cost=FlowCost<TImage>::New();cost->forward=&f;cost->backward=sb?&b:nullptr;cost->weight=weight;cost->movingWeight=movingConsistencyWeight;
   cost->fixedPoints=PhysicalSamples(fixed,spacing);cost->movingPoints=PhysicalSamples(moving,spacing);
   const auto nf=f.velocity.spline->GetNumberOfParameters(),n=cost->GetNumberOfParameters();FieldParameters p(n);p.Fill(0);
   for(unsigned int level=0;level<sf.levels.size();++level)

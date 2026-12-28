@@ -26,9 +26,9 @@ import numpy as np
 
 from ._mplus import CONFIG_SCHEMA, CONFIG_VERSION, ConfigError, Transform, __version__, preset_names
 from . import _mplus
-from .safeguards import configure_safeguards, configure_sequence, explain_config, roi_surface_stage
+from .safeguards import configure_recovery, configure_anatomical, configure_safeguards, configure_sequence, explain_config, roi_surface_stage
 
-__all__ = ["roi_surface_stage", "configure_safeguards", "configure_sequence", "explain_config", "DerivativeComposition", "VectorField", "integrate_velocity", "Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
+__all__ = ["configure_anatomical", "configure_recovery", "roi_surface_stage", "configure_safeguards", "configure_sequence", "explain_config", "DerivativeComposition", "VectorField", "integrate_velocity", "Image", "Result", "Transform", "ConfigError", "register", "resolve_config", "warp", "warp_labels",
            "jacobian_determinants", "round_trip_errors", "invert_transform", "displacement_field", "displacement_transform", "read_transform", "to_sitk_transform", "preset_names", "__version__", "calibrate", "hardware_info"]
 
 _IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
