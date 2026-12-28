@@ -44,12 +44,12 @@ def inventory(data_root, metadata=None):
         rows = [{'subject': s, 'person_id': s if s.startswith('C-') else s.split('-')[0],
                  'group': 'C' if s.startswith('C-') else 'P', 'selected': False,
                  'age': '', 'sex': '', 'scanner': ''} for s in subjects]
-        people = {}
         for row in rows:
-            people.setdefault(row['person_id'], []).append(row)
-        for visits in people.values():
-            # A deterministic session choice, not an inference of clinical baseline.
-            min(visits, key=lambda row: int(row['subject'].split('-')[-1]))['selected'] = True
+            # Owner confirmed that exactly -1 is pretreatment. Never substitute -2+.
+            row['selected'] = row['group'] == 'C' or row['subject'].endswith('-1')
+            row['selection_reason'] = ('Control scan' if row['group'] == 'C' else
+                'Pretreatment -1 scan' if row['selected'] else
+                'Excluded: only -1 pretreatment patient scans are eligible')
     groups, selected = {}, set()
     for row in rows:
         if row['group'] not in ('C', 'P') or not row['person_id'].strip():
@@ -58,6 +58,8 @@ def inventory(data_root, metadata=None):
             raise ValueError('One person cannot belong to both groups')
         groups[row['person_id']] = row['group']
         if row['selected']:
+            if row['group'] == 'P' and not re.fullmatch(r'P\d+-1', row['subject']):
+                raise ValueError('Only -1 pretreatment patient scans may be selected: '+row['subject'])
             if row['person_id'] in selected:
                 raise ValueError('Select exactly one session per included person; repeated visits are not independent observations')
             selected.add(row['person_id'])
@@ -136,7 +138,7 @@ def prepare(args):
             'C folder IDs / P prefix before hyphen; repeated-scan grouping confirmed by owner'
             if args.identity_confirmed else 'inferred C folder IDs / P prefix before hyphen; verify before scientific interpretation'),
         'identity_mapping_confirmed': bool(args.identity_confirmed),
-        'session_selection': 'one selected session per participant; default lowest numerical suffix, not verified clinical baseline',
+        'session_selection': 'One scan per person; patients use only -1 (pretreatment, confirmed by owner); no substitute if -1 is absent',
         'labels': BONES, 'covariate_adjustment': 'none; age/sex/scanner columns retained for review only',
         'scope': 'Research association of native near-joint bone shape/size with C/P cohort labels; no clinical diagnosis'}
     save(out/'manifest.json', manifest)
@@ -340,13 +342,14 @@ def _report(root, manifest, models, exclusions):
 <h1>Control / patient bone shape comparison</h1>
 <p class="note">Research association study. Balanced-class scores are not calibrated disease risks. C/P labels do not establish disease status or a diagnosis. Native ROI shape/size, age, sex, scanner and segmentation can contribute. Covariates are not adjusted. Selected controls: @@CONTROLS@@. Review identity mapping, QC and uncertainty.</p>
 <p>Separate femur and acetabulum models per side. Native ROIs → rigid alignment to a fixed pre-existing atlas → clipped signed-distance shape model. This workflow does not learn the atlas from the C/P data; verify its original independence before interpreting validation. No nonrigid normalization or atlas-propagated patient ROIs. One prespecified session per person. PCA and score scaling are fitted inside training folds. Full-cohort PCA plots and mean meshes are descriptive.</p>
-<p>@@ENV@@</p><p>@@IDENTITY@@</p><p>Analysis region: near-joint patch, radius @@RADIUS@@ mm; grid @@SPACING@@ mm; clipped distance band @@BAND@@ mm. Size is retained. Cropped mean/mode PLY surfaces and NIfTI fields are in each model folder; they are not whole-bone reconstructions.</p>
+<p>@@ENV@@</p><p>@@IDENTITY@@</p><p>@@SESSION@@</p><p>Analysis region: near-joint patch, radius @@RADIUS@@ mm; grid @@SPACING@@ mm; clipped distance band @@BAND@@ mm. Size is retained. Cropped mean/mode PLY surfaces and NIfTI fields are in each model folder; they are not whole-bone reconstructions.</p>
 <table><tr><th>Model</th><th>Status</th><th>C included/selected</th><th>P included/selected</th><th>Held-out AUC [95% interval]</th><th>Balanced accuracy [95% interval]</th><th>Volume-only AUC</th><th>AUC permutation p, Holm</th><th>Reason</th></tr>@@ROWS@@</table>
 <p>Bootstrap intervals in analysis.json are conditional on held-out predictions. Permutation tests refit training-fold PCA and classification. All planned bone/side AUC and mean-shape tests share Holm correction; unavailable tests enter the family as p=1. A volume-only baseline uses the same participant folds. No settings were selected by the held-out results.</p>
 <h2>QC exclusions</h2><table><tr><th>Model</th><th>Session</th><th>Group</th><th>Reason</th></tr>@@EXCLUSIONS@@</table>
 <p><a href="participants.csv">Session/participant selection</a> · <a href="manifest.json">Frozen settings and environment</a> · <a href="status.json">Execution status</a> · <a href="summary.json">Summary when completed</a></p>'''
     values = {'ENV': html.escape(manifest['environment']['hostname']+' · '+manifest['python']),
-        'IDENTITY': html.escape(manifest['identity_mapping']), 'RADIUS': manifest['settings']['radius_mm'],
+        'IDENTITY': html.escape(manifest['identity_mapping']),
+        'SESSION': html.escape(manifest['session_selection']), 'RADIUS': manifest['settings']['radius_mm'],
         'SPACING': manifest['settings']['spacing_mm'], 'BAND': manifest['settings']['band_mm'],
         'ROWS': rows, 'EXCLUSIONS': exclusions_html,
         'CONTROLS': sum(j['group']=='C' for j in manifest['jobs'])}
@@ -440,7 +443,7 @@ def main():
     parser.add_argument('--roi-relative', default='data/roi.nii.gz')
     parser.add_argument('--atlas-l', type=Path, default=Path('/data/MYDATA/CARTILAGE_HIP/images/segmentations/parts/combinedL.nii.gz'))
     parser.add_argument('--atlas-r', type=Path, default=Path('/data/MYDATA/CARTILAGE_HIP/images/segmentations/parts/combinedR.nii.gz'))
-    parser.add_argument('--metadata', type=Path, help='Reviewed participant/selection CSV; defaults infer C/P and P-prefix person IDs')
+    parser.add_argument('--metadata', type=Path, help='Reviewed participant/selection CSV; patient selections must be pretreatment P<id>-1 scans')
     parser.add_argument('--identity-confirmed', action='store_true', help='Record owner confirmation that P-prefixes identify people and suffixes repeated scans')
     parser.add_argument('--bones', nargs='+', choices=tuple(BONES), default=['femur', 'acetabulum'])
     parser.add_argument('--sides', nargs='+', choices=('L', 'R'), default=['L', 'R'])
@@ -459,7 +462,7 @@ def main():
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--worker-seconds', type=int, default=240)
     parser.add_argument('--analysis-seconds', type=int, default=1800)
-    parser.add_argument('--out', type=Path, default=ROOT/'runs/cp_bone_shape_v1')
+    parser.add_argument('--out', type=Path, default=ROOT/'runs/cp_bone_shape_pretreatment_v2')
     parser.add_argument('--python', type=Path, default=Path(sys.executable))
     parser.add_argument('--worker', help=argparse.SUPPRESS)
     parser.add_argument('--templates', action='store_true', help=argparse.SUPPRESS)

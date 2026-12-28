@@ -3,23 +3,26 @@
 `run_cp_shape_model.py` prepares a frozen research study of the original C/P bone
 ROIs. The owner selected **femur and acetabulum separately** and confirmed that
 IDs such as `P08-1` and `P08-2` are repeated scans of one person. The first study
-selects the lowest numerical session suffix per person, with separate left/right
-models. This is a deterministic session choice, not verified clinical baseline
-dating. It does not treat repeated visits or paired hips as independent cases in
-one model.
+uses **only patient `-1` scans**, confirmed by the owner as **before treatment**,
+with separate left/right models. A patient without a `-1` scan is excluded; later
+sessions are never substituted, including through a metadata CSV. Repeated visits
+and paired hips are not treated as independent cases in one model.
 
-The prepared study is `runs/cp_bone_shape_v1`: 54 selected participants, 10 C and
-44 P; 11 additional patient sessions are not selected. Preparation reads the
+The prepared study is `runs/cp_bone_shape_pretreatment_v2`: 54 selected participants, 10 C and
+44 P; 11 additional patient sessions are not selected. All 44 patients have a `-1`
+scan. The earlier `runs/cp_bone_shape_v1` study remains frozen and unchanged; its
+selected patient scans also happened to be all `-1`. Use the new v2 handoff, which
+explicitly enforces and records the pretreatment policy. Preparation reads the
 directory inventory and fingerprints the selected ROI files as bytes, reference atlas and code. It does not
 extract patient shapes, fit a classifier or establish a group difference.
 
 Run the owner-controlled extraction and analysis:
 
 ```sh
-/data/softwares/installations/miniconda/envs/able/bin/python /data/PROJECTS/registrationSuite/runs/cp_bone_shape_v1/run.py --execute
+/data/softwares/installations/miniconda/envs/able/bin/python /data/PROJECTS/registrationSuite/runs/cp_bone_shape_pretreatment_v2/run.py --execute
 ```
 
-Open `runs/cp_bone_shape_v1/report.html` afterwards. During execution,
+Open `runs/cp_bone_shape_pretreatment_v2/report.html` afterwards. During execution,
 `status.json` records reference preparation, each participant extraction and the
 modelling phase. Per-participant logs and `analysis.log` hold errors. Execution
 uses sequential workers with process-tree deadlines; ITK and BLAS threads are
@@ -75,7 +78,8 @@ selection. `--identity-confirmed` records the owner's P-prefix confirmation.
 To correct selection or identity, copy/edit the table outside the frozen study
 and pass it as `--metadata`; do not edit the sealed copy. Required columns are
 `subject,person_id,group,selected`, where group is `C`/`P` and selection is
-`true`/`false`. Only one selected session per person is accepted. Age, sex and
+`true`/`false`. Only one selected session per person is accepted, and selected
+patient sessions must match `P<id>-1`. Age, sex and
 scanner columns are preserved for review but **not used for adjustment**.
 Identical original ROI file hashes assigned to different people reject analysis.
 
@@ -171,4 +175,5 @@ covers selects, defaults and Linux/PowerShell quoting. No native engine rebuild,
 real C/P extraction or cohort fitting was launched by the agent. The first real
 QC/yield/separation assessment remains owner-run.
 
-Structured evidence: `docs/validation/v21_cp_shape_modelling.json`.
+Pretreatment selection evidence: `docs/validation/v21_cp_shape_pretreatment.json`.
+Original implementation evidence remains in `docs/validation/v21_cp_shape_modelling.json`.

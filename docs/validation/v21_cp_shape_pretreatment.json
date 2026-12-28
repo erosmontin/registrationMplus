@@ -1,0 +1,60 @@
+{
+  "schema": "mplus.cp_shape_pretreatment_validation.v1",
+  "date": "2026-12-27",
+  "status": "prepared_only_affected_checks_passed",
+  "owner_confirmation": "Patient -1 scans are before treatment",
+  "selection_policy": "One scan per person; patients use only -1 (pretreatment, confirmed by owner); no substitute if -1 is absent",
+  "study": "/data/PROJECTS/registrationSuite/runs/cp_bone_shape_pretreatment_v2",
+  "manifest_sha256": "1d46724fe2bc31ed7c1b5857fe3724caa54c839a355402da30b0766a9f30a0f5",
+  "selected_controls": 10,
+  "selected_pretreatment_patients": 44,
+  "later_patient_sessions_excluded": 11,
+  "patients_without_minus1": [],
+  "one_scan_per_person": true,
+  "selected_original_roi_byte_hashes_verified": 54,
+  "earlier_study_preserved": true,
+  "earlier_manifest_seal_matches_original_evidence": true,
+  "earlier_selection_already_all_minus1": true,
+  "checks": [
+    {
+      "name": "selection_and_frozen_preparation_plus_synthetic_supervisor_resume",
+      "result": "pass",
+      "tests": 2,
+      "elapsed_seconds": 4.0
+    },
+    {
+      "name": "html_selects_defaults_linux_and_wsl_quoting",
+      "result": "pass",
+      "tests": 1
+    }
+  ],
+  "test_logs": {
+    "build-v21-validation/cp-shape-pretreatment-tests.log": "b17b04522e5c75c12c666978683468df2a1f4478de65e8c542f1e3cc2d8f2ff0",
+    "build-v21-validation/cp-shape-pretreatment-browser.log": "fd28992562d6e4f1ee1de9109933954dba9edaf4138105529701952d1a885186"
+  },
+  "sources": {
+    "run_cp_shape_model.py": "1e036bdc367e59c83a458427e4f825a557535de44c738176c560209c5870d439",
+    "cp_shape_model.py": "a3e91fe6409a49726e02e1f7561a6c69a779480254425f597dc0f7e932b90084",
+    "cp_shape_configurator.html": "4a1ed310b667323985174306b6434097ec914a968de334832bdfbc5cc80c8830",
+    "src/test/test_cp_shape_model.py": "636f1dfd711a201a51fdffb591913b496fc8cdadffedfd4aa56014fb9a7788d1"
+  },
+  "real_cohort_extraction": false,
+  "real_cohort_fitting": false,
+  "clinical_validation": false,
+  "environment": {
+    "hostname": "46and2",
+    "platform": "Linux-6.8.0-54-generic-x86_64-with-glibc2.39",
+    "packages": {
+      "numpy": "2.2.6",
+      "scipy": "1.15.3",
+      "SimpleITK": "2.5.5",
+      "scikit-learn": "1.7.2",
+      "scikit-image": "0.25.2",
+      "matplotlib": "3.10.9",
+      "vtk": "9.6.2",
+      "threadpoolctl": "3.6.0"
+    },
+    "python": "3.10.20 | packaged by conda-forge | (main, Jun 11 2026, 03:31:56) [GCC 14.3.0]"
+  },
+  "owner_command": "/data/softwares/installations/miniconda/envs/able/bin/python /data/PROJECTS/registrationSuite/runs/cp_bone_shape_pretreatment_v2/run.py --execute"
+}

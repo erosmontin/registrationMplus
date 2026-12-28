@@ -1,5 +1,16 @@
 # Mplus v2.1 development instructions
 
+### Pretreatment C/P selection — 2026-12-27
+
+Owner confirmed patient -1 scans are before treatment. SSM inventory now selects
+only P<id>-1 and rejects later patient sessions in custom metadata; no substitution
+when -1 is missing. New prepared owner handoff replaces the earlier command:
+`runs/cp_bone_shape_pretreatment_v2/run.py --execute` under able Python. It retains
+10 controls/44 pretreatment patients; 11 later sessions excluded. Focused selection,
+synthetic supervisor/resume and browser checks pass. Preserve frozen v1 unchanged;
+no real extraction/fitting launched. See docs/cp_shape_modelling.md and the new
+structured pretreatment evidence. Do not launch/poll owner runs.
+
 ### C/P bone shape modelling prepared — 2026-12-27
 
 Owner chose separate femur/acetabulum models and confirmed P08-1/P08-2 are one

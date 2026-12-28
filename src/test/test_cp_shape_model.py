@@ -100,12 +100,19 @@ class CPShapeTests(unittest.TestCase):
     def test_one_session_selection_and_frozen_prepare_without_fitting(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); data = root/'data'; data.mkdir()
-            for subject in ('C-1', 'C-2', 'P08-2', 'P08-1', 'P09-1'):
+            for subject in ('C-1', 'C-2', 'P08-2', 'P08-1', 'P09-1', 'P10-2'):
                 (data/subject/'data').mkdir(parents=True)
                 # Preparation records metadata only; this is deliberately not an image.
                 (data/subject/'data/roi.nii.gz').write_bytes(b'not read during preparation')
             rows = study.inventory(data)
             self.assertEqual({r['subject'] for r in rows if r['selected']}, {'C-1', 'C-2', 'P08-1', 'P09-1'})
+            self.assertFalse(next(r for r in rows if r['subject'] == 'P10-2')['selected'])
+            metadata = root/'reviewed.csv'
+            reviewed = [dict(r) for r in rows]
+            next(r for r in reviewed if r['subject'] == 'P10-2')['selected'] = True
+            study._write_csv(metadata, reviewed)
+            with self.assertRaisesRegex(ValueError, 'Only -1 pretreatment'):
+                study.inventory(data, metadata)
             atlas = root/'atlas.nii.gz'; sitk.WriteImage(toy(True), str(atlas))
             out = root/'study'
             process = subprocess.run([sys.executable, ROOT/'run_cp_shape_model.py', '--data-root', data,
@@ -114,6 +121,9 @@ class CPShapeTests(unittest.TestCase):
             self.assertEqual(process.returncode, 0, process.stderr)
             manifest = study.load_manifest(out)
             self.assertEqual(len(manifest['jobs']), 4)
+            self.assertTrue(all(j['group']=='C' or j['subject'].endswith('-1') for j in manifest['jobs']))
+            self.assertIn('pretreatment', manifest['session_selection'])
+            self.assertIn('pretreatment', (out/'report.html').read_text())
             self.assertFalse((out/'subjects').exists())
             self.assertFalse((out/'models').exists())
             self.assertEqual(json.loads((out/'status.json').read_text())['state'], 'prepared')

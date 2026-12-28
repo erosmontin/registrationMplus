@@ -1,5 +1,14 @@
 # Mplus v2.1 development roadmap
 
+### C/P pretreatment-only selection — 2026-12-27
+
+Owner identified -1 as pretreatment. Enforced exact patient -1 selection, including
+custom CSV validation; missing -1 never falls back to a later session. HTML help,
+manifest and report state this policy. Prepared `runs/cp_bone_shape_pretreatment_v2`
+with 10 C/44 P, 11 later scans excluded; v1 stays immutable. Affected selection,
+synthetic execution/resume and browser tests pass. No real data fitted; the owner
+handoff and unchanged scientific limitations are in docs/cp_shape_modelling.md.
+
 ### C/P statistical bone shape study / owner preparation — 2026-12-27
 
 Owner requested femur and acetabulum models separately and confirmed P-prefix
