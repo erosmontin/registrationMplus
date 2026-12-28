@@ -26,7 +26,7 @@ def prepare(a):
  for v in inputs.values():
   if not Path(v).is_file():raise ValueError('missing input '+v)
  levels=[{'shrink':4,'smoothing_mm':2},{'shrink':2,'smoothing_mm':1},{'shrink':1,'smoothing_mm':0}]
- metric={'mi':{'weight':1,'sampling':.2},'weight_mode':'consistent','spatial_derivatives':'consistent'}
+ metric={'mi':{'weight':1,'sampling':.2},'spatial_derivatives':'consistent'}
  stages=[{'name':'similarity','transform':'similarity','initializer':'moments','levels':levels,'metric':metric,'optimizer':{'iterations':50}}, {'name':'bspline','transform':'bspline','initializer':'approximate','levels':levels,'grid':{'geometry':'exact_spacing','spacing_mm':30,'border_knots':1},'metric':metric,'regularization':{'bending':.05},'optimizer':{'iterations':30,'evaluations':90}}]
  quality={'enabled':True,'reject':True,'rollback':True,'minimum_jacobian':.1,'maximum_fold_fraction':0,'maximum_mean_strain':1,'minimum_mapped_fraction':.5,'reject_optimizer_failures':True}
  base={'threads':4,'seed':42,'backend':'cpu','registration':{'initialization':{'strategy':'image'},'deformation_quality':quality},'stages':stages}
@@ -85,7 +85,7 @@ def worker(root,name):
    a=sitk.GetArrayViewFromImage(f);b=warped.array;k=a.shape[0]//2;lo,hi=np.percentile(a[k],[1,99]);scale=max(float(hi-lo),1e-12)
    images=[Image.fromarray(np.uint8(np.clip((x[k]-lo)*255/scale,0,255))) for x in (a,b)]
    (d/'frames').mkdir(exist_ok=True)
-   for i,image in enumerate(images):image.save(d/'frames'/f'{i:04d}.bmp')
+   for i,image in enumerate(images):image.save(d/'frames'/f'{i:04d}.png')
    images[0].save(d/'animation.gif',save_all=True,append_images=images[1:],duration=700,loop=0)
    result['animation_note']='offline fixed/selected-warp blink; calibration does not record trajectory frames'
   except Exception as e:result['offline_render_error']=str(e)

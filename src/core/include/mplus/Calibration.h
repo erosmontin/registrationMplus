@@ -36,7 +36,7 @@ inline Config AutomaticCalibrationConfig(const std::string & profile="balanced")
  Config c;c.backend="auto";c.stages=PresetStages("similarity+bspline");c.registration.initialization.strategy="auto";
  c.calibration["profile"]=profile;c.calibration["automatic"]=true;c.calibration["maximum_candidates"]=profile=="fast"?1:profile=="balanced"?2:3;
  c.calibration["budget_seconds"]=profile=="fast"?30:profile=="balanced"?60:120;
- for(auto & s:c.stages){s.metric.consistentWeights=true;s.metric.consistentSpatialDerivatives=true;s.metric.sampler=MetricSettings::Sampler::Stratified;s.metric.mi.sampling=profile=="fast"?.1:profile=="balanced"?.2:.4;s.linear.scales=ParameterScales::PhysicalShift;s.linear.maximumStep=1;s.linear.minimumStep=.01;if(s.kind==TransformKind::BSpline){s.bsplineInit=BSplineInit::Approximate;s.bspline.geometry=BSplineGridGeometry::ExactSpacing;s.bspline.borderKnots=1;s.bspline.gridSpacingMM=profile=="fast"?50:profile=="balanced"?30:20;s.regularization.bending=.05;}}
+ for(auto & s:c.stages){s.metric.consistentSpatialDerivatives=true;s.metric.sampler=MetricSettings::Sampler::Stratified;s.metric.mi.sampling=profile=="fast"?.1:profile=="balanced"?.2:.4;s.linear.scales=ParameterScales::PhysicalShift;s.linear.maximumStep=1;s.linear.minimumStep=.01;if(s.kind==TransformKind::BSpline){s.bsplineInit=BSplineInit::Approximate;s.bspline.geometry=BSplineGridGeometry::ExactSpacing;s.bspline.borderKnots=1;s.bspline.gridSpacingMM=profile=="fast"?50:profile=="balanced"?30:20;s.regularization.bending=.05;}}
  c.registration.quality.enabled=true;c.registration.quality.reject=true;c.registration.quality.rollback=true;c.registration.quality.rejectOptimizerFailures=true;c.registration.quality.minimumJacobian=.1;c.registration.quality.maximumFoldFraction=0;c.registration.quality.maximumMeanStrain=1;c.registration.quality.minimumMappedFraction=.5;
  ResolveConfig(c);return c;
 }
@@ -82,18 +82,32 @@ inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const
   base.registration.quality.maximumFoldFraction=0;base.registration.quality.minimumMappedFraction=std::max(.5,base.registration.quality.minimumMappedFraction);base.registration.quality.minimumJacobian=std::max(.1,base.registration.quality.minimumJacobian);base.registration.quality.maximumMeanStrain=std::min(1.,base.registration.quality.maximumMeanStrain);
   std::vector<std::pair<std::string,Config>> candidates{{"requested",base}};
   auto smooth=base;for(auto & s:smooth.stages)if(s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF){s.regularization.bending=std::max(.05,4*s.regularization.bending);s.regularization.rigidity=std::max(.01,4*s.regularization.rigidity);}candidates.push_back({"smooth",smooth});
-  bool eligible=!automatic&&!options.considerOptimizers&&!options.considerBalancing&&!options.considerSampling&&!options.considerStopping&&requested=="auto"&&hardware.value("cuda_available",false)&&!base.registration.symmetric&&std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline;});
-  for(const auto & s:base.stages)if(s.kind==TransformKind::SVF||s.metric.ngf.weight||s.metric.ngf.derivative)eligible=false;
+  bool eligible=!options.considerOptimizers&&!options.considerBalancing&&!options.considerSampling&&!options.considerStopping&&requested=="auto"&&hardware.value("cuda_available",false)&&!base.registration.symmetric&&std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline;});
+  for(const auto * plan:{&base.stages,&base.registration.backwardStages})for(const auto & s:*plan)if(s.method!="image"||s.resolution.Simultaneous()||s.kind==TransformKind::SVF||s.metric.ngf.weight||s.metric.ngf.derivative)eligible=false;
   for(const auto & c:base.registration.channels)if(c.metric.ngf.weight||c.metric.ngf.derivative)eligible=false;
-  const bool gpuMetric=std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.metric.mi.weight||s.metric.nmi.weight||s.metric.mse.weight;})||std::any_of(base.registration.channels.begin(),base.registration.channels.end(),[](const auto & c){return c.metric.mi.weight||c.metric.nmi.weight||c.metric.mse.weight;});
-  if(eligible&&gpuMetric){auto probe=base;probe.backend="cuda";candidates.insert(candidates.begin()+1,{"cuda_probe",probe});decision+="; bounded CUDA probe requires same-workload CPU trajectory parity and measured improvement; refinement remains CPU";}
+  // Only cubic B-spline stages have accelerated image evaluators. A linear
+  // initializer's metric must not make an otherwise CPU profile look eligible.
+  const auto gpuWork=[](const Stage & s){return s.kind==TransformKind::BSpline&&((s.metric.mi.weight&&!s.metric.mattesV4)||s.metric.nmi.weight||s.metric.mse.weight||s.regularization.Enabled());};
+  const bool gpuMetric=std::any_of(base.stages.begin(),base.stages.end(),gpuWork);
   auto linear=base;linear.stages.erase(std::remove_if(linear.stages.begin(),linear.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF;}),linear.stages.end());
   if(linear.stages.empty()){auto s=DefaultStage(TransformKind::Similarity);s.metric=base.stages.front().metric;linear.stages={s};}linear.registration.symmetric=false;linear.registration.bidirectional=false;linear.registration.inverseConsistencyWeight=0;linear.registration.inverseConsistencyFixedWeight=linear.registration.inverseConsistencyMovingWeight=-1;linear.registration.backwardStages.clear();candidates.push_back({"linear",linear});
   if(automatic){
     candidates={{"requested",base}};
-    auto correlation=base;for(auto & stage:correlation.stages){stage.metric.mi={0,0,0};stage.metric.nc={1,1,.25};stage.metric.consistentWeights=true;stage.metric.consistentSpatialDerivatives=true;if(stage.kind==TransformKind::BSpline&&!stage.bspline.bound)stage.bspline.type=NonrigidOptimizer::RSGD;}candidates.push_back({"correlation_native",correlation});
+    auto correlation=base;for(auto & stage:correlation.stages){stage.metric.mi={0,0,0};stage.metric.nc={1,1,.25};stage.metric.consistentSpatialDerivatives=true;if(stage.kind==TransformKind::BSpline&&!stage.bspline.bound)stage.bspline.type=NonrigidOptimizer::RSGD;}candidates.push_back({"correlation_native",correlation});
     auto mixed=base;for(auto & stage:mixed.stages){stage.metric.mi={.5,.5,.25};stage.metric.nc={.5,.5,.25};stage.metric.balancing.enabled=true;if(stage.kind==TransformKind::BSpline)stage.regularization.bending=std::max(.1,stage.regularization.bending);}candidates.push_back({"mixed_fixed_balance",mixed});
-    decision+="; finite automatic CPU profiles; CUDA requires explicit override or matching performance evidence; no experimental NGF/sampling/control";
+    decision+="; finite automatic profiles; CUDA requires a matched measured probe; no experimental NGF/sampling/control";
+  }
+  if(eligible&&gpuMetric){
+    auto probe=base;const bool hybrid=std::any_of(base.stages.begin(),base.stages.end(),[](const auto & s){return s.kind==TransformKind::BSpline&&(s.metric.mse.weight||s.regularization.Enabled());});
+    probe.backend=hybrid?"hybrid":"cuda";
+    if(hybrid){
+      for(auto * stages:{&probe.stages,&probe.registration.backwardStages})for(auto & stage:*stages){
+        stage.metric.backends.clear();if(stage.kind==TransformKind::BSpline&&stage.metric.mse.weight)stage.metric.backends["mse"]="cuda";
+        if(stage.kind==TransformKind::BSpline&&stage.regularization.Enabled())stage.metric.backends["regularization"]="cuda";
+      }
+    }
+    candidates.insert(candidates.begin()+1,{hybrid?"hybrid_probe":"cuda_probe",probe});
+    decision+="; finite matched CPU/GPU probe requires acceptable CPU reference, physical-map parity and >=5% measured total improvement; refinement CPU";
   }
   Json skipped=Json::array();
   if(options.considerOptimizers||options.considerBalancing||options.considerSampling||options.considerStopping)
@@ -104,14 +118,14 @@ inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const
     if(options.considerBalancing){auto profile=base;for(auto * stages:{&profile.stages,&profile.registration.backwardStages})for(auto & stage:*stages)stage.metric.balancing.enabled=true;add("fixed_balance",std::move(profile));}
     if(options.considerSampling){auto profile=base;bool changed=false;for(auto * stages:{&profile.stages,&profile.registration.backwardStages})for(auto & stage:*stages)if(stage.metric.mi.weight||stage.metric.nmi.weight){auto & m=stage.metric;m.sampler=MetricSettings::Sampler::Anatomical;m.samplerGradientFraction=.25;m.samplerResidualFraction=.25;m.samplerBoundaryFraction=profile.inputs.fixedLabels.empty()?0:.25;m.samplerMemoryLimit=std::min(m.samplerMemoryLimit,std::size_t(memory*1048576./8));changed=true;}if(changed)add("experimental_frozen_sampling",std::move(profile));else skipped.push_back({{"profile","experimental_frozen_sampling"},{"reason","no histogram objective"}});}
     if(options.considerStopping){auto profile=base;bool changed=false;for(auto * stages:{&profile.stages,&profile.registration.backwardStages})for(auto & stage:*stages){const bool nonrigid=stage.kind==TransformKind::BSpline;if(profile.registration.symmetric||stage.kind==TransformKind::SVF||(nonrigid?stage.bspline.type==NonrigidOptimizer::LBFGS:stage.linear.type!=LinearOptimizer::RSGD))continue;stage.convergence.enabled=true;stage.convergence.earlyStop=true;stage.convergence.minimumIterations=3;stage.convergence.patience=2;changed=true;}if(changed)add("experimental_motion_stop",std::move(profile));else skipped.push_back({{"profile","experimental_motion_stop"},{"reason","no compatible independent native optimizer"}});}
-    for(const auto & candidate:preserved)if(candidate.first!="requested"&&candidate.first!="cuda_probe")candidates.push_back(candidate);
+    for(const auto & candidate:preserved)if(candidate.first!="requested"&&candidate.first!="cuda_probe"&&candidate.first!="hybrid_probe")candidates.push_back(candidate);
     decision+="; finite explicitly requested profiles prioritized within unchanged candidate/time/memory caps; automatic GPU probe omitted";
   }
   for(std::size_t i=options.maximumCandidates;i<candidates.size();++i)skipped.push_back({{"profile",candidates[i].first},{"reason","candidate cap; lower priority than explicitly retained profiles"}});
   Json jobs=Json::array();
   for(unsigned i=0;i<std::min<std::size_t>(options.maximumCandidates,candidates.size());++i)
   {
-    auto screen=candidates[i].second,refine=screen;if(candidates[i].first=="cuda_probe")refine.backend="cpu";
+    auto screen=candidates[i].second,refine=screen;if(candidates[i].first=="cuda_probe"||candidates[i].first=="hybrid_probe"){refine.backend="cpu";for(auto * stages:{&refine.stages,&refine.registration.backwardStages})for(auto & stage:*stages)stage.metric.backends.clear();}
     const auto levels=[](Config & c,bool fine){for(auto * stages:{&c.stages,&c.registration.backwardStages})for(auto & s:*stages){s.levels=fine?std::vector<Level>{{2,1},{1,0}}:std::vector<Level>{{4,2}};if(s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF){s.bspline.iterations=fine?24:8;s.bspline.evaluations=fine?60:24;}else s.linear.iterations=fine?40:12;}};
     levels(screen,false);levels(refine,true);ResolveConfig(screen);ResolveConfig(refine);jobs.push_back({{"name",candidates[i].first},{"screen",ConfigJson(screen)},{"refine",ConfigJson(refine)}});
   }

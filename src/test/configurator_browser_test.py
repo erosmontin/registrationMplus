@@ -31,10 +31,11 @@ class ResultParser(html.parser.HTMLParser):
 
 
 def browser_run(page, script):
-    with tempfile.TemporaryDirectory(prefix='mplus-ui-browser-') as tmp:
+    (ROOT/'workspace/cache').mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='mplus-ui-browser-', dir=ROOT/'workspace/cache') as tmp:
         path = Path(tmp)/'test.html'
         text = page.read_text()
-        injection = '<script>async function runSmoke(){try{'+script+'''\n} catch(e){return {error:String(e.stack||e)}}}
+        injection = '<script>window.confirm=()=>true;async function runSmoke(){try{'+script+'''\n} catch(e){return {error:String(e.stack||e)}}}
         runSmoke().then(r=>{let p=document.createElement('pre');p.id='automated-test-result';p.textContent=JSON.stringify(r);document.body.appendChild(p)});</script>'''
         path.write_text(text.replace('</body>', injection+'</body>'))
         process = subprocess.run([CHROME,'--headless','--no-sandbox','--disable-gpu','--disable-extensions',
@@ -198,13 +199,31 @@ class BrowserWorkflow(unittest.TestCase):
         self.assertEqual(shlex.split(gif)[-1], "/tmp/frames's folder/forward.gif")
         compile(result['python'], '<generated Mplus Python>', 'exec')
 
+    def test_native_resolution_and_defaults_controls(self):
+        result = browser_run(ROOT/'mplus_configurator.html', r'''
+          config=initialConfig();config.inputs={fixed:'fixed.nii',moving:'moving.nii'};
+          config.stages=[initialStage('bspline')];render();
+          const change=(selector,value)=>{let e=document.querySelector(selector);if(!e)throw Error('missing '+selector);e.value=value;e.dispatchEvent(new Event('change',{bubbles:true}))};
+          change('[data-resolution-mode]','simultaneous');
+          let scale=document.querySelector('[data-nested="resolution.scales.0.weight"]');
+          if(!scale||scale.value!=='0.5')throw Error('native scale default missing');
+          change('[data-global="defaults"]',JSON.stringify({metric:{derivative_mode:'weighted_sum'}}));
+          if(config.defaults.metric.derivative_mode!=='weighted_sum')throw Error('global defaults not retained');
+          change('[data-nested="resolution.scales.0.weight"]','0.6');
+          if(validate())throw Error('non-unit scale weights accepted');
+          change('[data-nested="resolution.scales.1.weight"]','0.4');
+          if(!validate())throw Error('valid weighted scales rejected');
+          return {scales:config.stages[0].resolution.scales.length};
+        ''')
+        self.assertEqual(result['scales'], 2)
+
     def test_local_viewer_selection_and_navigation(self):
         result = browser_run(ROOT/'mplus_debug_viewer.html', r'''
           let data={schema:'mplus.debug.render.v1',source_status:'completed',source_history:'history',roi_overlay:'yes',warnings:[],frames:[
-            {id:0,direction:'forward',stage:'rigid',stage_id:0,level:0,event:'stage_start',bmp:'a.bmp',objective:null,seconds:0},
+            {id:0,direction:'forward',stage:'rigid',stage_id:0,level:0,event:'stage_start',png:'a.png',objective:null,seconds:0},
             {id:1,direction:'forward',stage:'rigid',stage_id:0,level:1,event:'termination',png:'b.png',annotated_png:'b_annotated.png',objective:1.5,seconds:2}]};
           let files=new DataTransfer();files.items.add(new File([JSON.stringify(data)],'index.json',{type:'application/json'}));
-          files.items.add(new File(['a'],'a.bmp',{type:'image/bmp'}));files.items.add(new File(['b'],'b.png',{type:'image/png'}));files.items.add(new File(['c'],'b_annotated.png',{type:'image/png'}));
+          files.items.add(new File(['a'],'a.png',{type:'image/png'}));files.items.add(new File(['b'],'b.png',{type:'image/png'}));files.items.add(new File(['c'],'b_annotated.png',{type:'image/png'}));
           let loaded=new Promise(resolve=>window.addEventListener('mplus-debug-loaded',resolve,{once:true}));
           let folder=document.querySelector('#folder');folder.files=files.files;folder.dispatchEvent(new Event('change',{bubbles:true}));
           await loaded;let oldFile=document.querySelector('#detail-file').textContent;document.querySelector('#next').click();
@@ -216,7 +235,7 @@ class BrowserWorkflow(unittest.TestCase):
         self.assertEqual(result['event'], 'termination')
         self.assertEqual(result['objective'], '1.5')
         self.assertTrue(result['visible'] and result['legend'])
-        self.assertEqual(result['oldFile'], 'a.bmp')
+        self.assertEqual(result['oldFile'], 'a.png')
         self.assertEqual(result['file'], 'b_annotated.png')
 
 

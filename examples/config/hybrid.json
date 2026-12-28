@@ -31,7 +31,6 @@
           "weight": 0.4,
           "sampling": 1
         },
-        "weight_mode": "consistent",
         "diagnostics": true,
         "backends": {
           "mi": "cpu",

@@ -48,6 +48,7 @@ struct Config
   std::string backend = "cpu";
   cuda::Options gpu;
   PairSettings registration;
+  Json defaults=Json::object();
   Json calibration={{"budget_seconds",60},{"memory_limit_mb",0},{"maximum_candidates",2},{"maximum_refinements",1},
     {"consider_optimizers",false},{"consider_balancing",false},{"consider_sampling",false},{"consider_stopping",false},{"profile","expert"},{"automatic",false}};
   Inputs inputs;
@@ -152,10 +153,7 @@ T OneOf(const std::string & path, const std::string & value, const std::vector<s
 
 inline const std::vector<std::pair<std::string, TransformKind>> & TransformNames()
 {
-  static const std::vector<std::pair<std::string, TransformKind>> v{ { "rigid", TransformKind::Rigid },
-                                                                     { "similarity", TransformKind::Similarity },
-                                                                     { "affine", TransformKind::Affine }, {"scale",TransformKind::Scale},
-                                                                     { "bspline", TransformKind::BSpline }, { "svf", TransformKind::SVF } };
+  static const auto v=[](){std::vector<std::pair<std::string,TransformKind>> result;for(auto type:TransformCapabilities())result.push_back({ToString(type),type});return result;}();
   return v;
 }
 
@@ -177,11 +175,7 @@ inline const std::vector<std::pair<std::string, BSplineInit>> & BSplineInitNames
 
 inline const std::vector<std::pair<std::string, LinearOptimizer>> & LinearOptimizerNames()
 {
-  static const std::vector<std::pair<std::string, LinearOptimizer>> v{ { "rsgd", LinearOptimizer::RSGD },
-    {"lbfgs",LinearOptimizer::LBFGS},{"conjugate_gradient",LinearOptimizer::ConjugateGradient},
-    {"gradient_descent",LinearOptimizer::GradientDescent},{"amoeba",LinearOptimizer::Amoeba},{"powell",LinearOptimizer::Powell},
-    {"frpr",LinearOptimizer::FRPR},{"one_plus_one",LinearOptimizer::Evolutionary},{"spsa",LinearOptimizer::SPSA},
-    {"exhaustive",LinearOptimizer::Exhaustive},{"versor_rigid",LinearOptimizer::VersorRigid}};
+  static const auto v=[](){std::vector<std::pair<std::string,LinearOptimizer>> result;for(const auto & x:OptimizerCapabilities())if(x.linear)result.push_back({x.name,x.linearType});return result;}();
   return v;
 }
 
@@ -218,8 +212,7 @@ inline void RequireFraction(const std::string & path, double value)
     throw ConfigError(path + ": sampling fraction must be in [0, 1]");
 }
 
-// A term's derivative weight defaults to its value weight (consistent objective). A different
-// derivative weight is a legacy experimental mode and must be given explicitly.
+// One public weight determines both the scalar value and derivative.
 inline void ReadTerm(Object & parent, const char * key, MetricTerm & term)
 {
   if (!parent.Has(key))
@@ -230,7 +223,7 @@ inline void ReadTerm(Object & parent, const char * key, MetricTerm & term)
   Object o(parent.At(key), parent.Path(key));
   o.Get("weight", term.weight);
   term.derivative = term.weight;
-  o.Get("derivative", term.derivative);
+
   o.Get("sampling", term.sampling);
   o.Finish();
   RequireFraction(o.Path("sampling"), term.sampling);
@@ -243,7 +236,7 @@ inline void ReadTerm(Object & parent, const char * key, MetricTerm & term)
 
 inline Json TermJson(const MetricTerm & t)
 {
-  return Json{ { "weight", t.weight }, { "derivative", t.derivative }, { "sampling", t.sampling } };
+  return Json{ { "weight", t.weight }, { "sampling", t.sampling } };
 }
 
 inline void ReadMetric(Object & parent, MetricSettings & m)
@@ -259,10 +252,11 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   ReadTerm(o, "gd", m.gd);
   ReadTerm(o, "nc", m.nc);
   ReadTerm(o, "nmi", m.nmi);
-  for(const char * kind:{"huber","charbonnier","lncc","mind","landmark","ants_nc","joint_histogram_mi"})
+  for(const auto & capability:MetricCapabilities())
   {
-    if(!o.Has(kind)){o.Mark(kind);continue;}Object term(o.At(kind),o.Path(kind));PhysicalMetricSettings s;s.kind=kind;if(s.kind=="ants_nc"||s.kind=="joint_histogram_mi")s.sampling=.2;
-    term.Get("weight",s.weight);s.derivative=s.weight;term.Get("derivative",s.derivative);term.Get("sampling",s.sampling);
+    if(!capability.physical)continue;const char * kind=capability.name.c_str();
+    if(!o.Has(kind)){o.Mark(kind);continue;}const auto keys=MetricOptionKeys(kind);for(const auto & item:o.At(kind).items())if(std::find(keys.begin(),keys.end(),item.key())==keys.end())throw ConfigError(o.Path(kind)+"."+item.key()+": unsupported option for this metric");Object term(o.At(kind),o.Path(kind));PhysicalMetricSettings s;s.kind=kind;if(s.kind=="ants_nc"||s.kind=="joint_histogram_mi")s.sampling=.2;
+    term.Get("weight",s.weight);s.derivative=s.weight;term.Get("sampling",s.sampling);
     term.Get("delta",s.delta);term.Get("epsilon",s.epsilon);term.Get("radius_mm",s.radiusMM);term.Get("step_mm",s.stepMM);term.Get("descriptor_mm",s.descriptorMM);term.Get("outside_penalty",s.outside);term.Get("radius_voxels",s.neighborhoodRadius);term.Get("histogram_bins",s.histogramBins);
     for(const auto & key:{"fixed_points_mm","moving_points_mm"})if(term.Has(key)){const auto & points=term.At(key);if(!points.is_array())throw ConfigError(term.Path(key)+": expected point array");auto & set=std::string(key)=="fixed_points_mm"?s.fixedPoints:s.movingPoints;for(const auto & p:points){if(!p.is_array()||p.size()!=3)throw ConfigError(term.Path(key)+": expected Nx3");itk::Point<double,3> point;for(int a=0;a<3;++a)point[a]=p[a].get<double>();set.push_back(point);}}
     term.Mark("fixed_points_mm");term.Mark("moving_points_mm");term.Finish();s.Validate();m.physical.erase(std::remove_if(m.physical.begin(),m.physical.end(),[&](const auto & old){return old.kind==s.kind;}),m.physical.end());m.physical.push_back(s);
@@ -306,7 +300,7 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
     LabelSettings & s = m.label;
     l.Get("weight", s.kappa);
     s.kappaDerivative = s.kappa;
-    l.Get("derivative", s.kappaDerivative);
+
     l.Get("sampling", s.sampling);
     l.Get("distance_max_mm", s.distanceMax);
     l.Get("narrow_band", s.narrowBand);
@@ -362,14 +356,10 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   o.Get("ngf_bspline_cache", m.ngfBSplineGridCache);
   o.Get("normalize_mse", m.normalizeMSE);
   o.Get("normalize_gd", m.normalizeGD);
-  if(o.Has("derivative_mode")){const auto & mode=o.At("derivative_mode");if(mode.is_string()){try{m.SetDerivativeComposition(ParseDerivativeComposition(mode.get<std::string>()));}catch(const std::invalid_argument & e){throw ConfigError(o.Path("derivative_mode")+": "+e.what());}}else if(mode.is_number_integer())m.derivativeMode=mode.get<int>();else throw ConfigError(o.Path("derivative_mode")+": expected descriptive name or legacy integer");}
+  if(o.Has("derivative_mode")){const auto & mode=o.At("derivative_mode");if(!mode.is_string())throw ConfigError("derivative_mode requires a descriptive name; numeric modes removed");try{m.SetDerivativeComposition(ParseDerivativeComposition(mode.get<std::string>()));}catch(const std::invalid_argument & e){throw ConfigError(e.what());}}
   o.Get("backends",m.backends);
   o.Get("diagnostics",m.diagnostics);
   std::string spatial=m.consistentSpatialDerivatives?"consistent":"legacy";o.Get("spatial_derivatives",spatial);if(spatial!="consistent"&&spatial!="legacy")throw ConfigError("spatial_derivatives: expected consistent or legacy");m.consistentSpatialDerivatives=spatial=="consistent";
-  std::string weightMode=m.consistentWeights?"consistent":"independent";
-  o.Get("weight_mode",weightMode);
-  if(weightMode!="consistent" && weightMode!="independent")throw ConfigError(o.Path("weight_mode")+": expected consistent or independent");
-  m.consistentWeights=weightMode=="consistent";
   if(o.Has("balancing")){Object balance(o.At("balancing"),o.Path("balancing"));balance.Get("enabled",m.balancing.enabled);balance.Get("minimum_factor",m.balancing.minimumFactor);balance.Get("maximum_factor",m.balancing.maximumFactor);balance.Get("norm_floor",m.balancing.normFloor);balance.Finish();m.balancing.Validate();}
   o.Mark("balancing");o.Mark("derivative_mode");
   o.Get("overlap_padding_voxels", m.overlapPaddingVoxels);
@@ -377,8 +367,6 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
   o.Finish();
   if (m.ngfSpacing.size() != 3)
     throw ConfigError(o.Path("ngf_spacing_mm") + ": expected 3 values");
-  if (m.derivativeMode < 0 || m.derivativeMode > 2)
-    throw ConfigError(o.Path("derivative_mode") + ": must be 0 (consistent), 1 or 2 (legacy experimental)");
   if (m.miBins < 2 || m.nmiBins < 2)
     throw ConfigError(o.Path("mi_bins") + ": histogram bins must be >= 2");
 }
@@ -386,7 +374,7 @@ inline void ReadMetric(Object & parent, MetricSettings & m)
 inline Json MetricJson(const MetricSettings & m)
 {
   Json label{ { "weight", m.label.kappa },
-              { "derivative", m.label.kappaDerivative },
+
               { "sampling", m.label.sampling },
               { "distance_max_mm", m.label.distanceMax },
               { "narrow_band", m.label.narrowBand },
@@ -427,7 +415,6 @@ inline Json MetricJson(const MetricSettings & m)
                {"spatial_derivatives",m.consistentSpatialDerivatives?"consistent":"legacy"},
                {"balancing",{{"enabled",m.balancing.enabled},{"minimum_factor",m.balancing.minimumFactor},{"maximum_factor",m.balancing.maximumFactor},{"norm_floor",m.balancing.normFloor}}},
                { "backends", m.backends }, { "diagnostics", m.diagnostics },
-               { "weight_mode", m.consistentWeights?"consistent":"independent" },
                { "overlap_padding_voxels", m.overlapPaddingVoxels },
                { "overlap_padding_mm", m.overlapPaddingMM } };
   Json diceLabels = Json::object();
@@ -435,7 +422,7 @@ inline Json MetricJson(const MetricSettings & m)
     diceLabels[std::to_string(k)] = v;
   result["dice"] = { { "weight", m.dice.weight }, { "sampling", m.dice.sampling }, { "smoothing_mm", m.dice.smoothingMM },
                      { "margin_mm", m.dice.marginMM }, { "label_weights", diceLabels } };
-  for(const auto & s:m.physical){Json f=Json::array(),m=Json::array();for(const auto & p:s.fixedPoints)f.push_back({p[0],p[1],p[2]});for(const auto & p:s.movingPoints)m.push_back({p[0],p[1],p[2]});result[s.kind]={{"weight",s.weight},{"derivative",s.derivative},{"sampling",s.sampling},{"delta",s.delta},{"epsilon",s.epsilon},{"radius_mm",s.radiusMM},{"step_mm",s.stepMM},{"descriptor_mm",s.descriptorMM},{"outside_penalty",s.outside},{"radius_voxels",s.neighborhoodRadius},{"histogram_bins",s.histogramBins},{"fixed_points_mm",f},{"moving_points_mm",m}};}
+  for(const auto & s:m.physical){Json f=Json::array(),m=Json::array();for(const auto & p:s.fixedPoints)f.push_back({p[0],p[1],p[2]});for(const auto & p:s.movingPoints)m.push_back({p[0],p[1],p[2]});Json all={{"weight",s.weight},{"sampling",s.sampling},{"delta",s.delta},{"epsilon",s.epsilon},{"radius_mm",s.radiusMM},{"step_mm",s.stepMM},{"descriptor_mm",s.descriptorMM},{"outside_penalty",s.outside},{"radius_voxels",s.neighborhoodRadius},{"histogram_bins",s.histogramBins},{"fixed_points_mm",f},{"moving_points_mm",m}};result[s.kind]=Json::object();for(const auto & key:MetricOptionKeys(s.kind))result[s.kind][key]=all.at(key);}
   return result;
 }
 
@@ -452,7 +439,7 @@ inline void ReadOptimizer(Object & parent, Stage & s)
   if (bspline)
   {
     BSplineSettings & b = s.bspline;
-    b.type=type=="lbfgsb"?NonrigidOptimizer::LBFGSB:type=="lbfgs"?NonrigidOptimizer::LBFGS:NonrigidOptimizer::RSGD;
+    b.type=NonrigidOptimizerFromName(type);
     o.Get("iterations", b.iterations);
     o.Get("evaluations", b.evaluations);
     o.Get("corrections", b.corrections);
@@ -684,6 +671,7 @@ inline Stage ParseStage(const Json & json, const std::string & path,const Deform
     // than silently claiming that they influence this geometric provider.
     o.Finish();return s;
   }
+  if(o.Has("resolution")){detail::Object r(o.At("resolution"),o.Path("resolution"));const auto & scales=r.At("scales");if(!scales.is_array())throw ConfigError("resolution.scales must be an array");for(const auto & value:scales){detail::Object v(value,"resolution.scales[]");ObjectiveScale scale;v.Get("shrink",scale.level.shrinkFactor);v.Get("smoothing_mm",scale.level.smoothingSigmaMM);v.Get("weight",scale.weight);v.Finish();s.resolution.scales.push_back(scale);}r.Finish();s.resolution.Validate();}
   o.Get("linear_handoff",s.linearHandoff);
   if(s.linearHandoff=="compose")s.linear.scales=ParameterScales::PhysicalShift;
   if ((s.kind != TransformKind::BSpline && s.kind != TransformKind::SVF))
@@ -814,6 +802,7 @@ inline Json StageJson(const Stage & s)
   for (const auto & l : s.levels)
     levels.push_back(Json{ { "shrink", l.shrinkFactor }, { "smoothing_mm", l.smoothingSigmaMM } });
   j["levels"] = levels;
+  j["resolution"]=ResolutionJson(s.resolution);
   if ((s.kind == TransformKind::BSpline || s.kind == TransformKind::SVF))
     j["grid"] = Json{ { "spacing_mm", s.bspline.gridSpacingMM },
                       { "border_knots", s.bspline.borderKnots },
@@ -843,9 +832,26 @@ inline Json StageJson(const Stage & s)
 }
 
 // Parses a config document. Stages come from "stages" when present, otherwise from "preset".
-inline Config ParseConfig(const Json & json, Config config = Config{})
+inline Json ExpandStageDefaults(const Json & input,const Config & config){
+  if(!input.is_object())throw ConfigError("config must be an object");
+  Json result=input;const Json defaults=input.value("defaults",config.defaults);
+  if(!defaults.is_object())throw ConfigError("defaults must be an object");
+  if(defaults.empty())return result;
+  const bool preset=!result.contains("stages");
+  if(preset){result["stages"]=Json::array();for(const auto & s:PresetStages(input.value("preset",config.preset)))result["stages"].push_back(StageJson(s));}
+  for(const char * direction:{"stages","backward_stages"})if(result.contains(direction)&&result[direction].is_array())for(auto & stage:result[direction]){
+    if(!stage.is_object())throw ConfigError("stage must be an object");
+    if(stage.value("method",std::string("image"))!="image")continue; // declared image-stage defaults
+    Json merged=(preset&&std::string(direction)=="stages")?stage:defaults;
+    merged.merge_patch((preset&&std::string(direction)=="stages")?defaults:stage);stage=std::move(merged);
+  }
+  return result;
+}
+inline Config ParseConfig(const Json & input, Config config = Config{})
 {
+  const auto json=ExpandStageDefaults(input,config);
   detail::Object o(json, "config");
+  if(o.Has("defaults")){config.defaults=o.At("defaults");if(!config.defaults.is_object())throw ConfigError("defaults must be an object");for(const auto & item:config.defaults.items())if(item.key()!="metric"&&item.key()!="convergence"&&item.key()!="regularization"&&item.key()!="resolution"&&item.key()!="optimizer"&&item.key()!="levels")throw ConfigError("unknown global stage default: "+item.key());}
   std::string schema = kConfigSchema;
   int version = kConfigVersion;
   o.Get("schema", schema);
@@ -1069,7 +1075,7 @@ inline void ResolveConfig(Config & config)
       if(s.roiSurface.onMissing=="error"&&(config.inputs.fixedLabels.empty()||config.inputs.movingLabels.empty()))throw ConfigError("roi_surface requires paired inputs.fixed_labels and inputs.moving_labels, or on_missing=skip");
       continue;
     }
-    if(s.metric.consistentWeights||s.metric.balancing.enabled)for(const auto & c:config.registration.channels){auto check=c.metric;check.consistentWeights=true;check.ValidateExecution();}
+    for(const auto & c:config.registration.channels){auto check=c.metric;check.ValidateExecution();}
     const MetricSettings & m = s.metric;
     const bool any = m.mi.weight || m.ngf.weight || m.mse.weight || m.gd.weight || m.nc.weight || m.nmi.weight ||
                      !config.registration.channels.empty() || m.label.kappa || m.dice.weight || std::any_of(m.physical.begin(),m.physical.end(),[](const auto & s){return s.weight!=0;});
@@ -1132,7 +1138,7 @@ inline Json ConfigJson(const Config & c)
   const auto str = [](const std::string & s) { return s.empty() ? Json() : Json(s); };
   Json backward=Json::array();
   for(const auto & s:c.registration.backwardStages) backward.push_back(StageJson(s));
-  Json result{ { "calibration",c.calibration },{ "channels",channels },
+  Json result{ {"defaults",c.defaults}, { "calibration",c.calibration },{ "channels",channels },
     { "schema", kConfigSchema },
                { "version", kConfigVersion },
                { "preset", c.preset },
@@ -1175,7 +1181,7 @@ inline Json CompositionJson(const CompositionReport & report)
 {
  Json weights=Json::object(),cosines=Json::object();for(const auto & item:report.weights){const auto & w=item.second;weights[item.first]={{"value_weight",w.value},{"derivative_weight",w.derivative},{"fixed_factor",w.factor},{"initial_weighted_gradient_norm",w.initialNorm},{"near_zero",w.nearZero}};}
  for(const auto & item:report.cosines)cosines[item.first]={{"defined",item.second.defined},{"cosine",item.second.defined?Json(item.second.value):Json(nullptr)}};
- return {{"weights",weights},{"pairwise_gradient_cosines",cosines},{"derivative_mode",report.strategy},{"balancing_enabled",report.balanced},{"calibration",report.balanced||report.strategy=="legacy_reference_balance"?"fixed at resolution initialization; priors are not automatically reweighted":report.strategy=="normalized_direction"?"state-dependent nonconservative direction weights":"none"},{"norm_space","metric parameters; SVF diagnostics precede velocity pullback"}};
+ return {{"weights",weights},{"pairwise_gradient_cosines",cosines},{"derivative_mode",report.strategy},{"balancing_enabled",report.balanced},{"calibration",report.balanced?"fixed at resolution initialization; priors are not automatically reweighted":report.strategy=="normalized_direction"?"state-dependent nonconservative direction weights":"none"},{"norm_space","metric parameters; SVF diagnostics precede velocity pullback"}};
 }
 
 } // namespace mplus

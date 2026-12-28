@@ -559,21 +559,21 @@ protected:
   {if(!consistentSpatialDerivatives)return Superclass::LabelSpatialGradient(label,point);physical_metric_detail::Pixel p;if(!physical_metric_detail::SampleClamped(this->GetMovingDistanceImage(label).GetPointer(),point,p))throw std::runtime_error("label interpolation support mismatch");itk::CovariantVector<double,TImage::ImageDimension> out;for(unsigned i=0;i<TImage::ImageDimension;++i)out[i]=p.gradient[i];return out;}
 
 private:
-  struct LegacyWeight{const char * name;double * value;double * derivative;};
-  std::vector<LegacyWeight> LegacyWeights()
+  struct ComponentWeight{const char * name;double * value;double * derivative;};
+  std::vector<ComponentWeight> ComponentWeights()
   {return {{"MI",&this->m_Alpha,&this->m_AlphaDerivative},{"NGF",&this->m_Lambda,&this->m_LambdaDerivative},{"MSE",&this->m_Nu,&this->m_NuDerivative},{"GD",&this->m_Rho,&this->m_RhoDerivative},{"NC",&this->m_Yota,&this->m_YotaDerivative},{"NMI",&this->m_Sigma,&this->m_SigmaDerivative},{"Label",&this->m_LabelKappa,&this->m_LabelKappaDerivative}};}
   static double Norm(const DerivativeType & g){double n=0;for(auto v:g)n+=v*v;return std::sqrt(n);}
   void CheckConservativeWeights()
   {
     if(this->m_DerivativeMode!=0)throw std::invalid_argument("fixed balancing requires weighted_sum in every channel");
-    for(auto w:LegacyWeights())if(*w.value!=*w.derivative)throw std::invalid_argument("fixed balancing requires matching value/gradient weights");
+    for(auto w:ComponentWeights())if(*w.value!=*w.derivative)throw std::invalid_argument("fixed balancing requires matching value/gradient weights");
     for(const auto & p:physicalSettings)if(p.weight!=p.derivative)throw std::invalid_argument("fixed balancing requires matching physical weights");
     for(auto & c:channels)c.metric->CheckConservativeWeights();
   }
   void ResetCompositionWeights()
   {
     if(!balance.enabled){composition={};return;}
-    for(auto w:LegacyWeights()){auto it=composition.weights.find(w.name);if(it!=composition.weights.end()){*w.value/=it->second.factor;*w.derivative/=it->second.factor;}}
+    for(auto w:ComponentWeights()){auto it=composition.weights.find(w.name);if(it!=composition.weights.end()){*w.value/=it->second.factor;*w.derivative/=it->second.factor;}}
     for(auto & p:physicalSettings){auto it=composition.weights.find(p.kind);if(it!=composition.weights.end()){p.weight/=it->second.factor;p.derivative/=it->second.factor;}}
     for(auto & c:channels){auto it=composition.weights.find("channel/"+c.name);if(it!=composition.weights.end())c.weight/=it->second.factor;}
     composition={};
@@ -586,7 +586,7 @@ private:
     struct Term{std::string name;double norm;std::function<void(double)> apply;};std::vector<Term> terms;
     try{
       double value;DerivativeType gradient;self->Superclass::GetValueAndDerivative(anchor,value,gradient);
-      for(auto w:self->LegacyWeights())if(*w.value!=0||*w.derivative!=0){auto it=this->m_LastDerivativeStats.find(w.name);double n=it==this->m_LastDerivativeStats.end()?0:it->second.norm*std::abs(*w.derivative);terms.push_back({w.name,n,[w](double f){*w.value*=f;*w.derivative*=f;}});}
+      for(auto w:self->ComponentWeights())if(*w.value!=0||*w.derivative!=0){auto it=this->m_LastDerivativeStats.find(w.name);double n=it==this->m_LastDerivativeStats.end()?0:it->second.norm*std::abs(*w.derivative);terms.push_back({w.name,n,[w](double f){*w.value*=f;*w.derivative*=f;}});}
       self->m_Transform->SetParameters(anchor);
       for(unsigned i=0;i<physical.size();++i){DerivativeType g(anchor.Size());g.Fill(0);physical[i].Evaluate(this->m_Transform,&g);terms.push_back({physicalSettings[i].kind,Norm(g),[self,i](double f){self->physical[i].ScaleWeights(f);self->physicalSettings[i].weight*=f;self->physicalSettings[i].derivative*=f;}});}
       for(unsigned i=0;i<channels.size();++i){double v;DerivativeType g;channels[i].metric->GetValueAndDerivative(anchor,v,g);terms.push_back({"channel/"+channels[i].name,std::abs(channels[i].weight)*Norm(g),[self,i](double f){self->channels[i].weight*=f;}});}
@@ -600,8 +600,7 @@ private:
   {
     auto * self=const_cast<Self *>(this);
     composition.strategy=Name(static_cast<DerivativeComposition>(this->m_DerivativeMode));composition.balanced=balance.enabled;
-    const std::map<std::string,double> legacyScales={{"MI",this->m_ScaleMA},{"NGF",this->m_ScaleNGF},{"MSE",this->m_ScaleMSE},{"GD",this->m_ScaleGD},{"NC",this->m_ScaleNC},{"NMI",this->m_ScaleNMI},{"Label",this->m_ScaleLabel}};
-    for(auto w:self->LegacyWeights())if(*w.value!=0||*w.derivative!=0){auto & r=composition.weights[w.name];r.value=*w.value;r.derivative=*w.derivative;if(this->m_DerivativeMode==2){r.factor=legacyScales.at(w.name);r.value*=r.factor;r.derivative*=r.factor;}else if(this->m_DerivativeMode==1){auto raw=this->m_LastDerivativeStats.find(w.name),effective=this->m_LastWeightedDerivativeStats.find(w.name);if(raw!=this->m_LastDerivativeStats.end()&&effective!=this->m_LastWeightedDerivativeStats.end()&&raw->second.norm>balance.normFloor)r.derivative=std::copysign(effective->second.norm/raw->second.norm,*w.derivative);}}
+    for(auto w:self->ComponentWeights())if(*w.value!=0||*w.derivative!=0){auto & r=composition.weights[w.name];r.value=*w.value;r.derivative=*w.derivative;if(this->m_DerivativeMode==1){auto raw=this->m_LastDerivativeStats.find(w.name),effective=this->m_LastWeightedDerivativeStats.find(w.name);if(raw!=this->m_LastDerivativeStats.end()&&effective!=this->m_LastWeightedDerivativeStats.end()&&raw->second.norm>balance.normFloor)r.derivative=std::copysign(effective->second.norm/raw->second.norm,*w.derivative);}}
     for(const auto & p:physicalSettings){auto & r=composition.weights[p.kind];r.value=p.weight;r.derivative=p.derivative;}
     for(const auto & c:channels){auto & r=composition.weights["channel/"+c.name];r.value=c.weight;r.derivative=c.weight;for(const auto & child:c.metric->GetCompositionReport().weights){auto w=child.second;w.value*=c.weight;w.derivative*=c.weight;composition.weights["channel/"+c.name+"/"+child.first]=w;}}
     composition.weights["regularization"].value=composition.weights["regularization"].derivative=1;

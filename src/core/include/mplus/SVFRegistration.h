@@ -80,7 +80,7 @@ struct FlowDirection
     if(s.metric.cuda)throw std::invalid_argument("SVF registration currently supports CPU metrics only");
     if(s.metric.derivativeMode!=0)throw std::invalid_argument("SVF requires derivative_mode=0");
     if(s.bsplineInit!=BSplineInit::Residual)throw std::invalid_argument("SVF supports residual initializer only; no transform logarithm is inferred");
-    if((s.metric.label.kappa || s.metric.label.kappaDerivative) && (!fl || !ml))throw std::invalid_argument("SVF label metric requires both label maps");
+    if(s.metric.RequiresLabels() && (!fl || !ml))throw std::invalid_argument("SVF label metric requires both label maps");
     stage=s;reference=fixed;source=moving;referenceLabels=fl;sourceLabels=ml;velocity.Initialize(fixed,s);
     transform=DenseFlowTransform::New();transform->Configure(velocity.grid,upstream);
     regularizer.Initialize(velocity.grid,fixed,s.regularization,weights,labels);
@@ -92,7 +92,7 @@ struct FlowDirection
     ConfigureMetric(metric.GetPointer(),stage.metric,fi->GetLargestPossibleRegion().GetNumberOfPixels(),ngf);
     if(referenceLabels && sourceLabels){auto fl=MakeLevelLabels<itk::Image<short,3>>(referenceLabels,stage.levels[level]);auto ml=MakeLevelLabels<itk::Image<short,3>>(sourceLabels,stage.levels[level]);ConfigureLabelMetric(metric.GetPointer(),stage.metric.label,fi->GetLargestPossibleRegion().GetNumberOfPixels(),fl.GetPointer(),ml.GetPointer());}
     metric->SetFixedImage(fi);metric->SetMovingImage(mi);metric->SetFixedImageRegion(fi->GetBufferedRegion());metric->SetTransform(transform);
-    metric->SetInterpolator(itk::LinearInterpolateImageFunction<TImage,double>::New());ConfigureImageChannels(metric.GetPointer(),channels,stage.levels[level],transform,nullptr,stage.metric.consistentWeights||stage.metric.balancing.enabled);metric->Initialize();
+    metric->SetInterpolator(itk::LinearInterpolateImageFunction<TImage,double>::New());ConfigureImageChannels(metric.GetPointer(),channels,stage.levels[level],transform);metric->Initialize();
   }
   void Integrate(const FieldParameters & p)
   {velocity.spline->SetParameters(p);trace.Integrate(velocity.grid,velocity.Sample(p),stage.svf.squaringSteps);transform->SetParameters(trace.Displacement());}

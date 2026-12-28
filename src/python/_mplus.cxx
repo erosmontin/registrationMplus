@@ -7,6 +7,8 @@
 #include "mplus/Config.h"
 #include "mplus/Calibration.h"
 #include "mplus/Outputs.h"
+#include "mplus/ConfigSchema.h"
+#include "mplus/TransformTools.h"
 #include "mplus/Registration.h"
 
 #include <nanobind/nanobind.h>
@@ -484,6 +486,14 @@ nb::tuple Register(InArray<float> fixed, const Geometry & fg, InArray<float> mov
 
 NB_MODULE(_mplus, m)
 {
+  m.def("capabilities", [](){return mplus::CapabilitiesJson().dump();});
+  m.def("configuration_schema", [](){return mplus::ConfigurationSchema().dump();});
+  m.def("_assess",[](const Transform & transform,const Shape & shape,const Geometry & geometry,const Shape & movingShape,const Geometry & movingGeometry,const std::string & settings,InArray<LabelPixel> fixedLabels,const Geometry & fixedGeometry,InArray<LabelPixel> movingLabels,const Geometry & labelsGeometry){
+    auto f=ToItk<LabelImageType>(fixedLabels,fixedGeometry),m=ToItk<LabelImageType>(movingLabels,labelsGeometry);
+    const auto criteria=mplus::ParseQuality(mplus::Json::parse(settings),"quality");
+    return mplus::QualityJson(mplus::EvaluateDeformationQuality(transform.t,Reference(shape,geometry),criteria,f,"fixed-to-moving",m,Reference(movingShape,movingGeometry))).dump();
+  },"transform"_a,"shape"_a,"geometry"_a,"moving_shape"_a,"moving_geometry"_a,"settings"_a,"fixed_labels"_a,"fixed_labels_geometry"_a,"moving_labels"_a,"moving_labels_geometry"_a);
+
   m.doc() = "Native Mplus registration core";
   m.attr("__version__") = "2.1.0.dev0";
   m.attr("CONFIG_SCHEMA") = mplus::kConfigSchema;
@@ -495,6 +505,8 @@ NB_MODULE(_mplus, m)
     .def_static("from_displacement", &Transform::FromDisplacement, "displacement"_a, "geometry"_a,
                 "Displacement field transform from u(x) = T(x) - x, shape (z, y, x, 3), x, y, z mm.")
     .def("write", &Transform::Write, "path"_a)
+    .def("inspect",[](const Transform & transform,const std::string & direction){return mplus::InspectTransform(transform.t,direction).dump();},"direction"_a="unspecified")
+    .def("regrid",[](const Transform & transform,const Shape & shape,const Geometry & geometry,double grid,double tolerance,double sampling){const auto fitted=mplus::RegridTransform(transform.t,Reference(shape,geometry),grid,tolerance,sampling);return nb::make_tuple(Transform{fitted.transform.GetPointer()},fitted.report.dump());},"shape"_a,"geometry"_a,"grid_mm"_a,"tolerance_mm"_a,"sampling_mm"_a=0)
     .def("compose", &Transform::Compose,"inner"_a)
     .def("jacobian", &Transform::Jacobian,"shape"_a,"geometry"_a,"step_mm"_a=.01)
     .def("round_trip", &Transform::RoundTrip,"reverse"_a,"shape"_a,"geometry"_a)

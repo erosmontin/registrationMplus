@@ -12,7 +12,7 @@ int main(){try{
  auto moving=phantom::Sample<Image>(16,2,[](auto p){p[0]-=.5;return p;},+[](const phantom::Point & p){return phantom::Intensity(p)/200.;});
  auto t=mplus::MakeBSplineTransform(image.GetPointer(),12,1,0,mplus::BSplineGridGeometry::ExactSpacing);
  auto setup=[&](const std::string & kind,double inset){
-  auto m=mplus::RegularizedMetric<Image>::New();mplus::MetricSettings s;s.mi={0,0,0};s.threads=1;s.consistentWeights=true;s.overlapPaddingMM=inset;
+  auto m=mplus::RegularizedMetric<Image>::New();mplus::MetricSettings s;s.mi={0,0,0};s.threads=1;s.overlapPaddingMM=inset;
   mplus::PhysicalMetricSettings a;a.kind=kind;a.weight=a.derivative=1;a.sampling=.125;s.physical={a};mplus::ConfigureMetric(m.GetPointer(),s,4096,image->GetSpacing());
   m->SetFixedImage(image);m->SetMovingImage(moving);m->SetFixedImageRegion(image->GetBufferedRegion());m->SetTransform(t);m->SetInterpolator(itk::LinearInterpolateImageFunction<Image,double>::New());m->Initialize();return m;};
  for(const std::string kind:{"huber","charbonnier","mind"}){

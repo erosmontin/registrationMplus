@@ -11,7 +11,7 @@ It does not replace copyrights or licenses on inherited source files.
 | Legacy NGF/ITK-derived files | Preserve original ISC/Insight Consortium file headers; historical ITK3.20.1 BSD copyright and VTK/VXL notices included |
 | nlohmann JSON | Niels Lohmann MIT notice, retained in vendored source and notices |
 | Nanobind3.1 | Wenzel Jakob BSD3-clause notice, included for the linked Python extension |
-| Boost | BSL1.0 and package-specific attributions; used by legacy command lines |
+| Boost | BSL1.0 and package-specific attributions; retained historical CLI dependency notices; no current Boost CLI dependency |
 | GCC libstdc++/libgomp | GCC runtime notices and runtime library exception; not a blanket license for Mplus |
 | glibc/platform loader | System runtime, separately installed; system redistribution terms apply if bundled |
 
@@ -39,7 +39,7 @@ its own device/linkage validation; this inventory does not certify such an artif
 The optional v2.1 animation utility uses separately installed Pillow (its own
 HPND/Pillow notices apply). LNCC, native MIND and robust/landmark terms are original
 implementations of the explicitly documented objectives, with methodological
-citations in `docs/physical_metrics.md`; no third-party metric source was copied.
+citations in `docs/architecture.md` and `docs/validation/documentation_history.json`; no third-party metric source was copied.
 Shared channels and calibration reuse existing ITK/Mplus paths rather than adding
 another registration library. The CUDA development build may link NVIDIA runtime
 libraries; its private owner-run snapshot is not an approved binary distribution.

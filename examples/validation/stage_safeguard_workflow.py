@@ -17,7 +17,7 @@ from flow_phantom import fixture, flow
 
 def configuration(backend):
     metric = {'mi': {'weight': .2, 'sampling': 1}, 'mse': {'weight': .8, 'sampling': 1},
-              'weight_mode': 'consistent', 'overlap_padding_mm': 2}
+              'overlap_padding_mm': 2}
     if backend == 'hybrid':
         metric['backends'] = {'mi': 'cpu', 'mse': 'cuda', 'regularization': 'cpu'}
     request = {'backend': backend, 'threads': 1, 'seed': 42,

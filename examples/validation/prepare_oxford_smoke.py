@@ -111,7 +111,7 @@ def prepare(args):
     result = out / 'result'
     metric = {'mi': {'weight': 1, 'sampling': 0.1},
               'label': {'weight': 0.2, 'sampling': 0.1},
-              'minimum_samples': 2000, 'weight_mode': 'consistent',
+              'minimum_samples': 2000,
               'spatial_derivatives': 'consistent'}
     levels = [{'shrink': 2, 'smoothing_mm': 1}, {'shrink': 1, 'smoothing_mm': 0}]
     stages = []

@@ -29,7 +29,7 @@ class CudaConfiguration(unittest.TestCase):
         config = {'backend': 'hybrid', 'gpu': {'memory_limit_mb': 32}, 'threads': 1,
                   'stages': [{'transform': 'bspline', 'grid': {'spacing_mm': 12, 'border_knots': 1},
                     'levels': [{'shrink': 1, 'smoothing_mm': 0}],
-                    'metric': {'mi': {'weight': .7, 'sampling': .25}, 'mse': {'weight': .4, 'sampling': 1}, 'weight_mode': 'consistent', 'diagnostics': True, 'backends': {'mi': 'cpu', 'mse': 'cuda'}},
+                    'metric': {'mi': {'weight': .7, 'sampling': .25}, 'mse': {'weight': .4, 'sampling': 1}, 'diagnostics': True, 'backends': {'mi': 'cpu', 'mse': 'cuda'}},
                     'optimizer': {'iterations': 1, 'evaluations': 4}}]}
         initial = sitk.AffineTransform(3)
         initial.SetTranslation((.2, -.1, .15))

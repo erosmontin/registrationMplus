@@ -87,7 +87,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     auto m=Metric::New();auto fi=MakeLevelImage<TImage>(ref,s.levels[level]);auto mi=MakeLevelImage<TImage>(src,s.levels[level]);
     auto ngf=fi->GetSpacing();for(int a=0;a<3;++a) ngf[a]=s.levels[level].shrinkFactor>1 ? std::max(s.metric.ngfSpacing[a],ngf[a]):s.metric.ngfSpacing[a];
     ConfigureMetric(m.GetPointer(),s.metric,fi->GetLargestPossibleRegion().GetNumberOfPixels(),ngf);
-    if((s.metric.label.kappa || s.metric.label.kappaDerivative) && (!refLabels || !srcLabels))
+    if(s.metric.RequiresLabels() && (!refLabels || !srcLabels))
       throw std::invalid_argument("symmetric label term requires both label maps");
     if(refLabels && srcLabels)
     {
@@ -106,7 +106,7 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     cost->fixedPoints=fixedSamples;cost->movingPoints=movingSamples;
     cost->forwardMetric=metric(sf,fixed,moving,fixedLabels,movingLabels,f,fw,fl,level);
     cost->backwardMetric=metric(sb,moving,fixed,movingLabels,fixedLabels,b,bw,bl,level);
-    ConfigureImageChannels(cost->forwardMetric.GetPointer(),forwardChannels,sf.levels[level],f.GetPointer(),nullptr,sf.metric.consistentWeights||sf.metric.balancing.enabled);ConfigureImageChannels(cost->backwardMetric.GetPointer(),backwardChannels,sb.levels[level],b.GetPointer(),nullptr,sb.metric.consistentWeights||sb.metric.balancing.enabled);
+    ConfigureImageChannels(cost->forwardMetric.GetPointer(),forwardChannels,sf.levels[level],f.GetPointer());ConfigureImageChannels(cost->backwardMetric.GetPointer(),backwardChannels,sb.levels[level],b.GetPointer());
     const unsigned int nf=f->GetNumberOfParameters(),nb=b->GetNumberOfParameters(),n=nf+nb;
     typename SymmetricCost<TImage>::ParametersType parameters(n);for(unsigned int i=0;i<nf;++i)parameters[i]=f->GetParameters()[i];for(unsigned int i=0;i<nb;++i)parameters[nf+i]=b->GetParameters()[i];
     auto optimizer=std::make_unique<NativeOptimizer>(sf.bspline,n);optimizer->SetCostFunction(cost);

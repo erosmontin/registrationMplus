@@ -16,7 +16,7 @@ spec.loader.exec_module(runner)
 class InteropHandoff(unittest.TestCase):
     def test_finite_plan_and_completed_resume(self):
         configurations=runner.interoperability_configurations(True)
-        self.assertEqual(len(configurations),14)
+        self.assertEqual(len(configurations),13)
         self.assertNotIn('bspline_gd_cpu',configurations)
         self.assertEqual(configurations['calibration_optimizer_balance']['budget_seconds'],15)
         self.assertEqual(configurations['mixed_fixed_lbfgs']['stages'][0]['metric']['balancing']['maximum_factor'],5)

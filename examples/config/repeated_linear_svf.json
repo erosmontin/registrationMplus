@@ -13,9 +13,9 @@
     "moving": "MOVING_IMAGE.nii.gz"
   },
   "outputs": {
-    "transform": "runs/repeated_sequence/forward.h5",
-    "backward_transform": "runs/repeated_sequence/backward.h5",
-    "image": "runs/repeated_sequence/warped.nii.gz"
+    "transform": "workspace/runs/repeated_linear_svf/forward.h5",
+    "backward_transform": "workspace/runs/repeated_linear_svf/backward.h5",
+    "image": "workspace/runs/repeated_linear_svf/warped.nii.gz"
   },
   "registration": {
     "initialization": {
@@ -292,7 +292,6 @@
           "weight": 0.7,
           "sampling": 1
         },
-        "weight_mode": "consistent",
         "backends": {
           "mi": "cpu",
           "mse": "cuda",

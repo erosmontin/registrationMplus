@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Freeze R1–R5 release validation; expensive execution is owner-only.
+"""Freeze F1–F5 release validation; expensive execution is owner-only.
 
 Prepare from a clean committed checkout. Run the resulting run.py --execute.
 Completed matching steps resume; interrupted/failed registrations never restart.
@@ -83,11 +83,11 @@ def prepare(args):
     environment=json.loads(subprocess.check_output([str(args.python),'-c',"import importlib.metadata as m,json; print(json.dumps({n:m.version(n) for n in ('numpy','SimpleITK','Pillow','nanobind','scikit-build-core')}))"],text=True))
     for case in cases:
         for item in case['inputs'].values():immutable[item['path']]=item['sha256']
-    manifest={'schema':'mplus.final-r1r5.v1','revision':revision(ROOT),'pyable_revision':revision(args.pyable),
+    manifest={'schema':'mplus.final-f1f5.v1','revision':revision(ROOT),'pyable_revision':revision(args.pyable),
               'python':str(args.python.absolute()),'itk_dir':str(args.itk_dir.absolute()),'gpu':args.gpu,
               'gpu_architectures':args.gpu_architectures,'jobs':args.jobs,'memory_mb':args.memory_mb,
               'case_seconds':args.case_seconds,'cases':cases,'immutable_sha256':immutable,
-              'prior_evidence':'docs/validation/v21_r1_consolidation.json; completed compatible patient jobs are not scheduled again',
+              'prior_evidence':'docs/validation.md and docs/validation/v21_final_f1f5.json; no completed compatible registration is scheduled again',
               'environment_versions':environment,'status':'prepared_not_executed','acceptance':'process/build passes are separate from useful deformation and anatomical acceptance; owner decision required'}
     save(out/'manifest.json',manifest)
     (out/'manifest.sha256').write_text(sha(out/'manifest.json')+'\n')
@@ -127,6 +127,7 @@ def calibration_worker(root,name):
     import mplus
     case=next(c for c in json.loads((root/'manifest.json').read_text())['cases'] if c['name']==name)
     cfg=json.loads(Path(case['config']).read_text());cfg.pop('stages',None);cfg.pop('preset',None)
+    cfg['backend']='auto'  # affected matched CPU/hybrid screening; QC and scientific stages unchanged
     cfg['calibration']={'automatic':True,'profile':'balanced','maximum_candidates':2,'maximum_refinements':1,'budget_seconds':120}
     cfg['registration']['debug']={'enabled':False}
     cfg['registration']['budget']['maximum_seconds']=120
@@ -144,8 +145,10 @@ def execute(optional=False):
         if not Path(path).is_file() or sha(path)!=digest:raise RuntimeError('Frozen input/source/dependency changed: '+path)
     statepath=root/'status.json';state=json.loads(statepath.read_text()) if statepath.exists() else {'jobs':{},'status':'running'}
     python=manifest['python'];source=root/'source';builds={}
-    baseenv=dict(os.environ,OMP_NUM_THREADS='4',ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS='4',CMAKE_GENERATOR='Unix Makefiles')
+    baseenv=dict(os.environ,PYTHONDONTWRITEBYTECODE='1',OMP_NUM_THREADS='4',ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS='4',CMAKE_GENERATOR='Unix Makefiles')
     baseenv.pop('PYTHONPATH',None)
+    temporary=source/'workspace/cache/tmp';temporary.mkdir(parents=True,exist_ok=True)
+    baseenv['TMPDIR']=str(temporary)
     def step(name,command,seconds=1800,env=None,outputs=(),registration=False):
         prior=state['jobs'].get(name)
         if prior:
@@ -157,7 +160,7 @@ def execute(optional=False):
                 if result_path.is_file() and jobpath.is_file():
                     report=json.loads(result_path.read_text());job_data=json.loads(jobpath.read_text());case=next(c for c in manifest['cases'] if c['name']==name)
                     native=list((root/'installed/mplus').glob('_mplus*.so'))
-                    expected={'native_sha256':sha(native[0]),'workflow_sha256':sha(root/'installed/mplus/calibration.py'),'wrapper_sha256':sha(root/'installed/mplus/__init__.py')} if len(native)==1 else None
+                    expected=dict([('native_sha256',sha(native[0]))]+[(key,sha(root/'installed/mplus'/file)) for key,file in [('workflow_sha256','calibration.py'),('wrapper_sha256','__init__.py'),('dataset_sha256','dataset.py'),('automatic_sha256','workflow.py'),('cli_sha256','cli.py')]]) if len(native)==1 else None
                     transform=report.get('transform',{})
                     if (report.get('finished_wall_utc') and report.get('fingerprint')==expected and job_data.get('fingerprint')==expected
                         and job_data.get('config')==json.loads(Path(case['config']).read_text()) and job_data.get('inputs')==case['inputs']
@@ -191,25 +194,27 @@ def execute(optional=False):
     baseenv['PYTHONPATH']=str(root/'build-dependencies')
     for backend in ['cpu']+(['gpu'] if manifest['gpu'] else []):
         build=root/('build-'+backend);builds[backend]=build
-        command=['cmake','-S',source/'src','-B',build,'-DCMAKE_BUILD_TYPE=Release','-DMPLUS_BUILD_PYTHON=ON','-DMPLUS_BUILD_LEGACY=ON','-DBUILD_TESTING=ON',f'-DITK_DIR={manifest["itk_dir"]}',f'-DPython_EXECUTABLE={python}',f'-DMPLUS_PYABLE_SOURCE={root/"pyable"}',f'-DMPLUS_ENABLE_CUDA={"ON" if backend=="gpu" else "OFF"}']
+        command=['cmake','-S',source/'src','-B',build,'-DCMAKE_BUILD_TYPE=Release','-DMPLUS_BUILD_PYTHON=ON','-DBUILD_TESTING=ON',f'-DITK_DIR={manifest["itk_dir"]}',f'-DPython_EXECUTABLE={python}',f'-DMPLUS_PYABLE_SOURCE={root/"pyable"}',f'-DMPLUS_ENABLE_CUDA={"ON" if backend=="gpu" else "OFF"}']
         if backend=='gpu':command += [f'-DCMAKE_CUDA_ARCHITECTURES={manifest["gpu_architectures"]}']
         step(backend+'_configure',command,120)
         step(backend+'_build',['cmake','--build',build,'--parallel',manifest['jobs']],3600,outputs=(f'build-{backend}/bin/mplus',f'build-{backend}/bin/mplus-debug')+((f'build-{backend}/python/mplus/_mplus*.so',) if backend=='gpu' else ()))
         step(backend+'_ctest',['ctest','--test-dir',build,'--output-on-failure','--timeout','120','--output-junit',root/(backend+'-ctest.xml')],3600,outputs=(backend+'-ctest.xml',))
     cpu=builds['cpu'];wheel=root/'wheels'
     step('wheel',[python,'-m','pip','wheel',source,'--no-deps','--no-build-isolation','-w',wheel,
-                  '-Cbuild-dir='+str(cpu),'-Ccmake.define.BUILD_TESTING=ON','-Ccmake.define.MPLUS_BUILD_LEGACY=ON'],1800,outputs=('wheels/*.whl',))
+                  '-Cbuild-dir='+str(cpu),'-Ccmake.define.BUILD_TESTING=ON'],1800,outputs=('wheels/*.whl',))
     wheels=list(wheel.glob('mplus-*.whl'))
     if len(wheels)!=1:raise RuntimeError('Expected one pinned Mplus wheel')
     install=root/'installed'
-    step('install_isolated',[python,'-m','pip','install','--no-deps','--no-compile','--target',install,wheels[0]],120,outputs=('installed/mplus/_mplus*.so','installed/mplus/*.py'))
+    step('install_isolated',[python,'-m','pip','install','--no-deps','--no-compile','--target',install,wheels[0]],120,outputs=('installed/mplus/_mplus*.so','installed/mplus/*.py','installed/mplus/bin/*'))
     step('pyable_wheel',[python,'-m','pip','wheel',root/'pyable','--no-deps','--no-build-isolation','-w',wheel],120,outputs=('wheels/pyable-*.whl',))
     pyable_wheels=list(wheel.glob('pyable-*.whl'))
     if len(pyable_wheels)!=1:raise RuntimeError('Expected one pinned Pyable wheel')
     step('install_pyable_isolated',[python,'-m','pip','install','--no-deps','--no-compile','--target',install,pyable_wheels[0]],120,outputs=('installed/pyable/*.py',))
     step('install_native',['cmake','--install',cpu,'--prefix',root/'native-install'],180,outputs=('native-install/bin/mplus','native-install/bin/mplus-debug'))
     installed_cli=root/'native-install/bin/mplus'
-    env=dict(baseenv,PYTHONPATH=str(install),MPLUS_CLI=str(installed_cli))
+    env=dict(baseenv,PYTHONPATH=str(install),MPLUS_CLI=str(installed_cli),MPLUS_PYTHON=str(python),MPLUS_DEBUG_BINARY=str(root/'native-install/bin/mplus-debug'),MPLUS_BINARY=str(installed_cli))
+    step('packaged_cli',[python,'-c','from mplus.cli import main; main()','--version'],30,env=env)
+    step('packaged_renderer',[python,'-c','from mplus.cli import debug; debug()','--help'],30,env=env)
     step('installed_interfaces',[python,source/'audit_mplus_interfaces.py','--mplus',installed_cli,'--html',source/'mplus_configurator.html','--report',root/'interfaces.json'],60,env=env,outputs=('interfaces.json',))
     step('html_native_defaults',[python,source/'refresh_mplus_configurator_defaults.py','--mplus',installed_cli,'--check'],30,env=env)
     step('installed_python',[python,'-m','unittest','discover','-s',source/'src/python/tests','-v'],300,env=env)
@@ -224,7 +229,7 @@ def execute(optional=False):
         name=case['name'];directory=root/'results'/name
         try:
             step(name,[python,root/'run.py','--real-worker',name],manifest['case_seconds'],env=env,
-                 outputs=(f'results/{name}/report.json',f'results/{name}/report.h5',f'results/{name}/job.json',f'results/{name}/history/**/*'),registration=True)
+                 outputs=(f'results/{name}/report.json',f'results/{name}/*.h5',f'results/{name}/job.json',f'results/{name}/history/**/*'),registration=True)
         except RegistrationUnavailable as error:
             quality[name]={'acceptable':False,'returned_deformable':False,'fallback_only':True,'history_complete':False,'failure':str(error)}
             continue  # Preserve the failed case, then attempt independent missing gates.

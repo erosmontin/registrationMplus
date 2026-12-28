@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from refresh_mplus_configurator_defaults import ROOT, LINEAR_OPTIMIZERS, collect_templates, differences, read_templates
+from refresh_mplus_configurator_defaults import ROOT, catalog, optimizer_names, collect_templates, differences, read_templates
 
 
 def digest(path):
@@ -26,22 +26,22 @@ def digest(path):
     return value.hexdigest()
 
 
-def cases():
-    for transform in ('rigid', 'similarity', 'affine', 'scale', 'bspline', 'svf'):
+def cases(capabilities):
+    for transform in capabilities['transforms']:
         yield transform, {'stages': [{'transform': transform}]}, True
-    for transform, names in {'rigid': LINEAR_OPTIMIZERS,
-                             'bspline': ('rsgd', 'lbfgs', 'lbfgsb')}.items():
+    for transform, names in {'rigid': optimizer_names(capabilities, 'linear'),
+                             'bspline': optimizer_names(capabilities, 'nonrigid')}.items():
         for optimizer in names:
             yield transform+'_'+optimizer, {'stages': [{'transform': transform,
                 'optimizer': {'type': optimizer}}]}, True
-    for name in ('mi', 'nmi', 'mse', 'nc', 'ngf', 'gd', 'label'):
+    for name in [m['name'] for m in capabilities['metrics'] if not m['physical_term'] and m['name'] != 'dice']:
         metric = {'mi': {'weight': 0}}
         metric[name] = {'weight': 1}
         configuration = {'stages': [{'transform': 'rigid', 'metric': metric}]}
         if name == 'label':
             configuration['inputs'] = {'fixed_labels': 'fixed_roi.nii.gz', 'moving_labels': 'moving_roi.nii.gz'}
         yield 'legacy_'+name, configuration, True
-    for name in ('huber', 'charbonnier', 'lncc', 'mind', 'landmark', 'ants_nc', 'joint_histogram_mi'):
+    for name in [m['name'] for m in capabilities['metrics'] if m['physical_term']]:
         term = {'weight': 1}
         if name == 'landmark':
             term.update(fixed_points_mm=[[0, 0, 0]], moving_points_mm=[[0, 0, 0]])
@@ -79,7 +79,7 @@ def cases():
     yield 'invalid_calibration_budget', {'calibration': {'budget_seconds': -1}}, False
     yield 'repeated_linear_corrections', {'stages': [{'transform': t, 'linear_handoff': 'compose'}
         for t in ('similarity', 'rigid', 'similarity', 'rigid', 'scale', 'similarity', 'affine')]}, True
-    yield 'full_repeated_bspline_svf_example', json.loads((ROOT/'examples/config/repeated_linear_svf.json').read_text()), True
+    yield 'full_repeated_bspline_svf_example', json.loads((ROOT/'examples/config/repeated_linear_svf.json').read_text()), capabilities['cuda_built']
     yield 'wrong_versor_parameterization', {'stages': [{'transform': 'affine', 'optimizer': {'type': 'versor_rigid'}}]}, False
     yield 'symmetric_linear_not_supported', {'stages': [{'transform': 'scale'}], 'registration': {'symmetric': True}}, False
     yield 'exponential_exhaustive_grid', {'stages': [{'transform': 'affine', 'optimizer': {'type': 'exhaustive', 'steps': [10]*12}}]}, False
@@ -89,9 +89,9 @@ def cases():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mplus', type=Path, default=ROOT/'build-v21-cpu-gate/bin/mplus')
+    parser.add_argument('--mplus', type=Path, default=ROOT/'workspace/builds/final-cpu/bin/mplus')
     parser.add_argument('--html', type=Path, default=ROOT/'mplus_configurator.html')
-    parser.add_argument('--report', type=Path, default=ROOT/'build-v21-validation/release-audit/interfaces.json')
+    parser.add_argument('--report', type=Path, default=ROOT/'workspace/logs/interfaces.json')
     args = parser.parse_args()
     executable = args.mplus.resolve()
     report = {'scope': 'configuration parity only; no registrations or performance measurements',
@@ -104,9 +104,10 @@ def main():
             'native_sha256': digest(native.__file__), 'wrapper_sha256': digest(module.__file__),
             'calibration_sha256': digest(importlib.import_module('mplus.calibration').__file__),
             'safeguards_sha256': digest(importlib.import_module('mplus.safeguards').__file__)}
-        with tempfile.TemporaryDirectory(prefix='mplus-interface-audit-') as temporary:
+        (ROOT/'workspace/cache').mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='mplus-interface-audit-', dir=ROOT/'workspace/cache') as temporary:
             request = Path(temporary)/'config.json'
-            for name, configuration, valid in cases():
+            for name, configuration, valid in cases(catalog(executable)):
                 request.write_text(json.dumps(configuration))
                 process = subprocess.run([str(executable), 'config', '-c', str(request)],
                     capture_output=True, text=True, timeout=10)

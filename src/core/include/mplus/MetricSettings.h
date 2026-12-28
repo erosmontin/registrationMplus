@@ -1,5 +1,6 @@
 #pragma once
 #include "mplus/DerivativeComposition.h"
+#include "mplus/Capabilities.h"
 #include "mplus/MetricBalancing.h"
 
 #include <algorithm>
@@ -37,7 +38,6 @@ struct LabelSettings
   bool huber = false;
   double huberDelta = 0.25;
   std::map<short, double> kappaWeights;
-  std::map<short, double> kappaDerivativeWeights;
 };
 
 // Settings of the itk::Mplus composite metric. Defaults follow the linear CLIs.
@@ -70,33 +70,34 @@ struct MetricSettings
   bool diagnostics = false;
   bool consistentSpatialDerivatives=false; // explicit opt-in; retain validated legacy derivatives by default
   MetricBalancing balancing;
-  bool consistentWeights = false; // opt in; historical independent weights retained
+  bool RequiresLabels() const {return label.kappa||label.kappaDerivative||dice.Enabled()||(sampler==Sampler::Anatomical&&samplerBoundaryFraction>0);}
   void ValidateExecution() const
   {
     if(sampler!=Sampler::Random&&sampler!=Sampler::Stratified&&sampler!=Sampler::Gradient&&sampler!=Sampler::Anatomical)throw std::invalid_argument("unknown fixed sampling policy");
     if(sampler==Sampler::Anatomical){if(!(mi.weight||mi.derivative||nmi.weight||nmi.derivative))throw std::invalid_argument("anatomical sampler requires an active MI/NMI term; other metric policies are unchanged");for(double f:{samplerGradientFraction,samplerBoundaryFraction,samplerResidualFraction})if(!std::isfinite(f)||f<0)throw std::invalid_argument("invalid anatomical sampling fraction");if(samplerGradientFraction+samplerBoundaryFraction+samplerResidualFraction>.95+1e-12||samplerMemoryLimit<16384)throw std::invalid_argument("anatomical sampler needs >=5% uniform fraction and memory budget >=16384 bytes");}
+    if(derivativeMode<0||derivativeMode>1)throw std::invalid_argument("unsupported derivative composition");
     balancing.Validate();if(balancing.enabled&&derivativeMode!=0)throw std::invalid_argument("fixed balancing requires weighted_sum composition");
-    dice.Validate();if(dice.Enabled()&&derivativeMode!=0)throw std::invalid_argument("dice requires derivative_mode 0");
-    for(const auto & s:physical){s.Validate();if(s.Enabled()&&derivativeMode!=0)throw std::invalid_argument("physical metrics require derivative_mode 0");if((consistentWeights||balancing.enabled)&&s.weight!=s.derivative)throw std::invalid_argument("consistent weight_mode requires matching physical metric weights");}
+    dice.Validate();if(dice.Enabled()&&derivativeMode!=0)throw std::invalid_argument("dice requires weighted_sum");
+    for(const auto & s:physical){s.Validate();if(s.Enabled()&&derivativeMode!=0)throw std::invalid_argument("physical metrics require weighted_sum");if(s.weight!=s.derivative)throw std::invalid_argument("weighted objective requires matching physical metric weights");}
     for(const auto & item:backends)
     {
-      if(item.first!="mi" && item.first!="nmi" && item.first!="mse" && item.first!="ngf" &&
-         item.first!="gd" && item.first!="nc" && item.first!="label" && item.first!="regularization" &&
-         item.first!="huber" && item.first!="charbonnier" && item.first!="lncc" && item.first!="mind" && item.first!="landmark" &&
-         item.first!="ants_nc" && item.first!="joint_histogram_mi")
-        throw std::invalid_argument("metric.backends: unknown component "+item.first);
-      if(item.second!="cpu" && item.second!="cuda")
-        throw std::invalid_argument("metric.backends: expected cpu or cuda for "+item.first);
-      if(item.second=="cuda" && (item.first=="huber"||item.first=="charbonnier"||item.first=="lncc"||item.first=="mind"||item.first=="landmark"||item.first=="ants_nc"||item.first=="joint_histogram_mi"))throw std::invalid_argument("CUDA unsupported for physical metric "+item.first);
+      if(item.first!="regularization"){
+        const auto & capability=MetricCapabilityFor(item.first);
+        if(item.second=="cuda"&&!capability.cuda)throw std::invalid_argument("CUDA unsupported for metric "+item.first);
+      }
+      if(item.second!="cpu"&&item.second!="cuda")throw std::invalid_argument("metric.backends: expected cpu or cuda");
+#ifndef MPLUS_WITH_CUDA
+      if(item.second=="cuda")throw std::invalid_argument("explicit CUDA component requested in CPU-only build");
+#endif
       if(!cudaHybrid) throw std::invalid_argument("metric.backends requires backend hybrid");
     }
-    if(consistentWeights||balancing.enabled)
+    for(const auto & term:{mi,nmi,mse,nc,ngf,gd})if(!std::isfinite(term.weight)||term.weight<0||!std::isfinite(term.sampling)||term.sampling<0||term.sampling>1)throw std::invalid_argument("metric weights must be finite nonnegative and sampling in [0,1]");
+    // Unified weights also constrain normalized directions; they remain nonconservative.
     {
-      if(derivativeMode!=0)throw std::invalid_argument("consistent weight_mode requires derivative_mode 0");
       for(const auto & t:{mi,ngf,mse,gd,nc,nmi})
-        if(t.weight!=t.derivative)throw std::invalid_argument("consistent weight_mode requires matching value/derivative weights");
-      if(label.kappa!=label.kappaDerivative || label.kappaWeights!=label.kappaDerivativeWeights)
-        throw std::invalid_argument("consistent weight_mode requires matching label value/derivative weights");
+        if(t.weight!=t.derivative)throw std::invalid_argument("weighted objective requires matching value/derivative weights");
+      if(label.kappa!=label.kappaDerivative)
+        throw std::invalid_argument("weighted objective requires matching label value/derivative weights");
     }
   }
   mplus::cuda::Options cudaOptions;
@@ -116,10 +117,9 @@ struct MetricSettings
   bool ngfBSplineGridCache = true;  // cached B-spline grid points (bitwise identical)
   bool normalizeMSE = false;
   bool normalizeGD = false;
-  int derivativeMode = 0; // legacy source compatibility; prefer typed accessors below
+  int derivativeMode = 0; // internal kernel dispatch; public serialization uses named composition
   void SetDerivativeComposition(DerivativeComposition mode){derivativeMode=static_cast<int>(mode);}
   DerivativeComposition GetDerivativeComposition() const {return static_cast<DerivativeComposition>(derivativeMode);}
-  int mainMetric = 0;
   bool computeOverlap = true;
   unsigned int overlapPaddingVoxels = 0;
   double overlapPaddingMM = 0.0;
@@ -129,6 +129,14 @@ struct MetricSettings
   unsigned int threads = 2;
   unsigned int seed = 42;
 };
+
+// A single fixed scalar factor applies to both value and derivative weights.
+inline MetricSettings ScaledMetricSettings(MetricSettings s,double factor){
+  for(auto * t:{&s.mi,&s.nmi,&s.mse,&s.nc,&s.ngf,&s.gd}){t->weight*=factor;t->derivative*=factor;}
+  s.label.kappa*=factor;s.label.kappaDerivative*=factor;s.dice.weight*=factor;
+  for(auto & term:s.physical){term.weight*=factor;term.derivative*=factor;}
+  return s;
+}
 
 inline unsigned int SampleCount(double fraction, std::size_t numberOfPixels)
 {
@@ -164,6 +172,8 @@ inline bool CudaRegularizationRequested(const MetricSettings & s)
   return s.cuda && !s.cudaAutomatic;
 }
 
+inline bool CudaFallbackPermitted(const MetricSettings & s,const std::string & component){return s.cudaAutomatic||(s.cudaHybrid&&!s.backends.count(component));}
+
 template<class T,class=void> struct HasPhysicalMetrics:std::false_type {};
 template<class T> struct HasPhysicalMetrics<T,std::void_t<decltype(std::declval<T &>().SetPhysicalSettings(std::declval<std::vector<PhysicalMetricSettings>>()))>>:std::true_type {};
 
@@ -187,8 +197,7 @@ void ConfigureMetric(TMetric * metric, const MetricSettings & s, std::size_t num
   metric->SetSamplerGradientFraction(s.samplerGradientFraction);metric->SetSamplerBoundaryFraction(s.samplerBoundaryFraction);metric->SetSamplerResidualFraction(s.samplerResidualFraction);metric->SetSamplerMemoryLimit(s.samplerMemoryLimit);
   metric->SetUseCUDA(s.cuda);
   metric->SetCudaExecutionOptions(s.cudaAutomatic,s.cudaOptions);
-  metric->SetDerivativeMode(s.derivativeMode);
-  metric->SetMainMetricIndex(s.mainMetric);
+  metric->SetDerivativeMode(s.GetDerivativeComposition());
   metric->SetComputeOverlap(s.computeOverlap);
   metric->SetOverlapPadding(s.overlapPaddingVoxels);
   metric->SetOverlapPaddingMM(s.overlapPaddingMM);
@@ -250,12 +259,8 @@ void ConfigureLabelMetric(TMetric * metric, const LabelSettings & s, std::size_t
   metric->SetLabelNarrowBandWidth(s.bandWidth);
   metric->SetLabelUseHuber(s.huber);
   metric->SetLabelHuberDelta(s.huberDelta);
-  if (!s.kappaWeights.empty())
-    metric->SetLabelKappaWeights(s.kappaWeights);
-  if (!s.kappaDerivativeWeights.empty())
-    metric->SetLabelKappaDerivativeWeights(s.kappaDerivativeWeights);
-  else if (!s.kappaWeights.empty())
-    metric->SetLabelKappaDerivativeWeights(s.kappaWeights);
+  metric->SetLabelKappaWeights(s.kappaWeights);
+  metric->SetLabelKappaDerivativeWeights(s.kappaWeights);
 }
 
 } // namespace mplus

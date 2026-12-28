@@ -1,0 +1,640 @@
+{
+  "purpose": "Historical documentation is preserved in Git at the recorded revision. Scientific validation JSON, notices and frozen owner paths remain unchanged. Current contracts are in README.md and six consolidated documents.",
+  "documents": [
+    {
+      "path": "3DRegBsplines_ALL_CONFIGS_SOURCE.md",
+      "sha256": "1a181f0e29c1bdf38da0e3705d69843158c0c290b85bd738d16b256fc52b98b3",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "3DRegBsplines_BEFORE_AND_AFTER.md",
+      "sha256": "2446931449d9c56f10b1dd6cf6bc3738fbfd087bc3f39ce1cdb572f368c68ac7",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "3DRegBsplines_CLI_GUIDE.md",
+      "sha256": "60e4f090449f72ed99b45f3a96424f1cd4344448eb8364dab7384f278298ba4b",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "3DRegBsplines_FULL_CLI.md",
+      "sha256": "d96bde01a71b0db7b705f5176bdd85b0d19b8babb8b9aa58e8251893dd705aba",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "3DRegBsplines_NEW_CLI_DEFAULTS.md",
+      "sha256": "1003774f74a57d76219b2082a7837c0a852698d014486fabd2befbc522db7ad2",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "3DRegBsplines_QUICK_REFERENCE.md",
+      "sha256": "f1e71165e43742b2b0e6c29555c99b4ff7d97b9e3a93f3531d07e7a7e6cb84da",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "3DRegBsplines_QUICK_START.md",
+      "sha256": "96986acf72bddb47650facffd7e4ae7e59f0dc04232f30cf91dffd080e6841bf",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "3DRegCalibrate_GUIDE.md",
+      "sha256": "ea630c83e538eba6ee0e37e077750cd0099eae9690cfbfa20b7e66b2bd124872",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "CLI_DEFAULTS_AUDIT.md",
+      "sha256": "eee0455671f996143bb43eef1854a327d19c701b7a31da52eb87d7783870e3f9",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "CLI_DEFAULTS_QUICK_REFERENCE.md",
+      "sha256": "f02b8191cb949124882b7e9da1089e69828faee7ef8bdf5c06ce3e4324f1b1f2",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "CLI_DEFAULTS_VERIFICATION.md",
+      "sha256": "92face4cd47ff24373c4859a3047f043140d06c429d75b06e7abaa4efa2a31a3",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "CLI_FLAG_RENAMES.md",
+      "sha256": "0292344dc4dd85c99ae3010a66d3f7c5d2ac99ca01d2e9739a6eee20f4fac681",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "CLI_INTEGRATION_GUIDE.md",
+      "sha256": "9601b42492f5ab0c2eb47a20a74ae69b6831c60ab653eec653ab7dc55e2e13c0",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "CLI_SIMPLIFICATION.md",
+      "sha256": "be7402e5ef9ca3684cf7cc31819e81d17a4979befab047e0046af8eb1d749fd3",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "COMPREHENSIVE_FIX_DOCUMENTATION.md",
+      "sha256": "b4820547e5c052ba3e0e51675cba20f2bbee5163d391a60ce68b038e1f870d13",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "CPU_CUDA_BENCHMARK_README.md",
+      "sha256": "aab847e2a3acefaf2a9a8ffad4e59514fb487b97160c73f80949cfea125a9b93",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "DEPLOYMENT_COMPLETE.md",
+      "sha256": "ee9bb67317ca435eb9ec386c395de94212701bf7e3037b1f68b16c3f4d830f55",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "DOCUMENTATION_INDEX.md",
+      "sha256": "ab19aab50f352d7948815dcfaeb784a33755b49c8be11f8734931b2f656e78d1",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "FIXES_APPLIED.md",
+      "sha256": "566019d7cffae09e19c414b272c30ef196f996b67d2c16aff420e4b33229df00",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "LABEL_WEIGHTS_GUIDE.md",
+      "sha256": "b075c4e511175b9d2c368acf75e4d681ad3a2ef8e7211098a0b2423deab7ce4e",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "METRIC_RESOLUTION_STRATEGY.md",
+      "sha256": "c0f3701e3bbaa4ebf937ec63d98424a071738866a4aba7d701cc4658f46da7ab",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "Mplusv2roadmap.md",
+      "sha256": "21f3a331c3a623d6ede89295523b2dd3e7a8c64196d57c8312205f0651fd91c1",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://docs.nvidia.com/cuda/cuda-c-programming-guide/",
+        "https://github.com/yourorg/registrationSuite.git",
+        "https://itk.org/migrating-to-itk-5/",
+        "https://pybind11.readthedocs.io/",
+        "https://scikit-build-core.readthedocs.io/",
+        "https://www.sphinx-doc.org/"
+      ]
+    },
+    {
+      "path": "README_3DRegSimilarity_FLAGS.md",
+      "sha256": "a633e1790b968603e359a759a48e4b6cb58f150f8712a0fd5cbc7accef46a3a2",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "README_CLI.md",
+      "sha256": "e296917eac37a8551fff74fad49993f1912da9b8d46a14424c92fa67a3ba04c0",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "README_CLI_FIXES.md",
+      "sha256": "8c226a946136e743dba11351a9e1d175fd50eb168e1d15c41d39335dafcfd80a",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "REBUILD_WITH_CUDA.md",
+      "sha256": "ebec1772b3d74b2e11a213aebb26cdf69fa3270183c1327df59cd83750354dcc",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "SNAPSHOT_RESOLUTION_GUIDE.md",
+      "sha256": "709b1b3e76e2e2b59877b15475729a3f6f7d72154d5b919d1848dad6b59f0cc0",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "WINDOWS_INSTALLATION.md",
+      "sha256": "fe92d2d251b98473fdca06de96acda3b99f1a279156817eadb69c5a63c615cf8",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://archives.boost.io/release/1.87.0/source/boost_1_87_0.zip",
+        "https://cmake.org/download/",
+        "https://git-scm.com/download/win",
+        "https://github.com/InsightSoftwareConsortium/ITK.git",
+        "https://github.com/InsightSoftwareConsortium/ITK/tree/v4.13.0",
+        "https://visualstudio.microsoft.com/downloads/"
+      ]
+    },
+    {
+      "path": "docs/RegistrationSuite_v1.2.md",
+      "sha256": "3bb7f9647e0602bb49480e90853525ae094f49bf7e76f9ffe4ff32c2c22bf949",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://doi.org/10.1007/s11517-019-02109-4",
+        "https://itk.org"
+      ]
+    },
+    {
+      "path": "docs/adaptive_debug.md",
+      "sha256": "b767d0efa6022905fbf906dc5bcbcaa4d7361c1e98ecc0a6ead7a77248af2872",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/anatomical_auto_owner_review.md",
+      "sha256": "4d54048006027b296ca792d09af7d0911f56d32714c1d98a27b3b27206c6242a",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/anatomical_initialization.md",
+      "sha256": "7f88f6c602a923e57009d69393720ccc1463d1d8c520f6e8be3dccea2cc1bc8e",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/anatomical_registration_and_itk5_plan.md",
+      "sha256": "3a445bdac62206d429c7f3a0f27b5600e611b7ae9122676d41238f852840aa38",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1MultipleValuedCostFunction.html",
+        "https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1MultipleValuedNonLinearOptimizer.html",
+        "https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1ObjectToObjectMultiMetricv4.html",
+        "https://elastix.dev/doxygen/classelastix_1_1DistancePreservingRigidityPenalty.html",
+        "https://elastix.dev/doxygen/classelastix_1_1TransformRigidityPenalty.html",
+        "https://github.com/CIG-UCL/polaffini",
+        "https://github.com/CIG-UCL/polaffini/blob/main/LICENSE.md",
+        "https://github.com/CIG-UCL/polaffini/blob/main/pyproject.toml",
+        "https://github.com/InsightSoftwareConsortium/ITKElastix",
+        "https://github.com/flatironinstitute/NoRMCorre",
+        "https://link.springer.com/chapter/10.1007/3-540-32137-3_43",
+        "https://vision.ist.i.kyoto-u.ac.jp/pubs/KFujiwara_ICCV11.pdf"
+      ]
+    },
+    {
+      "path": "docs/anatomical_safeguards.md",
+      "sha256": "0da004d78ba9a42bff2031839b0ff1142d8303a5f05ba261b9e023f39f0552c6",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/anatomical_sampling.md",
+      "sha256": "8ae46c909c0704b91041f69f83cebabee9b6770281182bb1766f18609a546bb9",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/anatomical_workflow_integration.md",
+      "sha256": "752a91257dc23246e89bf592ea757d4540a98c93e19eb8fae7f8c33935b09b8d",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/application_boundary.md",
+      "sha256": "9aee9356a31d3b102dfdbdf8bbf535136cc8e56fe04d7625d5f15dc6a7d6cc06",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/calibration.md",
+      "sha256": "f35413d3e3da9180dceec950878fd1663b9010f55900efdd0346ce00c13ad613",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/computational_owner_review.md",
+      "sha256": "ad3e76972f7b02008ba20459cfb2131248001e24f4ad05810810e17de2af277b",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/computational_owner_validation.md",
+      "sha256": "c572c7c600102c17723e2a1aad82260a9aadbafbaef85964e8ef981ace33c662",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/computational_profile.md",
+      "sha256": "fcfbbd6820c3b426950efa1754b2c69765473647ae8c363686ab84dad92c6b8e",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/convergence_monitoring.md",
+      "sha256": "161e0f47c55e2afb61427bc318b62e1b3eaacd798a969868694d4b66107cde75",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/cuda_bspline.md",
+      "sha256": "65b7d0511b5afc8e16a242ef9452f8ebd99eae13397e3ff36447e4be1bdae340",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/cuda_mattes.md",
+      "sha256": "5a0b1933aa063cdb166f7a94d62f8d213c4222afc1b27f3d4c66a361949d4e40",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/cuda_mattes_large_benchmark.md",
+      "sha256": "5df6fab3e1e00bbdfd300be344a2eea90668d0657825356498e16f3fe11a47fb",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/cuda_ngf.md",
+      "sha256": "d5e3731ccd1ae19a570887dadae9fd42b753029c69719c8192baab7525c67b42",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/cuda_spatial.md",
+      "sha256": "72cc50174cdefe90aa99adba3de5dc05c163a3e7872e2125940a430d2f580c7f",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/deformation_quality.md",
+      "sha256": "7d5c4b858af2e2cbf36615c18cf5429a4db1f2e86ba8c2189fb95ec36a6212a7",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/diffeomorphic_registration.md",
+      "sha256": "1598a4196647aa2b7df718305a7b7df34c203460f47ea484f50691fb367090f2",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/dixon_anatomical_final_review.md",
+      "sha256": "fd41acf5a4fd115a977d45917e41269b35f1e91be8631c2f21a889b6eae3dafb",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/dixon_owner_validation.md",
+      "sha256": "70bdf6ad34d789e7f71044eb257fc88cb9448f06bf578518a61dce32dd91d99c",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/dixon_robustness_review.md",
+      "sha256": "cf7d0af7bfd310bc38112984ef977505a127bc3519b674a2267abcc98c693910",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/dixon_v21_robustness.md",
+      "sha256": "ec3c81d47dce86340a4cf6613d4dc1603caced28ed0fc573a1e65ee3758c2b97",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/hybrid_execution.md",
+      "sha256": "3c28bcb62400793de5bab44cc86c490efa82bdc4822710ffbe0159ebd03aa509",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/image_channels.md",
+      "sha256": "cdc5731fc9c52942a7bfdb45f58ab200d54a63c27ad064af2c1c6c12bce0fba6",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/installation.md",
+      "sha256": "a74f61d28786d2c314ee812f8fc1b78cba4f3809b0ec284abf47c7eb385aae7c",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/installation_v21.md",
+      "sha256": "c5a0f1b912999e8e327caa5dde73324d575ebaae65572dfbaa272bf3585dfb22",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/metric_optimizer_interoperability.md",
+      "sha256": "49273d8bc753e7a35f66878ed336105e1cb3c1e3720e5154a84e8547dca85a1a",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/milestone09.md",
+      "sha256": "110600ddf4c0c442cbe0a48fce5a1b74fec1d371b6eefc12d49f10a2232e640a",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/milestone10.md",
+      "sha256": "f911526b62dfd1ed944c7e25959f0e3a63ac5195874946c4defd34679b7082ef",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/milestone10_preparation.md",
+      "sha256": "877e9439339cf4a232e942b2a4d678e35a890e3b15a3ae9901c7b78402c7a1ef",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/mplus_configurator.md",
+      "sha256": "720202c890fbeca056034baa4dd0b940056330fc690e0c92902cfcf54278e51d",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/ngf_spatial_owner_validation.md",
+      "sha256": "c39e4dc790ba10feba3dd9881a0916e82877f4d24a65daa4240710072ced6d78",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/ngf_spatial_review.md",
+      "sha256": "d04da94339302871fcccbc5879b79fbadf5ce2c64f01a2e4bd50d4f94ce25ff8",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/offline_debug.md",
+      "sha256": "dbc13367526f324967d6e420345faec27d40c0dd15668aeb74d9873e7c94ed05",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/optimizer_and_sequence_expansion.md",
+      "sha256": "a301ad0e58dc700b4f84b4de8d36899243abdf3edfd3b7767e1f6e11b62c313b",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://docs.itk.org/projects/doxygen/en/v4.0.0/group__Optimizers.html"
+      ]
+    },
+    {
+      "path": "docs/oxford_smoke_owner_review.md",
+      "sha256": "d37fb3402d29b8c0e93302ce513b4a5cb250dd4b455de5476e6fb86a1236325d",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/oxford_smoke_test.md",
+      "sha256": "6de36247a2b5c1940a25f19ee298a4399dfbe6702c422fe98f3bce60b7b607ba",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/physical_metrics.md",
+      "sha256": "4ffcbbdbd12f0bd7792294d5adb21859ba64487deb82d19e1e6a9dff32de6a20",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1ANTSNeighborhoodCorrelationImageToImageMetricv4.html",
+        "https://pubmed.ncbi.nlm.nih.gov/22722056/"
+      ]
+    },
+    {
+      "path": "docs/pre_release_completion.md",
+      "sha256": "0c198595fb41f1f70fce96f38c8a0a0cc3267f5d885a30dbb6b089fb6a7607d2",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/release_notes_v2.md",
+      "sha256": "2607892e9d53280a7db2f91faeea3a4e364cf128fde6f49bbbd58b191b8f5845",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/release_notes_v21.md",
+      "sha256": "43ec3ec64cab99d4cd32d43d94053cc84f4cfc1f44dee0bd8194227bf0049d19",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/release_readiness.md",
+      "sha256": "140aec93cce4fb9dfd044818a24c6eda5579d4c1e3dfeeb43d09293f407c299e",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/roi_surface_stage.md",
+      "sha256": "e23a945e93e9b2d38c46dfaaef55cefba27580bdf1320139b271215cb5b5f9d8",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1LabelContourImageFilter.html",
+        "https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1LandmarkBasedTransformInitializer.html",
+        "https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1PointsLocator.html"
+      ]
+    },
+    {
+      "path": "docs/soft_dice_and_folding.md",
+      "sha256": "346537c43f9d85b23a95979b6b5132356357401b234e3697c6e4ac63e0a0675f",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/spatial_regularization.md",
+      "sha256": "d5a5d5e9a1284f6d7037f24b101d03fd1cdc8a3a2b7104e80c4561690a861ccb",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/stage_safeguard_execution.md",
+      "sha256": "abb48eb125bb853cbeb289a295d707a538c8529aef36cf20e835cbd805952fda",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/stage_safeguard_plan.md",
+      "sha256": "14dacdb006149adf03986e7b3fe7dfb7b18ffc2f3afa677a24e38af8744d3dba",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/status_2026-12-28.md",
+      "sha256": "d817fbdde576dca72f1ed2462b90f6d7a9dabcbcebd438802de88541b87cc2df",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/symmetric_svf_resources.md",
+      "sha256": "ad671977491c63450fe01e5a7b050b104a4ef1624d35f3ac41bb63653cc49f32",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/v21_completion.md",
+      "sha256": "3daf7be667a65c78984b976ebd1fbfe46f32507291356030c05dc6a2311fba10",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/v21_continuation_review.md",
+      "sha256": "ee81552e4d1122327ae8af9ecf8a35d0d41837fcf151891a0aa4a3ddba9a0b47",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/v21_corrective_iteration.md",
+      "sha256": "acbf2f8a8eb49d8a27f4d64badad43827746fb30a5a4e2197c80bd7a5c2c9148",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/v21_cuda_development.md",
+      "sha256": "924072f826d4747061633a14aa9539d86fd0b87a84a245c4f0722a8946b5ec37",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/v21_itk_reuse.md",
+      "sha256": "b2a76f1636e5efdde6ee6b65f09b20e140dd6b3455985cd263123eee9f7e96a8",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://docs.itk.org/projects/doxygen/en/latest/classitk_1_1RegionOfInterestImageFilter.html",
+        "https://docs.itk.org/projects/doxygen/en/latest/classitk_1_1RegistrationParameterScalesFromPhysicalShift.html",
+        "https://docs.itk.org/projects/doxygen/en/latest/itkWindowConvergenceMonitoringFunction_8h_source.html",
+        "https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1DisplacementFieldToBSplineImageFilter.html"
+      ]
+    },
+    {
+      "path": "docs/v21_owner_validation_review.md",
+      "sha256": "b1c14ee88071307ff3b461319b6e3e7e8c0780003c2df2682d047b6b74dc2cc2",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/v21_release_candidate.md",
+      "sha256": "13afac01e47e8291c959ef8cc6866a6430958324228389998b876ba2f0126c49",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/v2_release_candidate.md",
+      "sha256": "5f17780a8b7effa864b5de1c05b3b3ad98584e4305548389feaee5f7e68a09cd",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/validation/v2_completion_checks.md",
+      "sha256": "1888e61faeae01bc4c040e8305bcebfdcc394f231f712a5acf5ea1f38a49d7c1",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "docs/validation/v2_rc_checks.md",
+      "sha256": "50b4b22fe69cb97f07752ffe12b698a2a2714a844cc4bbf560fd1a4237a85023",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "examples/ALGORITHM_GUIDE.md",
+      "sha256": "7661aabb3ec06e4e429d0755aaaa8fceecf50cf5ffb6b635c981b164414622cc",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "examples/QUICK_REFERENCE.md",
+      "sha256": "244d94f556846b9903dfd4467f0cc6b107770a287537dd1674b2224bea41e124",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "examples/README.md",
+      "sha256": "04d8c27558f6749ebb39c9d3e6474530711164bbea09967af61fa5003fe75590",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://itk.org/"
+      ]
+    },
+    {
+      "path": "examples/config/release/README.md",
+      "sha256": "3455838fd3e9af23d7253f462476499dd1a3def39b6c4862c4de47d0d6b96d22",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "examples/pyable/README.md",
+      "sha256": "3523d917d7bca6f1bef31a8b5b193d86039f686aecf745fb9c5e19f73cdeb5ad",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": []
+    },
+    {
+      "path": "readme.md",
+      "sha256": "26ace48aeb76ae0660ee8a8ae1cafa50d9d8894976342887dc8ea4621fe6f82e",
+      "git_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+      "references": [
+        "https://biodimensional.com/",
+        "https://doi.org/10.1007/s11517-019-02109-4",
+        "https://doi.org/10.5281/zenodo.19003914",
+        "https://github.com/erosmontin/registrationMplus.git",
+        "https://img.shields.io/github/forks/erosmontin/registrationMplus",
+        "https://img.shields.io/github/issues/erosmontin/registrationMplus",
+        "https://img.shields.io/github/last-commit/erosmontin/registrationMplus",
+        "https://img.shields.io/github/stars/erosmontin/registrationMplus",
+        "https://link.springer.com/article/10.1007/s11517-019-02109-4",
+        "https://zenodo.org/badge/DOI/10.5281/zenodo.19003914.svg",
+        "https://zenodo.org/badge/github/erosmontin/registrationMplus.svg",
+        "https://zenodo.org/badge/latestdoi/github/erosmontin/registrationMplus"
+      ]
+    }
+  ]
+}

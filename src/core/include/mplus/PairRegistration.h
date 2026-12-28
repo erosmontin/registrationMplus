@@ -21,7 +21,8 @@ struct PairSettings
   std::vector<Stage> backwardStages;
 };
 inline bool InsufficientMetricSupport(const std::string & reason){
-  return reason.find("Too many samples map outside moving image buffer")!=std::string::npos
+  return reason.find("NC requires nonconstant moving intensities")!=std::string::npos
+      || reason.find("Too many samples map outside moving image buffer")!=std::string::npos
       || reason.find("All samples map outside moving image buffer")!=std::string::npos
       || reason.find("Joint PDF summed to zero")!=std::string::npos
       || reason.find("CUDA MSE: too many samples outside moving image buffer")!=std::string::npos

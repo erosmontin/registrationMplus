@@ -3,22 +3,66 @@
   "version": 1,
   "threads": 1,
   "seed": 42,
-  "registration": {"bidirectional": true, "symmetric": false},
-  "stages": [{
-    "transform": "svf",
-    "initializer": "residual",
-    "grid": {"geometry": "exact_spacing", "spacing_mm": 12, "border_knots": 1},
-    "svf": {"squaring_steps": 6, "padding_mm": 4, "minimum_jacobian": 0.000001, "inverse_tolerance_mm": 0.1},
-    "levels": [{"shrink": 2, "smoothing_mm": 1}, {"shrink": 1, "smoothing_mm": 0}],
-    "metric": {"mi": {"weight": 0}, "mse": {"weight": 1, "sampling": 1}},
-    "regularization": {"bending": 0.05, "rigidity": 0.01, "sample_spacing_mm": 4},
-    "optimizer": {"iterations": 40, "evaluations": 80}
-  }],
+  "registration": {
+    "bidirectional": true,
+    "symmetric": false
+  },
+  "stages": [
+    {
+      "transform": "svf",
+      "initializer": "residual",
+      "grid": {
+        "geometry": "exact_spacing",
+        "spacing_mm": 12,
+        "border_knots": 1
+      },
+      "svf": {
+        "squaring_steps": 6,
+        "padding_mm": 4,
+        "minimum_jacobian": 1e-06,
+        "inverse_tolerance_mm": 0.1
+      },
+      "levels": [
+        {
+          "shrink": 2,
+          "smoothing_mm": 1
+        },
+        {
+          "shrink": 1,
+          "smoothing_mm": 0
+        }
+      ],
+      "metric": {
+        "mi": {
+          "weight": 0
+        },
+        "mse": {
+          "weight": 1,
+          "sampling": 1
+        }
+      },
+      "regularization": {
+        "bending": 0.05,
+        "rigidity": 0.01,
+        "sample_spacing_mm": 4
+      },
+      "optimizer": {
+        "iterations": 40,
+        "evaluations": 80
+      }
+    }
+  ],
   "outputs": {
-    "transform": "forward.h5", "inverse_transform": "inverse.h5", "backward_transform": "backward.h5",
-    "velocity": "velocity.nii.gz", "backward_velocity": "backward_velocity.nii.gz",
-    "displacement": "forward_displacement.nii.gz", "inverse_displacement": "inverse_displacement.nii.gz",
-    "jacobian": "forward_jacobian.nii.gz", "inverse_jacobian": "inverse_jacobian.nii.gz",
-    "backward_jacobian": "backward_jacobian.nii.gz", "round_trip_fixed": "independent_round_trip_mm.nii.gz"
+    "transform": "workspace/runs/diffeomorphic/forward.h5",
+    "inverse_transform": "workspace/runs/diffeomorphic/inverse.h5",
+    "backward_transform": "workspace/runs/diffeomorphic/backward.h5",
+    "velocity": "workspace/runs/diffeomorphic/velocity.nii.gz",
+    "backward_velocity": "workspace/runs/diffeomorphic/backward_velocity.nii.gz",
+    "displacement": "workspace/runs/diffeomorphic/forward_displacement.nii.gz",
+    "inverse_displacement": "workspace/runs/diffeomorphic/inverse_displacement.nii.gz",
+    "jacobian": "workspace/runs/diffeomorphic/forward_jacobian.nii.gz",
+    "inverse_jacobian": "workspace/runs/diffeomorphic/inverse_jacobian.nii.gz",
+    "backward_jacobian": "workspace/runs/diffeomorphic/backward_jacobian.nii.gz",
+    "round_trip_fixed": "workspace/runs/diffeomorphic/independent_round_trip_mm.nii.gz"
   }
 }

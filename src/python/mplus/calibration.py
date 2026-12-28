@@ -39,7 +39,10 @@ def _hash(path):
 def _fingerprint():
     from . import _mplus
     return {'native_sha256': _hash(_mplus.__file__), 'workflow_sha256': _hash(__file__),
-            'wrapper_sha256': _hash(Path(__file__).with_name('__init__.py'))}
+            'wrapper_sha256': _hash(Path(__file__).with_name('__init__.py')),
+            'dataset_sha256': _hash(Path(__file__).with_name('dataset.py')),
+            'automatic_sha256': _hash(Path(__file__).with_name('workflow.py')),
+            'cli_sha256': _hash(Path(__file__).with_name('cli.py'))}
 
 
 def _merge_configuration(defaults, overrides):
@@ -81,8 +84,8 @@ def _explicit_primary_guidance(configuration):
     for stage in configuration.get('stages',[])+configuration.get('backward_stages',[]):
         metric=stage.get('metric',{});term=metric.get('label',{})
         dice=metric.get('dice',{})
-        if (term.get('weight',0) or term.get('derivative',0) or
-                dice.get('weight',0) or dice.get('derivative',0) or
+        if (term.get('weight',0) or
+                dice.get('weight',0) or
                 (metric.get('sampler')=='anatomical' and metric.get('sampler_boundary_fraction',0))):
             return True
     return False
@@ -187,15 +190,44 @@ def _worker(path):
                       shape_change=float(np.mean([t['normalized_shape_change'] for t in tissues])),
                       log_volume_ratio=float(np.mean([abs(math.log(max(t['volume_ratio_warped_to_native_moving'],1e-30))) for t in tissues])))
     returned = r.pair_report.get('returned_deformation_quality', [])
-    checkpoint = returned[0].get('checkpoint', '') if returned else ''
-    attempted = [item for item in r.reports if not item.get('checkpoint_rejected')]
-    returned_deformable = bool(attempted and attempted[-1].get('coefficient_size') and any(attempted[-1]['coefficient_size']))
-    if checkpoint == 'initialization': returned_deformable = False
-    report['returned_deformable'] = returned_deformable
-    report['fallback_only'] = not returned_deformable and any(s.get('transform') in ('bspline','svf') for s in job['config'].get('stages', []))
+    def deformable(reports, direction):
+        attempted = [item for item in reports if not item.get('checkpoint_rejected')]
+        checkpoint = next((q.get('checkpoint', '') for q in returned if q.get('direction') == direction), '')
+        return bool(attempted and any(attempted[-1].get('coefficient_size', [])) and checkpoint != 'initialization')
+    directional = {'forward': deformable(r.reports, 'forward')}
+    if r.backward_transform is not None:
+        directional['backward'] = deformable(r.pair_report.get('backward_reports', []), 'backward')
+        reverse_grid = sitk.Shrink(sitk.DiscreteGaussian(moving, 4.), [max(1, round(4/s)) for s in moving.GetSpacing()])
+        report['backward_mapping_probe_mm'] = _mapping_probes(r.backward_transform, reverse_grid).tolist()
+    report['returned_directional_deformable'] = directional
+    # Kernel statistics, rather than a requested backend name, establish that
+    # this measured probe actually performed accelerated objective work.
+    report['gpu_objective_executed'] = any(
+        item.get(component, {}).get('evaluations', 0) > 0
+        and item.get(component, {}).get('peak_owned_bytes', 0) > 0
+        for item in r.reports+r.pair_report.get('backward_reports', [])
+        for component in ('cuda', 'regularization_cuda'))
+    report['returned_deformable'] = all(directional.values())
+    report['fallback_only'] = not report['returned_deformable'] and any(s.get('transform') in ('bspline','svf') for s in job['config'].get('stages', [])+job['config'].get('backward_stages', []))
+    if job.get('evaluation_labels'):
+        from . import assess_transform
+        criteria = {'enabled': True, 'reject': False,
+                    'tissues': {str(label): {} for label in job['evaluation_labels']}}
+        report['independent_roi_quality'] = assess_transform(r.transform, fixed, moving,
+            fixed_labels=read('evaluation_fixed_labels'), moving_labels=read('evaluation_moving_labels'), settings=criteria)
+        if r.backward_transform is not None:
+            report['independent_backward_roi_quality'] = assess_transform(r.backward_transform, moving, fixed,
+                fixed_labels=read('evaluation_moving_labels'), moving_labels=read('evaluation_fixed_labels'), settings=criteria)
+        report['evaluation_scope'] = 'Explicit separate evaluation ROIs; subject independence depends on manifest grouping'
     artifact = Path(job['result']).with_suffix('.h5')
     r.transform.write(str(artifact))
     report['transform'] = {'path': str(artifact), 'sha256': _hash(artifact)}
+    for name, transform in [('backward_transform', r.backward_transform), ('inverse_transform', r.inverse_transform)]:
+        if transform is not None:
+            path = artifact.with_name(artifact.stem+'_'+name+'.h5');transform.write(str(path))
+            report[name] = {'path': str(path), 'sha256': _hash(path)}
+    report['elapsed_seconds'] = time.monotonic()-start
+    report['peak_rss_mb'] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024
     report['finished_wall_utc']=time.time()
     _json(job['result'], report)
 
@@ -234,7 +266,7 @@ def _execute(job_path, deadline, memory_mb, state, state_path):
 
 
 def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed_labels=None,
-              moving_labels=None, resume=False, profile=None, _begin=None):
+              moving_labels=None, resume=False, profile=None, _begin=None, _evaluation=None):
     """Return a report and reusable settings using a bounded native candidate plan.
 
     Calibration requires optional SimpleITK. Output and inputs are immutable per run;
@@ -290,7 +322,8 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
             for item in value: scan(item)
     scan(c)
     request = {'config': c, 'budget': budget, 'options': options, 'fingerprint': _fingerprint(),
-               'source_inputs':[signature(v) for v in (fixed,moving,fixed_labels,moving_labels)],'assets':assets}
+               'source_inputs':[signature(v) for v in (fixed,moving,fixed_labels,moving_labels)],'assets':assets,
+               'evaluation': {k: signature(v) if k != 'labels' else v for k,v in (_evaluation or {}).items()}}
     state_path, plan_path = root/'status.json', root/'plan.json'
     if plan_path.exists():
         if not resume: raise ValueError('output already contains a plan; use resume=True')
@@ -302,6 +335,8 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
             initialization=state.get('initialization') or {}
             artifacts=([initialization['transform']]+list(initialization.get('guidance',{}).values())) if initialization.get('transform') else []
             if state.get('selected_transform'):artifacts.append(state['selected_transform'])
+            for name in ('selected_backward_transform', 'selected_inverse_transform'):
+                if state.get(name):artifacts.append(state[name])
             if state.get('selected_config_sha256'):artifacts.append({'path':state['selected_config'],'sha256':state['selected_config_sha256']})
             for artifact in artifacts:
                 if _hash(artifact['path'])!=artifact['sha256']:raise ValueError('immutable selected/initialization artifact changed')
@@ -331,6 +366,9 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
                 generated=candidate[phase]
                 generated['outputs']={}
                 generated.setdefault('inputs',{}).update({key:inputs[key]['path'] for key in ('fixed','moving','fixed_labels','moving_labels') if key in inputs})
+        for key, value in (_evaluation or {}).items():
+            if key != 'labels':
+                inputs[key] = {'path': str(Path(value).resolve()), 'sha256': _hash(value)}
         initialization=native_plan['candidates'][0]['screen']['registration'].get('initialization',{})
         initialization=initialization if isinstance(initialization,str) else initialization.get('strategy','legacy')
         if fixed_labels is not None and initialization=='legacy':
@@ -391,6 +429,9 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         if (not artifact or not Path(artifact['path']).is_file() or
                 _hash(artifact['path']) != artifact['sha256']):
             raise ValueError('immutable accepted registration transform changed or missing')
+        for name in ('backward_transform', 'inverse_transform'):
+            if name in result and _hash(result[name]['path']) != result[name]['sha256']:
+                raise ValueError('immutable accepted directional transform changed')
 
     def run(name, configuration):
         if name in completed:
@@ -413,10 +454,11 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
                 tissue_ids=sorted(set(np.unique(labels).tolist())-{0})
                 _roi_criteria(configuration,tissue_ids,preserve=configuration['registration']['deformation_quality'].get('rollback',False))
         job = {'config':configuration,'inputs':runtime_inputs,'result':str(result_path),'fingerprint':request['fingerprint'],'initialization':initialization_report}
+        if _evaluation: job['evaluation_labels'] = _evaluation['labels']
         if job_path.exists() and json.loads(job_path.read_text()) != job: raise ValueError('immutable job config changed')
         _json(job_path,job)
         state['consumed_seconds']=old_consumed+time.monotonic()-begin
-        if name=='cuda_probe_screen' and not completed.get('requested_screen',{}).get('acceptable'):
+        if name in ('cuda_probe_screen','hybrid_probe_screen') and not completed.get('requested_screen',{}).get('acceptable'):
             execution={'returncode':None,'rejection':'CPU reference failed quality; CUDA probe not launched','sampled_peak_rss_mb':0,'log':None,'skipped':True}
         elif result_path.exists():
             recovered=json.loads(result_path.read_text())
@@ -443,14 +485,25 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
                 if result.get('transform') and result['transform'] != saved:
                     raise ValueError('immutable accepted registration transform changed or missing')
                 result['transform'] = saved
-        if name == 'cuda_probe_screen':
+        if name in ('cuda_probe_screen','hybrid_probe_screen'):
             reference=completed.get('requested_screen')
-            if not reference or not reference.get('acceptable') or 'mapping_probe_mm' not in reference or 'mapping_probe_mm' not in result:
+            if not result.get('gpu_objective_executed', False):
+                result['acceptable']=False
+                result['automatic_backend_rejection']='no measured GPU objective execution'
+            elif not reference or not reference.get('acceptable') or 'mapping_probe_mm' not in reference or 'mapping_probe_mm' not in result:
                 result['acceptable']=False
                 result['automatic_backend_rejection']='missing acceptable CPU reference/probes'
             else:
                 discrepancy=float(np.linalg.norm(np.array(result['mapping_probe_mm'])-np.array(reference['mapping_probe_mm']),axis=1).max())
-                result['cpu_cuda_mapping_max_mm']=discrepancy
+                if 'backward_mapping_probe_mm' in reference or 'backward_mapping_probe_mm' in result:
+                    if 'backward_mapping_probe_mm' not in reference or 'backward_mapping_probe_mm' not in result:
+                        discrepancy=math.inf
+                    else:
+                        discrepancy=max(discrepancy,float(np.linalg.norm(np.array(result['backward_mapping_probe_mm'])-np.array(reference['backward_mapping_probe_mm']),axis=1).max()))
+                if not math.isfinite(discrepancy):
+                    result['acceptable']=False
+                    result['automatic_backend_rejection']='missing paired mapping probes'
+                result['cpu_cuda_mapping_max_mm']=discrepancy if math.isfinite(discrepancy) else None
                 if discrepancy>1e-5 or result.get('elapsed_seconds',math.inf)>=.95*reference.get('elapsed_seconds',0):
                     result['acceptable']=False
                     result['automatic_backend_rejection']='trajectory parity or measured same-workload speed criterion failed'
@@ -495,6 +548,8 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
         state['selected_config']=str(root/'selected_config.json')
         state['selected_config_sha256']=_hash(root/'selected_config.json')
         state['selected_transform'] = selected['transform']
+        for name in ('backward_transform', 'inverse_transform'):
+            if selected.get(name):state['selected_'+name] = selected[name]
         state['selection_scope']='best acceptable bounded probe, not a global optimum; subsequent full registration time is separate'
     _json(state_path,state)
     _json(root/'quality_report.json',state)
@@ -502,7 +557,7 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
 
 
 def calibrate(fixed, moving, config=None, *, output, seconds=None, fixed_labels=None,
-              moving_labels=None, resume=False, profile=None):
+              moving_labels=None, resume=False, profile=None, _evaluation=None):
     """Time-budgeted, resumable native registration calibration; see module help."""
     begin=time.monotonic()
     if os.name != 'posix':
@@ -513,10 +568,18 @@ def calibrate(fixed, moving, config=None, *, output, seconds=None, fixed_labels=
     with (root/'.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         return _calibrate_locked(fixed,moving,config,output=root,seconds=seconds,
-            fixed_labels=fixed_labels,moving_labels=moving_labels,resume=resume,profile=profile,_begin=begin)
+            fixed_labels=fixed_labels,moving_labels=moving_labels,resume=resume,profile=profile,_begin=begin,_evaluation=_evaluation)
 
 
 def main():
+    if len(sys.argv)>1 and sys.argv[1]=='dataset':
+        from .dataset import calibrate_dataset
+        parser=argparse.ArgumentParser(description='Finite dataset profile selection; held-out assessment never tunes the profile')
+        parser.add_argument('manifest');parser.add_argument('--output',required=True);parser.add_argument('--resume',action='store_true')
+        args=parser.parse_args(sys.argv[2:]);report=calibrate_dataset(args.manifest,output=args.output,resume=args.resume)
+        print(json.dumps({'status':report['status'],'selected_profile':report['selected_profile'],'held_out_complete':report['held_out_complete']}))
+        if report['status']!='completed':raise SystemExit(2)
+        return
     if len(sys.argv)>2 and sys.argv[1]=='--worker':
         _worker(sys.argv[2]);return
     p=argparse.ArgumentParser(description=__doc__)

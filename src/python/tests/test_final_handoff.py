@@ -26,7 +26,7 @@ class FinalHandoff(unittest.TestCase):
             (root/'manifest.sha256').write_text(handoff.sha(root/'manifest.json')+'\n')
             names=['isolated_build_dependencies','cpu_configure','cpu_build','cpu_ctest','wheel',
                    'install_isolated','pyable_wheel','install_pyable_isolated','install_native',
-                   'installed_interfaces','html_native_defaults','installed_python','installed_pyable']
+                   'packaged_cli','packaged_renderer','installed_interfaces','html_native_defaults','installed_python','installed_pyable']
             jobs={name:{'status':'passed','artifacts':{}} for name in names}
             jobs['dixon_image']={'status':'failed','artifacts':{}}
             jobs['wheel']['artifacts']={str(wheel):handoff.sha(wheel)}

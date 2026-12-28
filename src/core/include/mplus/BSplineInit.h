@@ -10,6 +10,7 @@
 #include "mplus/Outputs.h"
 #include "mplus/ExecutionBudget.h"
 #include "mplus/Transforms.h"
+#include "mplus/TransformOps.h"
 
 #include "itkDisplacementFieldTransform.h"
 #include "itkLandmarkBasedTransformInitializer.h"
@@ -255,6 +256,7 @@ inline FitReport FitBSplineToTransform(BSplineTransform * bspline, const Transfo
           PointType x;
           region->TransformIndexToPhysicalPoint(index, x);
           points.push_back(x);
+          if(!DefinedAt(source,x))throw std::invalid_argument("source transform does not cover B-spline fitting domain");
           u.push_back(source->TransformPoint(x) - x);
         }
     return FitBSplineDisplacements(bspline, points, u, 1e-6);

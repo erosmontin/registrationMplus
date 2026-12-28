@@ -68,7 +68,7 @@ class RegularizationInterfaces(unittest.TestCase):
         with self.assertRaises(ValueError): mplus.resolve_config(bad)
         bad=copy.deepcopy(self.config)
         bad['stages'][0]['metric']['derivative_mode']=2
-        with self.assertRaisesRegex(ValueError,'derivative_mode=0'):
+        with self.assertRaisesRegex(ValueError,'derivative_mode'):
             mplus.register(self.fixed,self.moving,bad,regularization_labels=self.labels)
         weights=mplus.Image(-self.weights.array,self.weights.spacing,self.weights.origin)
         with self.assertRaisesRegex(ValueError,'nonnegative'):

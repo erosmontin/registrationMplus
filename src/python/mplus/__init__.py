@@ -20,7 +20,6 @@ from enum import Enum
 class DerivativeComposition(str, Enum):
     WEIGHTED_SUM = "weighted_sum"
     NORMALIZED_DIRECTION = "normalized_direction"
-    LEGACY_REFERENCE_BALANCE = "legacy_reference_balance"
 
 import numpy as np
 
@@ -133,6 +132,9 @@ class Result:
 
 
 def _image(value) -> Image:
+    if isinstance(value, (str, os.PathLike)):
+        import SimpleITK as sitk
+        return Image.from_sitk(sitk.ReadImage(str(value)))
     if isinstance(value, Image):
         return value
     if isinstance(value, np.ndarray):
@@ -393,3 +395,45 @@ def calibrate(fixed, moving, config=None, **kwargs):
 def hardware_info(device=0):
     """Actual CPU/RAM and CUDA availability, without claiming acceleration."""
     return json.loads(_mplus.calibration_hardware(device))
+
+
+def capabilities():
+    """Native feature catalog; resolve_config performs contextual validation."""
+    return json.loads(_mplus.capabilities())
+
+
+def configuration_schema():
+    """Generated editor types/defaults. Native preflight remains authoritative."""
+    return json.loads(_mplus.configuration_schema())
+
+
+def inspect_transform(transform, direction='unspecified'):
+    return json.loads(transform.inspect(direction))
+
+
+def regrid_transform(transform, reference, *, grid_mm, tolerance_mm, sampling_mm=0):
+    """Fit onto an explicit B-spline grid, rejecting excessive error or sampled folds."""
+    ref = _image(reference)
+    fitted, report = transform.regrid(ref.array.shape, ref.geometry, grid_mm, tolerance_mm, sampling_mm)
+    return fitted, json.loads(report)
+
+
+def assess_transform(transform, fixed, moving, *, fixed_labels, moving_labels, settings):
+    """Shared native anatomical/map QC of an existing map; no optimization."""
+    f, m, fl, ml = map(_image, (fixed, moving, fixed_labels, moving_labels))
+    return json.loads(_mplus._assess(transform, f.array.shape, f.geometry, m.array.shape, m.geometry,
+        json.dumps(settings), _labels(fl), fl.geometry, _labels(ml), ml.geometry))
+
+
+def auto_register(fixed, moving, **kwargs):
+    from .workflow import auto_register as run
+    return run(fixed, moving, **kwargs)
+
+
+def calibrate_dataset(manifest, **kwargs):
+    from .dataset import calibrate_dataset as run
+    return run(manifest, **kwargs)
+
+
+__all__ += ['capabilities', 'configuration_schema', 'inspect_transform', 'regrid_transform',
+            'assess_transform', 'auto_register', 'calibrate_dataset']

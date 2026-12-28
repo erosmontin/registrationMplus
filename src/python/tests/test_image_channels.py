@@ -62,9 +62,9 @@ class Channels(unittest.TestCase):
         bad=copy.copy(channel);bad['metric']={'mi':{'weight':1}}
         with self.assertRaisesRegex(Exception,'spatial channel contributions'):
             mplus.register(f,f,c,channels=[bad])
-        consistent=copy.deepcopy(c);consistent['stages'][0]['metric']['weight_mode']='consistent'
+        consistent=copy.deepcopy(c)
         mismatched=copy.copy(channel);mismatched['metric']={'mi':{'weight':0},'huber':{'weight':1,'derivative':.5}}
-        with self.assertRaisesRegex(Exception,'matching'):
+        with self.assertRaisesRegex(Exception,'unsupported option'):
             mplus.register(f,f,consistent,channels=[mismatched])
         symmetric=copy.deepcopy(c);symmetric['registration']={'symmetric':True}
         with self.assertRaisesRegex(Exception,'backward_weights'):

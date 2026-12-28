@@ -10,10 +10,14 @@ name = "mplus"
 version = "2.1.0.dev0"
 description = "Mplus multi-metric image registration: native Python API"
 authors = [{ name = "Eros Montin", email = "eros.montin@gmail.com" }]
-readme = "readme.md"
+readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.8"
 dependencies = ["numpy"]
+
+[project.scripts]
+mplus = "mplus.cli:main"
+mplus-debug = "mplus.cli:debug"
 
 [project.optional-dependencies]
 sitk = ["SimpleITK"]
@@ -23,16 +27,16 @@ visualization = ["SimpleITK", "Pillow"]
 
 [tool.scikit-build]
 cmake.source-dir = "src"
+build-dir = "workspace/builds/wheel/{wheel_tag}"
 cmake.build-type = "Release"
-build.targets = ["_mplus"]
+build.targets = ["_mplus", "mplus", "mplus-debug"]
 install.components = ["python"]
 wheel.packages = []
 sdist.include = ["src"]
 # Historical tracked example images are not release/distribution inputs.
-sdist.exclude = ["data/**", "**/*.nii", "**/*.nii.gz", "**/*.h5", "**/*.tfm", "**/*.mha", "**/*.nrrd", "runs/**", "cache/**"]
+sdist.exclude = ["data/**", "**/*.nii", "**/*.nii.gz", "**/*.h5", "**/*.tfm", "**/*.mha", "**/*.nrrd", "runs/**", "cache/**", "workspace/**"]
 
 [tool.scikit-build.cmake.define]
 MPLUS_BUILD_PYTHON = "ON"
-MPLUS_BUILD_LEGACY = "OFF"
 BUILD_TESTING = "OFF"
 ITK_DIR = { env = "ITK_DIR" }

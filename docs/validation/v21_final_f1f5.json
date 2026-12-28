@@ -1,0 +1,265 @@
+{
+  "schema": "mplus.final-f1f5.evidence.v1",
+  "baseline_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
+  "status": "implementation_complete_at_final_owner_gate; expensive execution pending",
+  "candidate_revision": "Recorded in final handoff manifest and ROADMAP.md after source commit",
+  "environment": {
+    "python": "/data/softwares/installations/miniconda/envs/able/bin/python",
+    "mplus_version": "2.0.0.dev0",
+    "mplus_path": "/data/softwares/installations/miniconda/envs/able/lib/python3.10/site-packages/mplus/__init__.py",
+    "pyable_version": "3.0.2",
+    "pyable_path": "/data/softwares/installations/miniconda/envs/able/lib/python3.10/site-packages/pyable/__init__.py",
+    "itk": "5.4.8",
+    "baseline_source": "5ea7b7c",
+    "previous_candidate": "69d2d69",
+    "previous_frozen_batch_untouched": true,
+    "host": "46and2",
+    "kernel": "6.8.0-54-generic",
+    "platform": "Linux-6.8.0-54-generic-x86_64-with-glibc2.39",
+    "vendor": "Dell Inc.",
+    "model": "Precision 5520",
+    "compiler": "13.3.0",
+    "cmake": "cmake version 3.28.3",
+    "gpu": "Quadro M1200, 565.77, 4096 MiB, 5.0",
+    "python_version": "3.10.20",
+    "build_scope": "affected CPU targets, Release -O1 -DNDEBUG, C++17, no current GPU or full wheel execution",
+    "dependencies": {
+      "numpy": "2.2.6",
+      "SimpleITK": "2.5.5",
+      "Pillow": "12.2.0",
+      "nanobind": "3.1.0",
+      "scikit-build-core": "1.2.1"
+    },
+    "pyable_revision": "1756ed0700378ef90e26f242afb17e4793667e57",
+    "artifacts": {
+      "workspace/builds/final-cpu/bin/mplus": "e85101983d36914a5c388ea204871ca48074ab1f0c86a7f8b0eca37427724867",
+      "workspace/builds/final-cpu/bin/mplus-debug": "8415886b9cd2f5ed90e1af20301b03c340842fd430b2832808d186f9d5190fe5"
+    },
+    "development_module": {
+      "version": "2.1.0.dev0",
+      "path": "/data/PROJECTS/registrationSuite/workspace/runs/final-python-payload/mplus/__init__.py",
+      "native_path": "/data/PROJECTS/registrationSuite/workspace/runs/final-python-payload/mplus/_mplus.cpython-310-x86_64-linux-gnu.so",
+      "native_sha256": "841089a62ab002a1042c5bb455a7b74f02757f62c74f6802d9990b86ba8dbdb3",
+      "payload_scope": "CMake component, not built wheel"
+    }
+  },
+  "local_evidence": [
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f3-final-placement-contract.log",
+      "sha256": "bc6994d7f53808382affbaa8e59b0734d338b7f01e207ac3c04cb2f639c5af10",
+      "scope": "Final affected native placement and required-input contract fixture passes, no completed registration repeated."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f3-final-backend-protocol.log",
+      "sha256": "c9a9e57d94edf9000434279cc60c4f8d8e85b830c064527c8f88a3b2cf81cbca",
+      "scope": "Paired-only mapping discrepancy and no-actual-GPU-execution probes reject; mocked coordinator evidence, no actual GPU registration."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f4-payload-check.log",
+      "sha256": "bbb406dff72adcb29ff40edbc225334c1e328c5085b2f8942907a2390e078dc2",
+      "scope": "Isolated CMake python-component CLI/renderer plus catalog/schema/Pyable forwarding; no default install changed, full wheel owner pending."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f2-strategy-test.log",
+      "sha256": "5e6459e0341a792da5369eb1446fb2cdfc48fb478cf1f251a7eb3bbeb38620c6",
+      "scope": "Tiny native/JSON affine pyramid mapping/evaluation parity; nonzero two-scale derivative error 1.54098e-10; independent reverse, external affine regrid. Tiny two-scale run slower; no performance/recovery acceptance."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f2-paired-scales.log",
+      "sha256": "5e5c93ac8b3f030dd7005d4fbe8a67fe02fb1c6ec9b400b48a7740eebbf0f55a",
+      "scope": "Existing two-structure phantom, known independent forward/backward maps and labels, zero-step B-spline/two-scale handoff. Dispatch/composition, not recovery or IC improvement."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f1-anatomical-label-contract.log",
+      "sha256": "85a3875133329de4f47bc7c8b93b50ff3a2e565c9d9961017e7dae48288b501f",
+      "scope": "Existing physical anatomical initializer: differing grids, proper rotation and translation, ambiguity/fallback/explicit precedence after unifying per-label weights."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f1-final-contract.log",
+      "sha256": "bc6994d7f53808382affbaa8e59b0734d338b7f01e207ac3c04cb2f639c5af10",
+      "scope": "Named objectives, rejected retired aliases, native defaults/schema, constant-image NC and paired-label required-input contract."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f3-hybrid-test.log",
+      "sha256": "567cb9e752e73851947b17a1dc0138d70ba87d2e8dac48c345a1943dad965d6e",
+      "scope": "CPU-only hybrid scalar/gradient exact parity; inherited directional finite-difference discrepancy approximately 2.23e-4, not an exactness pass."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f3-calibration-protocol.log",
+      "sha256": "ffc464d93cccb8bfa6652c30635685f73680e2a425ab069438808f95eb7ac490",
+      "scope": "13 existing calibration orchestration/planner/watchdog checks; mocked worker results are not recovery or GPU evidence."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f4-final-interface-audit.json",
+      "sha256": "7eebce34e52996953a4df675fb6371b56ebf97253f184ce89a8897fb89d0894f",
+      "scope": "56 native CLI/Python/HTML consistency checks, no registrations; CPU explicit unsupported GPU examples correctly rejected."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f4-final-public-contract.log",
+      "sha256": "96128665c65ede2daa4cb7bddc79ef5e255cfc04fadc1a5663b99bd2314d9be9",
+      "scope": "Native transform inspect/regrid/QC and optional Pyable catalog/config; saved-map automatic forward/backward export/resume with mocked selection, no optimization."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f4-final-dataset-protocol.log",
+      "sha256": "8c48a33d2c359464395f74f0b2034ed8bf3608b2775d4035d227ae6fba0e0ce0",
+      "scope": "Finite dataset split/group/budget/ranking/artifact/resume protocol with fake engine; no scientific generalization claim."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f4-browser-affected.log",
+      "sha256": "a2529a91ec46011426181a24ece1a0a309b9463cf08dc9e6f0c04277a7ae154b",
+      "scope": "Affected optimizer UI and new native-default resolution controls, two checks pass after fixing test confirmation-dialog handling."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f4-png-animation.log",
+      "sha256": "439b00f50e409b8ea6ff578f1c945904d9aa00f5e4759fcb4e71d9f1615c4084",
+      "scope": "PNG-only animation consumer, frame colors and ordering."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f4-history-replay.log",
+      "sha256": "fa697c8941a5fa6e9384863bd5d1155aa467fd885183fbc938ce2fd7016294b1",
+      "scope": "30 PNG frames in 0.3074 seconds from existing saved history; original checkpoint files preserved, no registration rerun."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f4-pyable-label-contract.log",
+      "sha256": "db26b6273d63c7be1b1ebc2dd98f6d1e9d0c618c9b72323a8fa17d76b8302ee8",
+      "scope": "Two native resolver / mocked wrapper label-only configuration checks, including surface and reverse-stage preservation; no optimization."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f4-final-defaults.log",
+      "sha256": "35ddbdcd989f3535fd717b2becd3e00605d8f627d2b9ee85860bb2de57cb9749",
+      "scope": "Checked generated configurator against final native catalog/defaults; no build-specific CUDA snapshot coupling."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f5-protocol.log",
+      "sha256": "1a0ce2631ff2026a45bcafb03f19f53476d7e37d5a91c3398a096185948e1c9d",
+      "scope": "Final handoff protocol: completed jobs skip without Popen, changed artifact rejects, failed scientific job retained."
+    },
+    {
+      "path": "/data/PROJECTS/registrationSuite/workspace/logs/f5-private-config-preflight.json",
+      "sha256": "11a2adfc617c769ea6fc4dd1b4cdf5e19228a96b9b9aa2ab936ccfd252ed63dd",
+      "scope": "Four private final cases accepted by native dry-run with an unused output path; no data processing or registration."
+    }
+  ],
+  "implementation": {
+    "F1": "One native catalog, editor schema, resolver/defaults and consistent weight contract; retired duplicated 3DReg/Boost/wrappers/prose; required label/NC/backend errors.",
+    "F2": "Global defaults with explicit overrides; bounded same-map two-scale objectives; checked external ITK inspect/regrid; existing anatomical/recovery/stopping and direction/IC/atomic restore paths retained.",
+    "F3": "Existing sparse/shared CUDA kernels retained; equivalent prepared moving data reused across scales; placement preflight and actual-execution/parity/benefit screens; no new kernels or speed claims.",
+    "F4": "Shared native HTML/API/Pyable; finite dataset extension to same calibration coordinator; exact selected map export in both directions; native wheel CLI/renderer; offline PNG; six current guides.",
+    "F5": "Immutable resumable preparer with isolated CPU/GPU/wheel/Pyable/CLI/history and affected real-image gates; explicit caps, failures and optional bidirectional case."
+  },
+  "preservation": {
+    "old_owner_handoff": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01/run.sh",
+    "old_candidate": "69d2d6988a243a9b17901a974598b0c637e36069",
+    "old_pyable": "067e8cdc9aee54378499515029be7a971922573b",
+    "old_evidence_scope": "742 fingerprints verified during previous preparation; no execution or completion inferred; do not repeat unchanged successful work.",
+    "instruction_archive": "/data/PROJECTS/mplus-regression/archive/instructions/2026-12-28/manifest.json",
+    "retired_local_tools": [
+      {
+        "path": "START_HERE.txt",
+        "sha256": "252233785eaca1d31133a776f6cb480ebacb42b57929d1bbbad4cbabea29e3b0",
+        "matches_baseline": true
+      },
+      {
+        "path": "analyze_cuda_cpu_results.py",
+        "sha256": "e6281b4d181edb7bd969bc8eca711d626542bc2b583f09344ff68c71cc15e3ed",
+        "matches_baseline": true
+      },
+      {
+        "path": "ants_nc_test.json",
+        "sha256": "fb4a6a966117a524758e149d70625efb7c52c42cd716d449f8f80bf2702398ce",
+        "matches_baseline": true
+      },
+      {
+        "path": "compare_cpu_cuda_quality.py",
+        "sha256": "28852e017f9cc3e37df2e59fa06a703bc52f10c76bf04948cb6798ae09418e0a",
+        "matches_baseline": true
+      },
+      {
+        "path": "joint_histogram_mi_test.json",
+        "sha256": "c01293a2f06782d5875e381ca369364c219acd9dd73a3eaa1503ca7fcaf14c6e",
+        "matches_baseline": true
+      },
+      {
+        "path": "make_metric_roi_report.py",
+        "sha256": "9a7f019bec49cbd9c464f89d366f587dacb8f6ed21968d66c0cab28370d0ac57",
+        "matches_baseline": true
+      },
+      {
+        "path": "real_roi_gpu.json",
+        "sha256": "10ccf8a7a525329fb51b94edd42fdd04c7a2337431e69bf6826748e389a6f9a7",
+        "matches_baseline": true
+      },
+      {
+        "path": "real_simple.json",
+        "sha256": "a2c54cc7709372aa98aed2b3b5c854b0091029f14660c8a188ff1665a8f7a05d",
+        "matches_baseline": true
+      },
+      {
+        "path": "run_all_metric_tests.py",
+        "sha256": "f18f8cf169fe183b7ad0011faf149eebccb85bfa7eed43b42cf2e6e3bb105ab2",
+        "matches_baseline": true
+      },
+      {
+        "path": "run_metric_benchmark.py",
+        "sha256": "9d2c2b7d32e8cc3351c9d68df7031a6fc7fd6ea58c0d4f90abe61aff6fe48af7",
+        "matches_baseline": true
+      },
+      {
+        "path": "run_metric_comparison.py",
+        "sha256": "c943faf762370c342a019824bd0ab1342523799092247cb56a189fd8bab3327e",
+        "matches_baseline": true
+      },
+      {
+        "path": "run_metric_pipeline_comparison.py",
+        "sha256": "51ad9a0d1f0acd792c381c16bddf8beaad71ca2f07974ef7bc16c04edb42e579",
+        "matches_baseline": true
+      },
+      {
+        "path": "run_real_metric_optimizer_matrix.py",
+        "sha256": "8858f7b5b9f9b3dd085ee86b73054bcffce1727b325ce9af1a29650b958793fb",
+        "matches_baseline": true
+      },
+      {
+        "path": "run_real_simple.sh",
+        "sha256": "29eb171d506c15e7a3b690aa975eb897c727381ed456436b26a17bf7ec0d6bb8",
+        "matches_baseline": true
+      },
+      {
+        "path": "test_cuda_vs_cpu.sh",
+        "sha256": "934ad200337d80798d832cee1b9a745c85032cc7ee7f311ebf3b8be79fedfd6c",
+        "matches_baseline": true
+      },
+      {
+        "path": "test_cuda_vs_cpu_fixed.sh",
+        "sha256": "32a02f013a0bf95cf230147cd16c92d59b161e8e80198faa7adb5f41682e274b",
+        "matches_baseline": true
+      },
+      {
+        "path": "test_real.sh",
+        "sha256": "792b606b9f4acd1e58f412351d03c9b94c566e5aca50ff26aaa8b6d7d7428c3b",
+        "matches_baseline": true
+      }
+    ],
+    "historical_document_index": "documentation_history.json",
+    "structured_scientific_results_unchanged": true,
+    "no_patient_registrations_full_suites_owner_job_polling_or_default_install_replacement": true
+  },
+  "pending_owner": [
+    "Current-source Release CPU/GPU all-target build/CTest and new mixed two-scale GPU fixed-parameter check; CPU compilation alone does not validate CUDA.",
+    "Isolated wheel/native packaged CLI/renderer/Pyable installation and interoperability; scoped CMake payload checks do not certify wheel installation.",
+    "Useful acceptable deformable recovery on affected Dixon image-only/ROI and Oxford FT1025, bounded automatic selection/replay; guidance ROIs are not independent accuracy labels.",
+    "Optional affected joint bidirectional real-image gate with directional IC and priors; sampled topology does not prove global injectivity.",
+    "Current-source runtime/host/device resource evidence at comparable quality; no universal or newly measured speed/RAM benefit.",
+    "Owner scientific review and explicit release approval; no merge, tag, publish or default able promotion authorized."
+  ],
+  "known_limits": [
+    "Older Dixon accepted results were simpler fallback maps; useful deformable output remains unaccepted.",
+    "Approximate legacy MI/NMI/NGF/optional NC/label derivatives; expensive GD; new metric recovery restrictions remain as previous evidence.",
+    "Two-scale scope: independent linear/B-spline weighted sum; rejects joint/SVF/normalized/balancing/explicit channels; not in automatic selection.",
+    "New accepted-state stopping unavailable for joint/SVF; ROI-surface provider remains independent forward CPU; no coefficient-negation inverse.",
+    "CUDA NGF experimental and excluded from auto; selective acceleration; per-context rather than hard aggregate memory caps.",
+    "Automatic/dataset orchestration requires POSIX/WSL; Windows/Docker and larger scientific dataset profile generalization unvalidated.",
+    "Initial browser run had one test-harness dialog timeout; affected corrected tests passed; passing workflows were not repeated."
+  ],
+  "release_recommendation": "Do not release until owner installation, resources and useful real-image deformation are accepted. Implementation completion, caps, safe fallback and process success are separate."
+}

@@ -95,7 +95,8 @@ class Calibration(unittest.TestCase):
             job=json.loads(Path(job_path).read_text());gpu='cuda_probe' in str(job_path)
             Path(job['result']).with_suffix('.h5').write_bytes(b'mock accepted map')
             workflow._json(job['result'],{'acceptable':True,'image_score':.9 if gpu else .5,
-                'elapsed_seconds':.01 if gpu else .1,'mapping_probe_mm':[[1 if gpu else 0,0,0]],'fold_fraction':0})
+                'elapsed_seconds':.01 if gpu else .1,'mapping_probe_mm':[[0,0,0]],'gpu_objective_executed':gpu,
+                'backward_mapping_probe_mm':[[1 if gpu else 0,0,0]],'fold_fraction':0})
             return {'returncode':0,'rejection':None,'sampled_peak_rss_mb':100,'log':'mock'}
         c={'registration':{'initialization':'legacy'},'backend':'auto','calibration':{'budget_seconds':5,'maximum_candidates':2,'maximum_refinements':0}}
         with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=execute),patch.object(mplus._mplus,'calibration_plan',side_effect=hypothetical_probe_plan):
@@ -104,6 +105,17 @@ class Calibration(unittest.TestCase):
             gpu=next(j for j in result['jobs'] if j['name']=='cuda_probe_screen')
             self.assertFalse(gpu['acceptable'])
             self.assertEqual(gpu['cpu_cuda_mapping_max_mm'],1)
+        def cpu_fallback(job_path,deadline,memory,state,state_path):
+            record=execute(job_path,deadline,memory,state,state_path)
+            job=json.loads(Path(job_path).read_text());path=Path(job['result'])
+            result=json.loads(path.read_text());result['gpu_objective_executed']=False
+            result['backward_mapping_probe_mm']=[[0,0,0]];workflow._json(path,result)
+            return record
+        with tempfile.TemporaryDirectory() as directory,patch.object(mplus._mplus,'calibration_hardware',return_value=json.dumps(resources)),patch.object(workflow,'_execute',side_effect=cpu_fallback),patch.object(mplus._mplus,'calibration_plan',side_effect=hypothetical_probe_plan):
+            result=mplus.calibrate(f,f,c,output=directory)
+            gpu=next(j for j in result['jobs'] if j['name']=='cuda_probe_screen')
+            self.assertFalse(gpu['acceptable'])
+            self.assertEqual(gpu['automatic_backend_rejection'],'no measured GPU objective execution')
         def failed_reference(job_path,deadline,memory,state,state_path):
             if 'cuda_probe' in str(job_path): raise AssertionError('invalid CPU trajectory was accelerated')
             job=json.loads(Path(job_path).read_text());workflow._json(job['result'],{'acceptable':False,'elapsed_seconds':.1})
@@ -113,6 +125,20 @@ class Calibration(unittest.TestCase):
             self.assertEqual(worker.call_count,1)
             gpu=next(j for j in result['jobs'] if j['name']=='cuda_probe_screen')
             self.assertTrue(gpu['execution']['skipped'])
+
+    @unittest.skipUnless(mplus.capabilities()['cuda_built'], 'owner GPU build planner check')
+    def test_gpu_plan_places_only_supported_stage_components(self):
+        # Planner only: no CUDA context, image IO or optimization.
+        resources={'cpu_threads':2,'ram_available_bytes':1024*1048576,'cuda_available':True,
+                   'cuda':{'free_bytes':1024*1048576}}
+        stages=[{'transform':kind,'metric':{'mi':{'weight':0},'mse':{'weight':1}}}
+                for kind in ('rigid','bspline')]
+        c={'backend':'auto','stages':stages,'calibration':{'automatic':True}}
+        plan=json.loads(mplus._mplus.calibration_plan(json.dumps(c),5,256,2,0,json.dumps(resources)))
+        probe=next(x for x in plan['candidates'] if x['name']=='hybrid_probe')
+        self.assertNotIn('mse',probe['screen']['stages'][0]['metric']['backends'])
+        self.assertEqual(probe['screen']['stages'][1]['metric']['backends']['mse'],'cuda')
+        self.assertEqual(probe['refine']['backend'],'cpu')
 
 
     def test_recover_completed_worker_without_repeating(self):
@@ -178,7 +204,7 @@ class Calibration(unittest.TestCase):
         self.assertTrue(workflow._explicit_primary_guidance({'stages': [
             {'metric': {'dice': {'weight': 1}}}]}))
         self.assertTrue(workflow._explicit_primary_guidance({'backward_stages': [
-            {'metric': {'dice': {'weight': 0, 'derivative': 1}}}]}))
+            {'metric': {'dice': {'weight': 1}}}]}))
         self.assertFalse(workflow._explicit_primary_guidance({'stages': [
             {'metric': {'sampler': 'random', 'sampler_boundary_fraction': .25}}]}))
 

@@ -35,26 +35,13 @@
 namespace mplus
 {
 
-enum class LinearOptimizer
-{
-  RSGD, // itk::RegularStepGradientDescentOptimizer (legacy CLIs)
-  ConjugateGradient, // maintained ITK/VNL nonlinear conjugate gradient
-  LBFGS, // itk::LBFGSOptimizer (unbounded quasi-Newton)
-  GradientDescent, Amoeba, Powell, FRPR, Evolutionary, SPSA, Exhaustive, VersorRigid
-};
-inline std::string LinearOptimizerName(LinearOptimizer kind){switch(kind){
- case LinearOptimizer::RSGD:return "rsgd";case LinearOptimizer::LBFGS:return "lbfgs";case LinearOptimizer::ConjugateGradient:return "conjugate_gradient";
- case LinearOptimizer::GradientDescent:return "gradient_descent";case LinearOptimizer::Amoeba:return "amoeba";case LinearOptimizer::Powell:return "powell";
- case LinearOptimizer::FRPR:return "frpr";case LinearOptimizer::Evolutionary:return "one_plus_one";case LinearOptimizer::SPSA:return "spsa";
- case LinearOptimizer::Exhaustive:return "exhaustive";case LinearOptimizer::VersorRigid:return "versor_rigid";}throw std::invalid_argument("unknown linear optimizer");}
-
 enum class ParameterScales
 {
   Legacy,       // LinearScales: 1 for rotation/scale/matrix, translationScale for translations
   PhysicalShift // PhysicalShiftScales: equal physical displacement per scaled unit
 };
 
-// RegularStepGradientDescent settings of the linear CLIs (3DRegSimilarity / 3DRegAffine).
+// Native ITK linear optimizer settings.
 struct LinearOptimizerSettings
 {
   LinearOptimizer type = LinearOptimizer::RSGD;
@@ -99,7 +86,7 @@ struct LinearOptimizerSettings
   }
 };
 
-// Mesh and L-BFGS-B settings of 3DRegBsplines.
+// Native nonrigid mesh and optimizer settings.
 struct BSplineSettings
 {
   NonrigidOptimizer type=NonrigidOptimizer::LBFGSB;
@@ -150,6 +137,7 @@ struct Stage
   SVFSettings svf;
   RegularizationSettings regularization;
   ConvergenceSettings convergence;
+  ResolutionStrategy resolution;
   std::optional<DeformationQualitySettings> qualityOverride;
   bool requiredROIs=false;
   std::vector<RetrySettings> retries;
@@ -163,7 +151,7 @@ struct Stage
   double defaultPixelValue = 0.0;
 };
 
-inline HistoryJson HistoryStageMetadata(const Stage & stage){if(stage.method=="roi_surface")return {{"family",ToString(stage.kind)},{"method","roi_surface"},{"execution","CPU"},{"optimizer","per-label rigid ICP and B-spline coefficient fit"}};HistoryJson j={{"family",ToString(stage.kind)},{"linear_handoff",stage.linearHandoff},{"optimizer",stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?(stage.bspline.type==NonrigidOptimizer::LBFGSB?"lbfgsb":stage.bspline.type==NonrigidOptimizer::LBFGS?"lbfgs":"rsgd"):(LinearOptimizerName(stage.linear.type))},{"derivative_mode",Name(stage.metric.GetDerivativeComposition())},{"sampling_seed",stage.metric.seed},{"threads",stage.metric.threads},{"regularization",{{"bending",stage.regularization.bending},{"rigidity",stage.regularization.rigidity}}}};for(const auto & term:std::vector<std::pair<std::string,MetricTerm>>{{"mi",stage.metric.mi},{"nmi",stage.metric.nmi},{"ngf",stage.metric.ngf},{"mse",stage.metric.mse},{"nc",stage.metric.nc},{"gd",stage.metric.gd}})if(term.second.weight||term.second.derivative)j["configured_weights"][term.first]={{"value",term.second.weight},{"derivative",term.second.derivative}};for(const auto & term:stage.metric.physical)j["configured_weights"][term.kind]={{"value",term.weight},{"derivative",term.derivative}};return j;}
+inline HistoryJson HistoryStageMetadata(const Stage & stage){if(stage.method=="roi_surface")return {{"family",ToString(stage.kind)},{"method","roi_surface"},{"execution","CPU"},{"optimizer","per-label rigid ICP and B-spline coefficient fit"}};HistoryJson j={{"family",ToString(stage.kind)},{"linear_handoff",stage.linearHandoff},{"optimizer",stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?NonrigidOptimizerName(stage.bspline.type):(LinearOptimizerName(stage.linear.type))},{"derivative_mode",Name(stage.metric.GetDerivativeComposition())},{"sampling_seed",stage.metric.seed},{"threads",stage.metric.threads},{"regularization",{{"bending",stage.regularization.bending},{"rigidity",stage.regularization.rigidity}}}};for(const auto & term:std::vector<std::pair<std::string,MetricTerm>>{{"mi",stage.metric.mi},{"nmi",stage.metric.nmi},{"ngf",stage.metric.ngf},{"mse",stage.metric.mse},{"nc",stage.metric.nc},{"gd",stage.metric.gd}})if(term.second.weight||term.second.derivative)j["configured_weights"][term.first]={{"value",term.second.weight},{"derivative",term.second.derivative}};for(const auto & term:stage.metric.physical)j["configured_weights"][term.kind]={{"value",term.weight},{"derivative",term.derivative}};return j;}
 
 inline Stage RetryStage(const Stage & original,const RetrySettings & retry)
 {
@@ -196,6 +184,7 @@ inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
  for(const auto & retry:stage.retries)ValidateOptimizerCompatibility(RetryStage(stage,retry),joint);
  if(stage.method!="image"&&stage.method!="roi_surface")throw std::invalid_argument("stage.method must be image or roi_surface");
  if(stage.method=="roi_surface"){
+   if(stage.resolution.Simultaneous())throw std::invalid_argument("roi_surface does not use image resolution scales");
    stage.roiSurface.Validate();
    if((stage.kind!=TransformKind::BSpline&&stage.kind!=TransformKind::Rigid&&stage.kind!=TransformKind::Similarity)||joint)throw std::invalid_argument("roi_surface requires an independent rigid, similarity or B-spline stage");
    if(stage.regularization.Enabled()||stage.convergence.enabled||!stage.metric.backends.empty()||stage.metric.cuda)
@@ -207,6 +196,14 @@ inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
  if(stage.linearHandoff=="compose"&&stage.linear.scales!=ParameterScales::PhysicalShift)throw std::invalid_argument("linear_handoff compose requires physical_shift scales");
  if(stage.kind==TransformKind::Scale&&stage.linearHandoff!="compose")throw std::invalid_argument("scale stages require linear_handoff compose");
  if(stage.linear.type==LinearOptimizer::VersorRigid&&stage.kind!=TransformKind::Rigid)throw std::invalid_argument("versor_rigid optimizer requires rigid transform");
+ ValidateCapabilitySelection(ToString(stage.kind),stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF?NonrigidOptimizerName(stage.bspline.type):LinearOptimizerName(stage.linear.type),joint);
+ for(const auto & placement:stage.metric.backends)if(placement.second=="cuda"&&placement.first!="label"&&placement.first!="regularization"){
+   if(stage.kind!=TransformKind::BSpline)throw std::invalid_argument("explicit CUDA image components require a cubic B-spline stage");
+   if(placement.first=="mi"&&stage.metric.mattesV4)throw std::invalid_argument("explicit CUDA MI does not support mi_implementation v4");
+ }
+ if(auto placement=stage.metric.backends.find("regularization");placement!=stage.metric.backends.end()&&placement->second=="cuda"&&(joint||stage.kind!=TransformKind::BSpline))throw std::invalid_argument("explicit CUDA regularization requires independent B-spline");
+ stage.resolution.Validate();
+ if(stage.resolution.Simultaneous()&&(joint||stage.kind==TransformKind::SVF||stage.metric.GetDerivativeComposition()!=DerivativeComposition::WeightedSum||stage.metric.balancing.enabled))throw std::invalid_argument("simultaneous scales support independent linear/B-spline weighted_sum; joint/SVF/normalized/balancing unsupported");
  stage.convergence.Validate();stage.metric.ValidateExecution();const bool nonlinear=stage.kind==TransformKind::BSpline||stage.kind==TransformKind::SVF;
  if(!nonlinear)stage.linear.Validate(stage.kind);
  const bool rsgd=nonlinear?stage.bspline.type==NonrigidOptimizer::RSGD:stage.linear.type==LinearOptimizer::RSGD;
@@ -219,6 +216,7 @@ inline void ValidateOptimizerCompatibility(const Stage & stage,bool joint=false)
 
 inline void ValidateChannelOptimizerCompatibility(const Stage & stage,const std::vector<ImageChannel> & channels,bool joint=false)
 {
+ if(stage.resolution.Simultaneous()&&!channels.empty())throw std::invalid_argument("simultaneous scales cannot currently combine with explicit image channels");
  if(stage.method=="roi_surface")return; // image channels are used only by image stages
  for(const auto & channel:channels){auto component=stage;component.metric=channel.metric;ValidateOptimizerCompatibility(component,joint);if(stage.metric.balancing.enabled&&component.metric.derivativeMode!=0)throw std::invalid_argument("fixed balancing requires weighted_sum in every channel");}
 }
@@ -465,7 +463,9 @@ private:
   {
     ValidateOptimizerCompatibility(stage);
     ValidateChannelOptimizerCompatibility(stage,m_Channels);
-    const Level & level = stage.levels[levelIndex];
+    if(stage.metric.RequiresLabels()&&(!m_FixedLabels||!movingLabels))throw std::invalid_argument("active anatomical metric/sampler requires paired fixed and moving labels");
+    const Level baseLevel=stage.levels[levelIndex];
+    const Level level=stage.resolution.At(baseLevel);
     const auto fixed = FixedLevel(level);
     const auto movingLevel = MakeLevelImage<ImageType>(moving, level);
     const std::size_t nPixels = fixed->GetLargestPossibleRegion().GetNumberOfPixels();
@@ -479,25 +479,26 @@ private:
                                              : stage.metric.ngfSpacing[i];
 
     auto metric = MetricType::New();
-    ConfigureMetric(metric.GetPointer(), stage.metric, nPixels, ngfSpacing);
+    ConfigureMetric(metric.GetPointer(), ScaledMetricSettings(stage.metric,stage.resolution.PrimaryWeight()), nPixels, ngfSpacing);
     typename LabelImageType::ConstPointer fixedLabels, movingLabelsLevel;
     if (m_FixedLabels && movingLabels)
     {
       fixedLabels = FixedLevelLabels(level);
       movingLabelsLevel = MakeLevelLabels<LabelImageType>(movingLabels, level);
-      ConfigureLabelMetric(metric.GetPointer(), stage.metric.label, nPixels, fixedLabels.GetPointer(),
+      ConfigureLabelMetric(metric.GetPointer(), ScaledMetricSettings(stage.metric,stage.resolution.PrimaryWeight()).label, nPixels, fixedLabels.GetPointer(),
                            movingLabelsLevel.GetPointer());
     }
 
     if(!stage.metric.physical.empty()&&stage.kind==TransformKind::BSpline)metric->SetLandmarkUpstream(Upstream(result,true));
     if(stage.kind==TransformKind::BSpline&&std::any_of(stage.metric.physical.begin(),stage.metric.physical.end(),[](const auto & s){return s.Enabled()&&s.kind!="landmark";})){auto total=Upstream(result,true);if(total->GetNumberOfTransforms())metric->SetPhysicalMovingImage(MakeLevelImage<TImage>(m_Moving,level),total);}
-    metric->regularizer.SetCudaExecution(CudaRegularizationRequested(stage.metric),stage.metric.cudaAutomatic||stage.metric.cudaHybrid,stage.metric.cudaOptions);
+    metric->regularizer.SetCudaExecution(CudaRegularizationRequested(stage.metric),CudaFallbackPermitted(stage.metric,"regularization"),stage.metric.cudaOptions);
     metric->regularizer.SetThreads(stage.metric.threads);
     if (stage.regularization.Enabled())
       metric->regularizer.Initialize(dynamic_cast<BSplineTransform *>(transform), m_Fixed,
                                     stage.regularization, m_RegularizationWeights, m_RegularizationLabels);
 
-    ConfigureImageChannels(metric.GetPointer(),m_Channels,level,transform,stage.kind==TransformKind::BSpline?Upstream(result,true).GetPointer():nullptr,stage.metric.consistentWeights||stage.metric.balancing.enabled);
+    ConfigureImageChannels(metric.GetPointer(),m_Channels,level,transform,stage.kind==TransformKind::BSpline?Upstream(result,true).GetPointer():nullptr);
+    ConfigureScaleChannels(metric.GetPointer(),stage.resolution,baseLevel,m_Fixed.GetPointer(),m_Moving.GetPointer(),m_FixedLabels.GetPointer(),m_MovingLabels.GetPointer(),stage.metric,transform,stage.kind==TransformKind::BSpline?Upstream(result,true).GetPointer():nullptr,moving,movingLabels);
     auto registration = RegistrationType::New();
     registration->SetMetric(metric);
     registration->SetOptimizer(optimizer);
@@ -520,7 +521,7 @@ private:
       if(!m_DebugObserver)return;
       auto part=historyScratch;part->SetParametersByValue(parameters);TransformType::Pointer total=part;
       if(stage.kind==TransformKind::BSpline){auto upstream=Upstream(result,true);if(upstream->GetNumberOfTransforms())total=Compose(upstream,part);}
-      auto metadata=HistoryStageMetadata(stage);metadata["backend"]=event=="level"?"not initialized":metric->GetExecutionDescription();metadata["iteration_observation"]=event=="iteration"?"accepted native iteration":"boundary; not an accepted iteration";HistoryMetricMetadata(metric.GetPointer(),parameters,metadata);if(stage.convergence.enabled&&!monitor.Last().empty())metadata["convergence"]=monitor.Last();m_DebugObserver(total,stage.name,levelIndex,iteration,value,event,metadata);
+      auto metadata=HistoryStageMetadata(stage);metadata["resolution"]=ResolutionJson(stage.resolution);metadata["backend"]=event=="level"?"not initialized":metric->GetExecutionDescription();metadata["iteration_observation"]=event=="iteration"?"accepted native iteration":"boundary; not an accepted iteration";HistoryMetricMetadata(metric.GetPointer(),parameters,metadata);if(stage.convergence.enabled&&!monitor.Last().empty())metadata["convergence"]=monitor.Last();m_DebugObserver(total,stage.name,levelIndex,iteration,value,event,metadata);
     };
     std::vector<PhysicalPoint> probes;
     const auto mapped=[&](const auto & p){auto part=transform->Clone();part->SetParameters(p);TransformType::Pointer total=part;if(stage.kind==TransformKind::BSpline){auto upstream=Upstream(result,true);if(upstream->GetNumberOfTransforms())total=Compose(upstream,part);}return MapConvergenceProbes(total,probes);};
@@ -744,7 +745,7 @@ private:
       }
     }
 
-    // Pre-warp the moving data with the remaining upstream transforms (as 3DRegBsplines -W does).
+    // Pre-warp the moving data with the remaining upstream transforms.
     typename ImageType::ConstPointer moving = m_Moving;
     typename LabelImageType::ConstPointer movingLabels = m_MovingLabels;
     if (result.linear || result.deformation || !result.bsplines.empty())

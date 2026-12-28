@@ -1,0 +1,78 @@
+# Validation, limitations and release decision
+
+**Release approval is withheld pending the final owner gate.** Feature/build
+completion, safe rollback, low objective value and process success do not prove
+useful deformable registration. Guidance ROIs are not independent accuracy labels;
+positive sampled Jacobians are not a continuous injectivity guarantee.
+
+## Evidence to reuse
+
+Structured records in [validation/](validation/) remain unchanged. Important records:
+
+| Evidence | What it establishes / does not establish |
+| --- | --- |
+| [Prior R1–R5 completion](validation/v21_completion.json) | Targeted anatomical/retry/paired rollback/convergence/history implementation evidence; not final current-source installation or patient acceptance |
+| [Metric/optimizer](validation/v21_metric_optimizer.json) | Nonzero derivatives/composition/dispatch, actual mixed CPU/CUDA parity; approximate legacy derivatives and new-metric recovery limitations remain |
+| [ROI quality](validation/v21_roi_quality.json), [anatomical safeguards](validation/v21_anatomical_safeguards.json) | Native acceptance and exact atomic restore within declared scope; no clinical threshold validation |
+| [Sparse labels](validation/v21_sparse_labels.json), [shared support](validation/v21_shared_support.json) | Measured tiny-workload CPU gains with equivalent mapping; no universal speed/RAM claim |
+| [CUDA MSE](validation/v21_bspline_cuda.json), [MI](validation/v21_mattes_cuda.json), [NGF](validation/v21_ngf_cuda.json), [spatial priors](validation/v21_cuda_spatial.json) | Component parity/resources and workload-specific timing; MI was slower on M1200, host RAM often higher; NGF real-image trajectory failures remain |
+| [Computational owner review](validation/v21_compute_history_owner_review.json) | Frozen sampling improved one known-flow error; hybrid matched CPU but was slower/more RAM; stopping never triggered (caps, not convergence) |
+| [Dixon anatomical review](validation/v21_dixon_anatomical_owner_review.json) | All four returned earlier checkpoints; rejected B-splines had sampled folding, ROI refinements regressed. Zero folding described fallback maps, not useful deformable success |
+| [Historical RC owner review](validation/v21_owner_rc_review.json) | Historical full CPU/GPU/wheel results certify their source only. Corrective/new-metric recovery gaps are not waived |
+
+The previous frozen owner candidate Mplus `69d2d6988a243a9b17901a974598b0c637e36069`
+/Pyable `067e8cdc9aee54378499515029be7a971922573b` and its742 fingerprints stay at
+`/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01`.
+The preparing agent did not execute it. No supplied result from that handoff has
+been assumed. New source requires a new affected-only pin, not false reuse.
+
+F1–F5 focused evidence and the final pin/command are recorded compactly in
+[ROADMAP](../ROADMAP.md) and [structured final evidence](validation/v21_final_f1f5.json).
+Local checks use Release/O1 to keep affected header builds bounded; their tiny
+loaded-host timings are not release performance acceptance. Final Release builds,
+CPU/GPU suites, isolated-wheel/Pyable install, useful affected real-image recovery
+and owner scientific review remain separate gates.
+
+## Supported scope and known limits
+
+- Current native CPU/selected CUDA/hybrid implementation, partial acceleration;
+  CUDA NGF remains experimental/excluded from automatic selection. MI may prefer
+  CPU. Automatic GPU preference requires a matching acceptable CPU reference,
+  measured map parity and benefit; new placement acceptance is owner-run.
+- MI/NMI/NGF and optional legacy NC/label derivatives retain declared approximations;
+  GD central finite differences are expensive. Matching scalar/gradient weights
+  alone does not establish derivative exactness or recovery.
+- Independent forward/backward and joint B-spline/SVF survive; IC is optional and
+  directional. Joint/SVF new accepted-step stopping, joint ROI surfaces, repeated
+  SVF and linear-after-deformation reject. Directional masks/priors stay in their
+  own physical domains. No inverse is invented from coefficient negation.
+- Two simultaneous scales are optional independent linear/B-spline weighted sums.
+  Joint/SVF, balancing, normalized directions and explicit-channel combinations
+  reject. No demonstrated speed/quality advantage justifies automatic promotion.
+- ROI-surface proposals/global fit/B-spline seed are scoped independent forward
+  CPU, soft initialization rather than exact local rigidity/articulation. Real
+  useful nonrigid acceptance is unresolved; safe simpler maps remain distinct.
+- Sampled topology, tissue QC and cooperative/sampled budgets have explicit scope.
+  Per-context GPU caps and history queue accounting are not aggregate hard memory
+  limits. General runtime CUDA-failure recovery and channel-aware retry alternatives
+  are not claimed. Async history remains opt-in without demonstrated tiny-case benefit.
+- Native Windows installation and the revised Docker recipe remain unvalidated
+  here. Automatic/calibration process control needs POSIX/WSL. New wheel-carried
+  native executables require final owner install/interoperability review.
+- Dataset mode has protocol checks; larger scientific profile generalization and
+  held-out accuracy are optional owner work. No cohort calibration was executed.
+
+## Historical records and cleanup
+
+[Documentation history](validation/documentation_history.json) maps retired prose
+to original Git revisions/hashes/citations. Use `git show REVISION:PATH` to read
+its complete original. Unique scientific JSON/text, licenses and references stay
+available; short current guides replace overlapping status reports. Retired local
+application configs/benchmark tools are untracked/ignored **but preserved on disk**;
+old build/result/handoff paths were not deleted or relocated. No broad git clean,
+patient rerun, source merge/tag/publication or default `able` replacement occurred.
+
+Full exact regional rigidity/polyrigid/articulated methods, true Lyapunov control,
+unbounded adaptation, new metric/optimizer families, broader CUDA/SVF and ITK6
+migration are post-release. The next scientific priority is v2.2 longitudinal
+interpolation/virtual patients, with held-out time points and uncertainty evidence.

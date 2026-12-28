@@ -1,15 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 project(Mplus VERSION 2.1.0 LANGUAGES CXX)
 
-find_package(ITK 5.4.8 REQUIRED)
+find_package(ITK 5.4.8 EXACT REQUIRED)
 # ITK_USE_FILE registers the ImageIO/TransformIO factories used by the CLIs and tests.
 include(${ITK_USE_FILE})
-option(MPLUS_BUILD_LEGACY "Build the legacy 3DReg* executables (needs Boost)" ON)
 option(MPLUS_BUILD_PYTHON "Build the nanobind Python module mplus._mplus" OFF)
 option(MPLUS_ENABLE_CUDA "Build optional CUDA transformation, metric and spatial-prior execution" OFF)
-if(MPLUS_BUILD_LEGACY)
-  find_package(Boost REQUIRED COMPONENTS program_options)
-endif()
 find_package(OpenMP)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
@@ -52,12 +48,9 @@ endif()
 add_subdirectory(core)
 add_subdirectory(cli)
 add_subdirectory(bench)
-if(MPLUS_BUILD_LEGACY)
-  add_subdirectory(3DRegistration)
-endif()
 
 include(CTest)
-if(BUILD_TESTING AND MPLUS_BUILD_LEGACY)
+if(BUILD_TESTING)
   add_subdirectory(test)
 endif()
 

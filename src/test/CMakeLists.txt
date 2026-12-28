@@ -1,5 +1,5 @@
 set(MPLUS_NATIVE_TESTS
-  metric_config_regression disabled_metric_regression sampling_seed_regression
+  strategy_regression disabled_metric_regression sampling_seed_regression
   ngf_kernel_derivative_regression mplus_transform_derivative_regression
   registration_core_regression ngf_adjoint_fast_regression sampler_regression
   optimizer_regression cuda_distance_regression cuda_bspline_regression cuda_mattes_regression cuda_ngf_regression cuda_support_regression hybrid_metric_regression mattes_v4_regression ngf_eta_regression
@@ -11,14 +11,6 @@ foreach(test ${MPLUS_NATIVE_TESTS})
   set_target_properties(${test} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
   add_test(NAME ${test} COMMAND ${test})
 endforeach()
-
-# Core vs legacy CLI: identical options must give identical transforms.
-add_executable(registration_core_cli_parity registration_core_cli_parity.cxx)
-target_link_libraries(registration_core_cli_parity PRIVATE Mplus::core)
-set_target_properties(registration_core_cli_parity PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
-add_test(NAME registration_core_cli_parity
-         COMMAND registration_core_cli_parity $<TARGET_FILE:3DRegSimilarity> $<TARGET_FILE:3DRegBsplines>
-                 ${CMAKE_CURRENT_BINARY_DIR}/parity)
 
 # Installed package: find_package(Mplus) from a separate project.
 add_test(NAME package_consumer

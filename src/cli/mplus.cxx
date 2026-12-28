@@ -1,12 +1,12 @@
 // mplus: simplified command-line interface to the Mplus registration core.
 //
 //   mplus register fixed.nii.gz moving.nii.gz -o registered.nii.gz
-//   mplus apply moving.nii.gz -r fixed.nii.gz -t transform.h5 -o warped.nii.gz
+//   mplus transform apply moving.nii.gz -r fixed.nii.gz -t transform.h5 -o warped.nii.gz
 //   mplus config --preset similarity+bspline > plan.json
 //
-// The legacy 3DReg* executables remain available during the migration.
-
 #include "mplus/Config.h"
+#include "mplus/ConfigSchema.h"
+#include "mplus/TransformTools.h"
 #include "mplus/Outputs.h"
 #include "mplus/Registration.h"
 
@@ -41,12 +41,19 @@ const char * kHelp = R"(mplus - multi-metric image registration (Mplus v2)
 
 Usage:
   mplus register FIXED MOVING -o OUTPUT [options]
-  mplus apply MOVING -r REFERENCE -t TRANSFORM -o OUTPUT [--interpolation linear|bspline|nearest] [--labels]
+  mplus transform apply MOVING -r REFERENCE -t TRANSFORM -o OUTPUT [--interpolation linear|bspline|nearest] [--labels]
   mplus config [--config FILE] [--preset NAME]     print the resolved configuration
-  mplus compose OUTER INNER -t OUTPUT               compose OUTER(INNER(x))
-  mplus invert TRANSFORM --source SOURCE -r TARGET -t OUTPUT
+  mplus transform compose OUTER INNER -t OUTPUT               compose OUTER(INNER(x))
+  mplus transform invert TRANSFORM --source SOURCE -r TARGET -t OUTPUT
   mplus calibrate FIXED MOVING --output RUN [--seconds N] [--config JSON] [--resume]
+  mplus auto FIXED MOVING --output RUN [--profile balanced --seconds 60 --resume]
+  mplus calibrate dataset MANIFEST --output RUN [--resume]
+  mplus transform inspect FILE [--direction fixed-to-moving]
+  mplus transform convert FILE --direction fixed-to-moving --output FILE
+  mplus transform regrid FILE --direction fixed-to-moving -r DOMAIN --grid-mm MM --tolerance-mm MM -o FILE
   mplus presets                                    list presets
+  mplus capabilities             native feature/strategy catalog (JSON)
+  mplus schema                   generated editor schema/defaults (native preflight required)
   mplus --help | --version
 
 register options:
@@ -383,6 +390,43 @@ int TransformOperation(int argc,char ** argv,bool inversion)
   return 0;
 }
 
+int TransformTools(int argc,char ** argv){
+  if(argc<3)throw UsageError("mplus transform inspect|convert|regrid|apply|compose|invert");
+  const std::string operation=argv[2];
+  if(operation=="apply")return Apply(argc-1,argv+1);
+  if(operation=="compose"||operation=="invert")return TransformOperation(argc-1,argv+1,operation=="invert");
+  const Args args(argc-1,argv+1,{{"-o","--output"},{"-r","--reference"}},
+      {"output","reference","direction","units","grid-mm","tolerance-mm","fit-spacing-mm"},{});
+  if(args.positional.size()!=1)throw UsageError("transform tool requires one ITK transform file");
+  if(args.Get("units","mm")!="mm")throw UsageError("only physical millimetres supported; no implicit unit conversion");
+  const auto direction=args.Get("direction","unspecified");
+  if(direction!="unspecified"&&direction!="fixed-to-moving"&&direction!="moving-to-fixed")throw UsageError("invalid declared point-map direction");
+  auto transform=mplus::ReadInitialTransform(args.positional[0]);auto report=mplus::InspectTransform(transform,direction);
+  if(operation!="inspect"){
+    if(operation!="convert"&&operation!="regrid")throw UsageError("unknown transform operation");
+    if(direction=="unspecified"||args.Get("output").empty())throw UsageError("conversion requires --direction and --output");
+    if(std::filesystem::exists(args.Get("output")))throw UsageError("transform output already exists; choose a new path");
+    if(operation=="regrid"){
+      if(!args.Has("reference")||!args.Has("grid-mm")||!args.Has("tolerance-mm"))throw UsageError("regrid requires --reference, --grid-mm and --tolerance-mm");
+      auto domain=mplus::ReadImage<itk::Image<float,3>>(args.Get("reference"));
+      auto result=mplus::RegridTransform(transform,domain.GetPointer(),std::stod(args.Get("grid-mm")),std::stod(args.Get("tolerance-mm")),std::stod(args.Get("fit-spacing-mm","0")));
+      transform=result.transform;report["regrid"]=result.report;
+    }
+    mplus::WriteTransform(args.Get("output"),transform);report["output"]=args.Get("output");
+  }
+  std::cout<<report.dump(2)<<std::endl;return 0;
+}
+int PythonWorkflow(int argc,char ** argv,const std::string & module){
+  const char * configured=std::getenv("MPLUS_PYTHON");std::vector<std::string> arguments{configured?configured:"python3","-m",module};
+  for(int i=2;i<argc;++i)arguments.push_back(argv[i]);std::vector<char *> raw;for(auto & a:arguments)raw.push_back(a.data());raw.push_back(nullptr);
+#ifdef _WIN32
+  _execvp(raw[0],raw.data());
+#else
+  execvp(raw[0],raw.data());
+#endif
+  throw UsageError("Workflow requires matching Mplus Python package; set MPLUS_PYTHON to its interpreter");
+}
+
 int PrintConfig(int argc, char ** argv)
 {
   const Args args(argc, argv, { { "-c", "--config" }, { "-p", "--preset" } },
@@ -414,16 +458,11 @@ int main(int argc, char ** argv)
                 << mplus::kConfigSchema << " v" << mplus::kConfigVersion << ")" << std::endl;
       return EXIT_SUCCESS;
     }
-    if(command=="calibrate")
-    {
-      const char * configured=std::getenv("MPLUS_PYTHON");std::vector<std::string> arguments{configured?configured:"python3","-m","mplus.calibration"};for(int i=2;i<argc;++i)arguments.push_back(argv[i]);std::vector<char *> raw;for(auto & a:arguments)raw.push_back(a.data());raw.push_back(nullptr);
-#ifdef _WIN32
-      _execvp(raw[0],raw.data());
-#else
-      execvp(raw[0],raw.data());
-#endif
-      throw UsageError("calibrate requires the Mplus Python package; set MPLUS_PYTHON to its Python interpreter");
-    }
+    if(command=="capabilities"){std::cout<<mplus::CapabilitiesJson().dump(2)<<std::endl;return 0;}
+    if(command=="schema"){std::cout<<mplus::ConfigurationSchema().dump(2)<<std::endl;return 0;}
+    if(command=="calibrate")return PythonWorkflow(argc,argv,"mplus.calibration");
+    if(command=="auto")return PythonWorkflow(argc,argv,"mplus.workflow");
+    if(command=="transform")return TransformTools(argc,argv);
     if (command == "presets")
     {
       for (const auto & name : mplus::PresetNames())
@@ -432,10 +471,6 @@ int main(int argc, char ** argv)
     }
     if (command == "register")
       return Register(argc, argv);
-    if (command == "apply")
-      return Apply(argc, argv);
-    if(command=="compose") return TransformOperation(argc,argv,false);
-    if(command=="invert") return TransformOperation(argc,argv,true);
     if (command == "config")
       return PrintConfig(argc, argv);
     throw UsageError("unknown command '" + command + "'");

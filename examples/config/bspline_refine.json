@@ -6,16 +6,29 @@
     "moving": "moving.nii.gz",
     "initial_transform": "previous_affine_bspline32.h5"
   },
-  "outputs": { "image": "registered.nii.gz", "transform": "registered_transform.h5" },
+  "outputs": {
+    "image": "workspace/runs/bspline_refine/registered.nii.gz",
+    "transform": "workspace/runs/bspline_refine/registered_transform.h5"
+  },
   "threads": 8,
   "stages": [
     {
       "name": "bspline16",
       "transform": "bspline",
       "initializer": "refine",
-      "grid": { "spacing_mm": 16.0 },
-      "metric": { "mi": { "weight": 1.0, "sampling": 0.1 } },
-      "optimizer": { "iterations": 200, "evaluations": 400 }
+      "grid": {
+        "spacing_mm": 16.0
+      },
+      "metric": {
+        "mi": {
+          "weight": 1.0,
+          "sampling": 0.1
+        }
+      },
+      "optimizer": {
+        "iterations": 200,
+        "evaluations": 400
+      }
     }
   ]
 }

@@ -9,12 +9,12 @@ int main(){try{
   auto f=flow_phantom::Image(true),m=flow_phantom::Image(false);
   auto t=mplus::MakeBSplineTransform(f.GetPointer(),12,1,0,mplus::BSplineGridGeometry::ExactSpacing);
   auto p=t->GetParameters();for(unsigned i=0;i<p.Size();++i)p[i]=.19*std::sin(i*.23);
-  auto config=mplus::ParseConfig({{"backend","hybrid"},{"stages",mplus::Json::array({{{"transform","bspline"},{"metric",{{"mi",{{"weight",.7}}},{"mse",{{"weight",.4}}},{"weight_mode","consistent"},{"backends",{{"mi","cpu"},{"mse","cuda"}}}}}}})}});
+  auto config=mplus::ParseConfig({{"backend","hybrid"},{"stages",mplus::Json::array({{{"transform","bspline"},{"metric",{{"mi",{{"weight",.7}}},{"mse",{{"weight",.4}}},{"backends",{{"mi","cpu"},{"mse","cpu"}}}}}}})}});
   mplus::ResolveConfig(config);Require(config.stages[0].metric.cudaHybrid,"hybrid config propagation");
   auto invalid=config.stages[0].metric;invalid.mi.derivative=.1;bool failed=false;try{invalid.ValidateExecution();}catch(const std::invalid_argument&){failed=true;}Require(failed,"inconsistent strict weights accepted");
   Metric::Pointer metric[2];
   for(int i=0;i<2;++i){auto settings=config.stages[0].metric;settings.mi={.7,.7,.25};settings.mse={.4,.4,1};settings.ngf={.3,.3,1};settings.nmi={.2,.2,.25};settings.miBins=settings.nmiBins=32;
-    settings.threads=1;settings.computeOverlap=false;settings.cudaHybrid=i==1;settings.backends.clear();settings.consistentWeights=true;settings.diagnostics=true;
+    settings.threads=1;settings.computeOverlap=false;settings.cudaHybrid=i==1;settings.backends.clear();settings.diagnostics=true;
 #ifdef MPLUS_WITH_CUDA
     if(i==1)settings.backends={{"mi","cpu"},{"ngf","cuda"},{"nmi","cpu"},{"mse","cuda"}};
 #endif

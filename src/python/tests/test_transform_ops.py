@@ -35,8 +35,8 @@ class TransformOperations(unittest.TestCase):
                 fpath=os.path.join(directory,'field.h5');ipath=os.path.join(directory,'inverse.h5')
                 refpath=os.path.join(directory,'reference.mha');cpath=os.path.join(directory,'composed.h5')
                 transform.write(fpath);sitk.WriteImage(ref.to_sitk(),refpath)
-                subprocess.run([cli,'invert',fpath,'--source',refpath,'-r',refpath,'-t',ipath],check=True,capture_output=True)
-                subprocess.run([cli,'compose',ipath,fpath,'-t',cpath],check=True,capture_output=True)
+                subprocess.run([cli,'transform','invert',fpath,'--source',refpath,'-r',refpath,'-t',ipath],check=True,capture_output=True)
+                subprocess.run([cli,'transform','compose',ipath,fpath,'-t',cpath],check=True,capture_output=True)
                 np.testing.assert_allclose(mplus.read_transform(cpath).transform_points(pts),inverse.compose(transform).transform_points(pts),atol=1e-10)
         bad=q-p;bad[...,0]=p[...,0]**2/15-p[...,0]
         inverse,report=mplus.invert_transform(mplus.displacement_transform(bad,ref),ref,ref)

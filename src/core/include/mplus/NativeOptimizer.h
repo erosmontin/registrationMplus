@@ -1,4 +1,5 @@
 #pragma once
+#include "mplus/Capabilities.h"
 #include "itkLBFGSBOptimizer.h"
 #include "itkLBFGSOptimizer.h"
 #include "itkRegularStepGradientDescentOptimizer.h"
@@ -51,7 +52,6 @@ inline bool OptimizerFailed(std::string stop){
  const bool cap=has("too many iterations")||has("too many function evaluations")||has("maximum number of function evaluations");
  return !cap&&(has("failed user")||has("user requested"));
 }
-enum class NonrigidOptimizer { LBFGSB, LBFGS, RSGD };
 // The maintained VNL LBFGS routine rejects a zero search direction before
 // recognizing an exactly zero initial derivative. This preflight does not change
 // any tolerance or take custom optimization steps.

@@ -1,387 +1,115 @@
-# Mplus v2.1 — final development roadmap
+# Mplus v2.1 — authoritative F1–F5 final release plan
 
-## Goal and starting point
+Goal: reliable, efficient, maintainable registration with simple configuration,
+anatomical initialization, finite optimization/recovery, composable strategies and
+truthful CPU/GPU execution. F1–F5 supersedes historical R1–R5 instructions; do not
+restart completed milestones. [AGENTS](AGENTS.md) defines execution policy.
 
-Release a fast, reliable, maintainable registration package built on ITK, easy to
-install and use from C++, CLI, Python/Pyable and the graphical configurator.
-Registration strategies are composable; numerical correctness, useful anatomical
-alignment, resource efficiency and usability matter more than feature count.
+## Current status
 
-**This is the active owner-approved plan.** It supersedes earlier R1–R5 development
-instructions and old milestone documents. Do not restart completed implementation.
-v2.0 and prior source/evidence remain preserved in Git; **compatibility with old
-Mplus executables, development JSON, Python signatures and BMP outputs is not
-required for v2.1**. Coordinate interface changes, document changed semantics and
-freeze the public contract at release. Preserve interoperability with external
-ITK transforms and the scientific meaning of retained results.
+Continuation starts at owner commit `5ea7b7ce5cfbe47bcae08a83d9720ca857614366`;
+origin/v2.1-dev was fetched and matched. ITK remains **5.4.8 / C++17**.
+Default able remains Mplus2.0.0.dev0 / Pyable3.0.2 and is not promoted.
+Current detailed contracts are in six [guides](README.md); unique evidence is in
+[docs/validation](docs/validation.md). Old prose is recoverable using the
+[documentation history index](docs/validation/documentation_history.json).
 
-### Baseline — inspect once, then continue
+| Gate | Implemented | Targeted evidence | Pending / blocked |
+| --- | --- | --- | --- |
+| F1 — consolidation | Shared native metric/optimizer/transform catalog, generated editor schema/defaults, named one-weight objective, retired 3DReg/Boost/wrapper/BMP paths, required-input/placement errors | Typed/JSON affine pyramid maps and evaluations match; native config/constant-NC/paired-label and anatomical initializer checks;56 CLI/Python/HTML checks | Final current-source CPU/GPU/wheel installation gate owner-run |
+| F2 — composable strategies/reliability | Global defaults/stage overrides, optional same-map two-scale objectives, checked ITK transform inspect/convert/regrid, existing anatomy/QC/recovery/stopping and paired modes retained | Nonzero two-scale FD1.54e-10; known paired physical maps with direction-specific two-structure ROIs preserved (zero-step dispatch, not recovery); fit tolerance checks | Useful real-image deformation and enabled-control usefulness remain owner acceptance; unsupported combinations reject |
+| F3 — hybrid/efficiency | Existing sparse/shared kernels; reuse prepared upstream moving data across scales; explicit unsupported CUDA rejects; finite CPU/hybrid probes with actual-execution/paired-parity/benefit screens | CPU-only hybrid value/gradient parity exact; placement and backend protocol pass; inherited mixed directional FD discrepancy~2.23e-4 disclosed; previous actual GPU evidence reused | New placement/two-scale GPU performance and current-source resource acceptance owner-run; no new speed claim or automatic NGF preference |
+| F4 — usability/workflow | Shared HTML defaults/selects/strategy controls; native/Python/Pyable helpers; finite dataset coordinator and separate evaluation QC; saved-map automatic export in both directions; wheel-carried native executables; PNG-only debug; workspace/docs cleanup | Public map/QC/export/resume and isolated CMake payload checks without registration;13 calibration protocol tests;dataset protocol;browser affected checks;30 cached PNG frames and PNG animation | New isolated wheel/CLI/renderer/Pyable install and larger scientific dataset generalization pending owner; Windows/Docker unvalidated here |
+| F5 — final gate | Updated immutable resumable final preparer; isolated install and native/CLI/Python/configurator/history/real-image gates | Protocol proves completed jobs skip and changed artifacts reject; four final private configs pass native dry-run; previous frozen handoff untouched | Final changed-source pin/handoff freeze follows this commit; all expensive execution and release decision owner-controlled |
 
-Reviewed `v2.1-dev` at `916c12127b7233444127f1804155c5bd22c4b294`.
-The prior R1–R5 implementation is substantially complete, not release-approved:
+Targeted checks and exact artifact hashes are consolidated in
+[structured F1–F5 evidence](docs/validation/v21_final_f1f5.json). A local Release/O1
+build is scoped development evidence, not release performance acceptance. Five
+browser workflows passed initially; a confirmation-dialog timeout in the harness
+was corrected and the affected optimizer and new resolution tests then passed.
+No successful patient registrations, full suites or owner jobs were repeated.
 
-| Area | Existing source / evidence | Remaining concern |
-| --- | --- | --- |
-| ITK 5.4.8, C++17, native API, CLI/JSON, Nanobind/Pyable, HTML | One shared registration core; 15 metric terms, 11 linear and 3 nonrigid optimizer choices in baseline inventory | Dense headers, scattered capability checks, development/installed package drift |
-| Transforms and directions | Rigid, similarity, positive-axis scale, affine, B-spline, SVF; pyramids, compatible composed stages; forward, independent bidirectional, joint symmetric; optional directional inverse consistency | Joint/SVF restrictions remain; no universal transform/strategy compatibility |
-| Anatomy and recovery | Per-ROI proper rigid proposals, label-balanced global initialization, ROI-derived B-spline seed, per-stage QC, finite retries, atomic paired rollback | Real-image useful deformation, not just returning a safe linear map; ROI-surface provider scoped independent forward CPU |
-| Adaptive optimization | Accepted-state objective/gradient/motion/oscillation/ROI monitoring, configured stops/advance/retry; ITK window monitor | Joint/SVF accepted-step hooks unavailable; usefulness and speed not yet established on real images |
-| Computation | CPU, selective CUDA, hybrid, shared/sparse B-spline evaluation; frozen random/stratified/gradient/anatomical sampling | Auto is conservative CPU; per-context GPU memory caps; partial acceleration; CUDA NGF experimental |
-| Calibration and debug | Bounded single-pair calibration, offline PNG/GIF replay, parameter plots, optional bounded asynchronous history | Improve workflow, dataset-level profile selection and simplify artifacts; async overhead was not beneficial on tiny fixture |
-| Packaging and release evidence | Matching CPU CLI and targeted tests; final frozen owner handoff prepared | Matching full CPU/GPU packages and relevant real-image acceptance remain owner-run |
+## F1 — one architecture and contract
 
-Source of detailed current evidence:
-[completion report](docs/v21_completion.md),
-[structured validation](docs/validation/v21_completion.json),
-[ITK reuse decisions](docs/v21_itk_reuse.md).
-The [earlier status audit](docs/status_2026-12-28.md) is historical, not an
-updated source inventory. Older historical full-suite passes (36 CPU / 38 CUDA)
-do not certify this revision. Default `able` was still importing 2.0.0.dev0.
+Maintain one native resolver/capability registry, supported scope and explicit
+required-input/backend errors. Generate frontend names/defaults/schema from it.
+Prefer ITK5 and maintained optimizers. Retain the conservative composition layer:
+ITK MultiMetric normalized gradients/first value and MultiGradient updates are not
+drop-in weighted-sum line-search contracts ([decision](docs/architecture.md)).
+No standalone legacy CLIs, numeric/reference weighting aliases, independent
+public derivative weights or BMP compatibility. Preserve scientific meaning,
+external ITK I/O, notices and prior results; no v2.0 changes.
 
-Existing frozen owner candidate `69d2d6988a243a9b17901a974598b0c637e36069`,
-Pyable `067e8cdc9aee54378499515029be7a971922573b`, 742 verified fingerprints:
-`/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01/run.sh`
-(optional `--optional-bidirectional`). It was prepared, not executed by that
-agent. Read any completed results once when supplied; never assume success or
-rerun unchanged jobs. Preserve this batch at its original paths. The new final
-candidate will need its own affected-only provenance after source changes.
-Previous long roadmaps/instructions are available in the parent Git revision,
-not copied into this file.
+## F2 — finite composable strategies
 
-## F1 — Consolidate the architecture and remove obsolete code (required)
+Ordered transform stages combine compatible resolution, sampling, objective,
+initialization, optimizer, optional regularization, convergence, QC/recovery and
+execution. Global defaults merge before explicit stage overrides; native preflight
+owns contextual support. Two simultaneous prefiltered scales share one map,
+fixed weights/support and a single prior; normal sequential pyramids remain default.
+Start independent linear/B-spline forward/backward; joint/SVF/channel/balancing
+combinations reject. No automatic promotion without quality/cost benefit.
 
-- One typed native configuration, one resolver/default source, one registration
-  engine. CLI, Nanobind, Pyable, HTML, calibration and schema/command generation
-  use the same native capability registry and resolved configuration. A single
-  engine may dispatch specialized transform solvers and CPU/CUDA kernels; do not
-  create separate algorithms for every interface or combination.
-- Centralize transform/metric/optimizer/backend/strategy compatibility, required
-  inputs, experimental status, transition constraints and validation messages.
-  Generate the configurator choices and schema/help/defaults from the same
-  definitions. Expose capabilities from instance/build/runtime discovery.
-  Fail preflight for unsupported explicit combinations; never silently omit a
-  metric, substitute another algorithm or misreport backend placement. Auto may
-  choose a supported alternative and must explain why.
-- **ITK is the backbone.** Use the pinned ITK 5.4.8/C++17 toolchain. Prefer
-  maintained native transforms, composition, interpolation, pyramids, standard
-  metrics, optimizers, physical scales, convergence and transform I/O where
-  correctness, recovery quality, speed and memory are competitive. Retain Mplus
-  implementations only for unavailable functionality, compatible custom objective
-  contracts, or demonstrated accuracy/performance/resource benefit (e.g. NGF,
-  shared computation, accelerated kernels). Do one focused comparison when
-  deciding; document derivative conventions and measured tradeoffs. Inspect ITK6
-  availability for new work; isolate version-specific adapters, no migration now.
-  Do not replace efficient verified code simply because a class name exists.
-- Remove `3DRegAffineMultiLevel` once one tiny equivalent native multilevel
-  affine configuration demonstrates the same functionality; remove its CMake
-  target, flags and docs. Consolidate `3DRegCalibrate` into the existing
-  `mplus calibrate` workflow (F4). Retire other superseded standalone
-  3DRegSimilarity/Affine/Bsplines executables, redundant code, aliases, old
-  patches and development wrappers after mapping any unique required
-  functionality to the native engine. No sustained dual implementations.
-  Preserve external users' data/config artifacts; provide clear new examples,
-  not a legacy runtime or automatic conversion promise.
-- Refactor affected dense code into focused responsibilities (configuration,
-  capabilities, objective, native optimizer, transform, execution, stage
-  controller, recovery, history). Separate headers/implementation where useful;
-  avoid a wholesale rewrite or speculative abstraction. Eliminate unused code
-  and unnecessary dependencies only after checking build/install/reference use.
-  Preserve mathematical and physical-coordinate correctness and meaningful
-  supported features; review the confirmed legacy derivative/quality issues.
-- Start by pinning actual source, ITK, binary/wheel/Pyable imports and previous
-  manifests. Keep current source/build installation isolated until final approval.
-  Synchronize downstream Pyable and regression-workspace instructions as needed.
+Preserve anatomical ROI-first proposals/per-label proper rigid/global balanced fit/
+ROI seed, explicit-map precedence and explained image fallback. Checked external
+ITK map conversion/regrid requires direction, physical domain/tolerance and sampled
+fit/topology checks; never infer inverses from arbitrary coefficient negation.
+Preserve independent and joint bidirectional/symmetric/SVF modes, directional
+optional IC/bending/tissue priors and atomic paired rollback. Label-map physical
+association and point direction differ from pull-resampling convention.
 
-## F2 — Composable registration strategies and reliable anatomy (required)
+Existing finite accepted-state rules may stop/advance/retry only at compatible
+boundaries, with reset optimizer/support and shared budgets. Failed refinement
+returns the best acceptable complete map/pair or fails clearly. Do not relax QC,
+exclude bad evaluation sites or present safe linear fallback/caps as useful deformation.
+True Lyapunov control and unbounded adaptation remain deferred.
 
-The public configuration describes a **pipeline**, its **stages**, and
-**strategies**. Global defaults may be overridden by a stage; individual metrics
-can override sampling/resolution/backend only where supported. Use one clear
-schema, not duplicate flags/numbered modes or a proliferation of entry points.
+## F3 — measured efficiency and truthful execution
 
-| Strategy category | Choices / scope |
-| --- | --- |
-| Direction | Forward, independent bidirectional, joint symmetric; optional inverse consistency in correct physical domains |
-| Resolution | Single scale, sequential pyramid, optional simultaneous multiscale within each pyramid level |
-| Sampling | Full, frozen seeded uniform/stratified/gradient/anatomical, bounded adaptive |
-| Initialization | Image, ROI-first, external transform, regional rigid proposals, ROI-derived B-spline |
-| Objective | Single/multimetric/multichannel, named gradient combination |
-| Regularization | Compatible bending, rigidity/tissue weights, SVF smoothness, optional inverse consistency/folding penalties |
-| Convergence | Native optimizer, optional physical-motion/trajectory/ROI stability rules |
-| Quality and recovery | Per-label Dice/surface, coverage, strain, sampled topology, bounded retries and rollback |
-| Execution | CPU, CUDA, hybrid, auto (F3) |
+Keep one CPU parameter derivative/native optimizer and supported resident CUDA/
+hybrid components. Reuse only equivalent geometry/support/interpolation/state;
+no speculative kernels or concurrency. CPU-only and limited GPUs work conservatively.
+Automatic GPU preference requires acceptable matched CPU, both directional maps
+where applicable and measured same-workload benefit. CUDA NGF stays experimental;
+no universal MI/GPU rule. Report total work and resource scope, per-context GPU
+caps/cooperative native budgets/sampled watchdog limits; no hard aggregate claim.
 
-The transform and full configuration determine valid choices, not an unrestricted
-Cartesian product. Keep direction changes subject to pipeline/pair semantics;
-global direction with optional compatible stage overrides, never half a paired
-transaction. Preserve currently supported independent/joint symmetry, direction
-specific priors and existing supported stage transitions. A numerical inverse is
-distinct from independently optimized backward registration. Fail clearly for
-unsupported combinations (e.g. joint ROI-surface, repeated SVF, linear-after-
-deformation, new in-loop joint/SVF stops) until actually supported.
+## F4 — simple shared workflows and clean artifacts
 
-### Metrics, optimizers and resolution
+One isolated source-install route, automatic two-image/optional ROI command,
+expert JSON/HTML/native preflight and Python/Pyable forwarding. Extend the same
+single-pair calibrator with explicit dataset profiles/splits/groups/evaluation
+labels, comparable per-case QC/failures/cost, finite quotas, cached compatible
+initializers and once-only held-out assessment. No cohort agent runs.
 
-- Default to a named **consistent weighted objective**: one set of fixed
-  weights for scalar energy and its derivative (including priors and both
-  directional terms), shared physical parameter order, signs and normalization.
-  Exact or approximate term derivatives must be described honestly; consistent
-  weights alone do not make approximate derivatives exact. Preserve validated
-  fixed balancing where the weights remain fixed for the attempt.
-- Name other strategies by mathematical behavior, not numbers. Retain
-  normalized-gradient direction only with appropriate descent methods; no
-  inconsistent scalar/gradient contract for line searches or LBFGS/B. Remove
-  numeric compatibility aliases and obsolete separate derivative-weight/legacy
-  reference modes after confirming no required unique behavior. If an independent
-  weighting is kept for research, explicitly classify it as a descent-direction
-  strategy and restrict compatible optimizers, not a conventional derivative.
-- Inspect ITK `ObjectToObjectMultiMetricv4` and
-  `MultiGradientOptimizerv4` (per-term scale/learning rate) in 5.4.8. The former
-  combines normalized gradients and ordinarily returns the first metric's
-  value; **not** a drop-in replacement for a conservative weighted-sum
-  LBFGSB objective. Use native multimetric/multigradient classes through thin
-  compatible adapters if they preserve shared computations, objective semantics,
-  meaningful reporting and memory/performance. Otherwise retain the smaller
-  existing composition layer and document why. One focused implementation/
-  comparison if ready; do not invent a competing multigradient optimizer or
-  block release on an incompatible experimental strategy. Existing native
-  optimizer families must be exposed only in their supported scopes.
-- Add optional **simultaneous multiscale** using the existing pyramid and
-  image-channel/metric machinery: evaluate e.g. 2 and 4 mm prefiltered images
-  with one shared physical transformation, fixed scale-specific weights and
-  sample support during an attempt. Cache scale preparation per level, handle
-  label/mask geometry and normalization, do not duplicate regularization or
-  implicitly resample the final output. Sequential pyramids remain the normal
-  default; no new transform or duplicate engine. Start with two scales and
-  supported independent forward/bidirectional B-spline/linear configurations.
-  Verify bidirectional + multiscale with matching direction-specific inputs;
-  allow joint symmetric + multiscale only when existing joint objective and
-  derivatives correctly support it. If a combination needs a second solver,
-  reject/defer it instead. A supported multiscale option, not every permutation,
-  is the target. Use a tiny matched quality/time comparison; no default promotion
-  without benefit.
-- Consolidate existing sampling selection. Adaptive density/edge/ROI/residual
-  proposals at safe level/attempt boundaries, not resampling inside line searches:
-  bound density, protect spatial and anatomical coverage, retain frozen seeded
-  sample sets within attempts, reset optimizer state on objective changes.
-  Per-metric override only with correct sample/weight semantics. Reuse overlap
-  preflight, padded physical cropping, physical step/scales, short coarse
-  multistart, robust intensity preparation and soft ROI weights where compatible;
-  prefer demonstrated low-cost fixes over new algorithms. Preserve coverage and
-  full-grid map/quality semantics; no score improvement by excluding bad sites.
+Keep bounded opt-in native synchronous/async immutable history, joined I/O and
+reserved final directional states; no new debug work while optimizing. Offline
+PNG replay/parameter plots/optional animation use saved complete maps and cached
+observations, explicit gaps and separate ROI/deformation panels. New generated
+artifacts use workspace/. Preserve old unique results/frozen paths; no broad clean.
+Current README/AGENTS/ROADMAP/CHANGELOG and six guides replace overlapping prose;
+unique evidence/notices/citations remain. No default environment promotion.
 
-### Transform initialization and recovery
+## F5 — final owner decision
 
-- Keep existing ROI-first initialization when valid corresponding paired masks
-  exist, explicit external map/strategy takes precedence, otherwise image
-  fallback. Reuse per-label proper rigid maps, balanced global fit, ROI-derived
-  B-spline seed and physical correspondences, with fit error, quality and
-  provenance. Distinguish local correction from full rigid map after scale/shear.
-  Use the same accepted initialization in later image refinement and rollback.
-  This is **piecewise-rigid initialization**, not full exact piecewise rigidity.
-- Complete external ITK/SimpleITK map initialization and standalone
-  `mplus transform` inspect/convert/apply workflow using ITK I/O. Reuse existing
-  inputs/outputs, composite and fitting utilities. Support compatible rigid,
-  similarity, affine, B-spline, composite and physical displacement transforms;
-  use an SVF representation only where genuinely supported. Require explicit
-  physical domain, units, direction, upstream ordering and fitting tolerance
-  as appropriate. Preserve exact maps when possible; fit onto a new B-spline
-  lattice with reported mapping error and sampled topology, reject incompatible
-  or unsafe conversion. Never infer a numerical inverse by negating arbitrary
-  displacements or coefficients. Do not silently interpret arbitrary ANTs/elastix
-  files; adapters only where their convention is identified. No proprietary
-  format or cross-tool compatibility claims without verification.
-- Preserve native finite anatomical recovery: per-stage inherited/overridden QC,
-  label-wise Dice/ASSD/HD95, coverage, tissue strain/volume and sampled topology;
-  rollback to exact accepted composed map(s), retry with declared compatible
-  sample density/step/optimizer/grid/prior alternatives and fresh optimizer
-  state. Do not relax criteria or seed from rejected map. Pairwise acceptance/
-  restoration is atomic; optional inverse consistency and per-direction priors
-  stay in own physical domains. Shared attempt/evaluation/time/memory budget,
-  including initialization/QC and both directions. Positive sampled Jacobians
-  are not a global injectivity proof. Returning a linear/ROI-only fallback is
-  explicitly different from accepted useful nonrigid registration.
-- Keep finite adaptive schedules (e.g. global ROI -> rigid -> similarity ->
-  repeated compatible linear correction -> affine -> ROI seed -> coarse/fine
-  B-spline -> optional supported final SVF). Native convergence first; existing
-  inexpensive accepted-state rolling objective/gradient/motion/cosine/ROI rules
-  may stop/advance/retry/terminate only at declared valid transitions. Reset
-  optimizer/monitor on changes, never invent unavailable observations or evaluate
-  a metric solely for reporting. Optional Dice observations at bounded cadence,
-  record costs; plateau is not anatomical success. Retain stability signals
-  as attractor-inspired, not true Lyapunov estimates. Do not implement chaos
-  estimator/control or unbounded metric reweighting during v2.1.
+Prepare one new immutable pinned, resumable owner command from final changed
+source/Pyable: current CPU/supported GPU build/suite, isolated wheel/CLI/renderer/
+Pyable installation, schema/HTML/transform/history interoperability and missing
+relevant useful-deformation/time/memory evidence. Reuse compatible cached results;
+no failed/interrupted scientific job silently restarts. Keep optional bidirectional
+real-image validation explicit. Cases restricted to affected Dixon C-5/C-6 and
+Oxford FT1025/FT1054, not all cases by force. Never launch/monitor/poll owner jobs.
 
-## F3 — Speed and reliable hybrid execution (required)
+Previous R1–R5 handoff `69d2d69` / Pyable `067e8cd` and742 fingerprints stay at
+`/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01`; no completion is
+assumed. Final source needs its own pin. Acceptance requires useful supported
+image-only and ROI-guided nonrigid output, not process success or rigid fallback.
+Known older Dixon results returned safe earlier maps after rejected deformation;
+that limitation remains. Withhold release until actual owner quality/install review.
+No merge/tag/publication/default promotion without explicit approval.
 
-- The CPU/CUDA/hybrid/auto distinction belongs in Mplus, not Pyable or downstream
-  applications. Retain one objective/derivative and optimizer contract; ITK
-  optimizer normally on CPU. Consolidate existing per-component placement and
-  runtime capabilities. Explicit CUDA restrictions/fallbacks and auto decisions
-  visible in the resolved plan and result (device, actual metric/prior placement,
-  time, evaluations, RAM/VRAM scope). Never silently claim GPU acceleration.
-- Prioritize shared interpolation/transformed points, sparse B-spline support,
-  reuse of images/gradients/basis and device-resident buffers **only when sample
-  sets, geometry, precision, transform state and actual discrete objective match**.
-  Reduce redundant resampling, allocation and CPU-GPU transfers. Aggregate
-  memory/queue/context accounting, safe headroom and portable CUDA architecture
-  detection/CPU-only build. Enforce what is enforceable, label cooperative/
-  sampled budgets; do not claim whole-process hard limits from per-context caps.
-- Optimize placement for hardware, workload and resource budget; bounded
-  CPU/CUDA probes or measured cached profiles, not a hardcoded answer or tuning
-  campaign. MSE/B-spline/spatial kernels have useful evidence; MI/NMI may prefer
-  CPU, CUDA NGF stays experimental/out of auto until relevant parity/recovery
-  acceptance. Run independent compatible CPU/GPU components concurrently only
-  if beneficial, with owned buffers, deterministic reductions, safe thread/
-  stream limits and no oversubscription or stale parameters. Sequential hybrid
-  is valid if concurrency costs more. Do not schedule unsupported GPU work.
-- Use one matched short workload/representative mixed gradient check to
-  establish actual invariance, quality, time including setup/transfers/output,
-  RAM/VRAM and backend choice. No broad kernel campaign, GPU guarantee or speedup
-  claim without evidence. Reuse existing evidence for unchanged components.
-  Maintain CPU-only operation and conservative behavior on limited GPUs.
-
-## F4 — Usable autoconfiguration, calibration, offline debug and repository (required)
-
-### Installation and configuration
-
-- Beginner: one documented installation route and one command for automatic
-  registration of two images, optional paired ROIs, quality/time/memory budget.
-  Expert: editable concise JSON; a graphical configurator exposing only supported
-  settings/strategies and printing the exact resolved plan. Use the existing
-  native planner and CLI rather than separate installer/configurator algorithms.
-  Native build/Docker and optional GPU requirements clear; verify actual package
-  name, current installed version/paths and dependencies. Keep install isolated
-  until final approval. Do not claim an unpublished pip distribution works.
-- Maintain one native `mplus calibrate` framework, existing isolated runner
-  and reusable profile JSON. Patient-specific bounded calibration selects a
-  small set of compatible profiles and one refinement, ROI-first when valid,
-  quality before speed, explicit resource/attempt budget. Scientific quality
-  and throughput separate; rank actual useful accepted maps over fallback-only.
-- Extend that same calibration coordinator with a **dataset profile mode**:
-  explicit manifest of paired images, optional corresponding guiding/evaluation
-  ROIs, calibration vs held-out case IDs, candidate configurations and total/
-  per-job budgets. Reuse the same native validation/registration, cached
-  initializers and immutable resumable jobs, finite screening at lower
-  resolution and bounded finalist refinement. Aggregate label-wise overlap,
-  surfaces, map/strain/topology/coverage, acceptance/failure fraction, runtime
-  and memory using comparable evaluation geometry; don't average away failed
-  cases. Publish reusable winning configuration(s), resolved settings,
-  evidence, tradeoffs and seed/hardware provenance; validate held-out once,
-  distinguish guidance ROI QC from independent accuracy, no overfit claim.
-  No dataset discovery, large search or distributed solver in the core.
-  Explicit owner/application job orchestration (SLURM etc.) may distribute
-  independent registrations or calibration jobs. Tiny manifest/fixture test
-  only by the development agent; a larger scientific calibration is optional
-  owner work, not the release gate.
-
-### Offline debugging
-
-- Keep existing standalone `mplus-debug`, **PNG only for rendered image
-  frames/overlays**; remove BMP writer/options and obsolete compatibility. Reuse
-  existing optional animation tooling (GIF/MP4 where available, no new required
-  dependency), SVG/PNG plots, CSV/JSON and NIfTI/HDF5 map outputs as appropriate.
-  No runtime debug image rendering, compression, dense debug warp/Jacobian,
-  metric calls or GPU work. Online QC is distinct and budgeted.
-- Reuse implemented bounded history capture. History off means no new copy/
-  I/O/diagnostics. Opt-in background writer owns selected immutable checkpoint
-  states, safe serialized ITK/HDF5 I/O, limits queue bytes/frames and disk,
-  reserves boundary/returned-map records for both directions, reports optional
-  dropped/coalesced frames and incomplete history on failures. Flush/join and
-  measure drain; no detached renderer, mutable shared optimizer state, or
-  unbounded queues. Keep synchronous safe option; async was slower in the tiny
-  previous benchmark, so do not promote without real evidence.
-- Offline replay the entire saved composed-map story (all types, stages, levels,
-  retries, directions and final rollback). Parameter/metric plots: rigid mm/deg,
-  similarity scale, affine decomposition and reflection checks, B-spline
-  compatible-lattice coefficient motion/heatmaps, SVF velocity versus physical
-  flow, common physical probe displacement across parameter spaces, cached
-  metric/gradient/weight/cosine and stop events, optional ROI/Dice/Jacobian.
-  Explicit gaps/timing/missing observations. Separate image windows; no new
-  patient registration for visualizations. Reuse existing history tests.
-
-### Cleanup (no backward-compatibility burden)
-
-- Replace the long overlapping README and documentation (105 tracked Markdown
-  paths at reviewed revision) with one concise root `README.md`, this roadmap,
-  concise `AGENTS.md`, `CHANGELOG.md` and a small set of authoritative docs:
-  configuration/capabilities, Python, architecture/execution, calibration and
-  transform I/O, debug, validation/limitations. Consolidate as sensible; remove
-  obsolete milestone/status/README files, stale flags, examples and indexes
-  after carrying forward unique live contracts, citations, license/attribution,
-  current performance/quality limitations and validation provenance. Git history
-  preserves old source reports; keep structured scientific evidence required
-  to interpret frozen runs. Do not reintroduce huge historical appendices.
-  Fix internal links and current command examples. No unrelated license deletion.
-- Root README: verified install (Python first, native/Docker alternatives),
-  quick registration command, auto with/without ROIs, example JSON + graphical
-  configurator, tiny Python/Pyable example, offline PNG/debug and docs links.
-  Simple by default, powerful when requested. No stale CLI paths/commands,
-  duplicate flags or unverified distribution/accuracy claims.
-- All **new generated** builds, tests outputs, runs, logs, benchmarks, caches
-  and temporary artifacts go under one repo-local `workspace/` with clear
-  `builds/`, `runs/`, `cache/`, `logs/` etc. Add anchored
-  `/workspace/` to .gitignore and update generation scripts and documentation.
-  Keep maintained test code/fixtures tracked in a single logical test area
-  (native and Python organized under it or their established package test
-  directories), never ignore actual test sources. Consolidate obsolete duplicate
-  scripts. Keep private patient validation and handoffs in external
-  `mplus-regression`; do not copy patient data into Git.
-  Inventory old generated directories by ownership/references; remove only
-  confirmed disposable duplicate build/cache outputs, preserve/migrate needed
-  evidence safely. Never delete source, owner data, unique results or frozen
-  manifests/artifacts, or move paths required for resume; ask owner about
-  ambiguous/irreplaceable files. Do not use broad `git clean -fdx`.
-  Keep old ignore protections until old artifacts are safely handled. New work
-  uses a single ignored output root; a forced migration of all frozen results
-  is neither required nor desirable.
-
-## F5 — Final validation, release decision and next science
-
-- Read saved owner results, assess failures and reuse relevant matching evidence.
-  Real-image release gates: useful accepted nonrigid image-only and ROI-guided
-  deformation, not just safe rollback; compare against frozen references,
-  label-wise QC/shape/topology, convergence and total time/memory; optional
-  representative bidirectional/multiscale only if it affects advertised support.
-  Limit real cases to affected Dixon C-5/C-6 and Oxford FT1025/FT1054 only.
-  No full cohort. Define thresholds before launch; if useful deformation fails,
-  correct a demonstrated defect or propose explicitly narrower release scope.
-- Prepare one fingerprinted, immutable, resumable **owner-run** final batch
-  from the actual final source: matching CPU and supported CUDA builds and
-  tests, wheel and Pyable installation/version checks, CLI/native/Python/HTML
-  configuration parity, transform I/O, history replay and affected real-image
-  comparisons. Reuse unchanged compatible subresults, document mismatches
-  rather than pretending an older pass certified new code. Report command,
-  results/limitations and actual approval blockers; do not run/poll expensive
-  jobs. No merge/tag/publication or promotion of the default install before
-  owner approval. Ship a supported scope, not an unvalidated strategy matrix.
-
-### Test/agent budget (applies to every gate)
-
-Read existing evidence first. One or a few affected tiny deterministic native/
-interface tests per change (target ~30 s local test execution; build affected
-targets only where practical). For removed old affine code, one equivalent
-pyramid fixture; for composed objective, finite difference and backend/optimizer
-contract; for topology/recovery, existing two-structure/paired rollback fixture;
-for multiscale, one shared-map known phantom; for calibration, a tiny manifest;
-for debug, reuse saved history. Only time a demonstrated bottleneck, one short
-matched comparison (at most three brief repeats for noise). Never sweep every
-combination, rerun completed patient jobs, poll owner runs or make a new report
-for every tiny change. Expensive work gets one exact owner command and structured
-status, logs, limits and fingerprinted resume. Continue independent work until
-real blocker or final owner decision. Update gate status and evidence in this
-file compactly.
-
-### Explicitly post-release
-
-Exact regional rigidity, piecewise-affine/polyrigid/polyaffine and articulated
-deformation (including diffeomorphic polyaffine), distributed optimization of a
-single registration, broader GPU/SVF acceleration and ITK6 migration, SSIM/new
-metric or optimizer families, genuine Lyapunov/chaos control, arbitrary adaptive
-pipeline/weight synthesis, model-dependent pathology/uncertainty/foundation
-features and TotalSegmentator-driven cohort application. Use external
-application-level distribution/segmentation; no solver dependency now.
-**v2.2 scientific priority: longitudinal interpolation and virtual patients**,
-using existing SVF/diffeomorphic and anatomical priors, temporal consistency,
-intensity/appearance change, held-out time points and later tissue-specific
-biophysical models. Do not delay this research indefinitely for infrastructure.
+Post-release only: exact regional rigidity, polyrigid/articulated methods, genuine
+Lyapunov control, broader CUDA/SVF, new metric/optimizer families, distributed
+single-registration solvers and ITK6 migration. Next scientific priority is
+**v2.2 longitudinal interpolation and virtual patients**, with held-out time points
+and uncertainty/temporal consistency. Keep segmentation/cartilage/radiomics external.

@@ -184,7 +184,7 @@ def execute(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--execute', action='store_true')
-    parser.add_argument('--out', type=Path, default=ROOT / 'build-v21-validation/roi-surface-01')
+    parser.add_argument('--out', type=Path, default=ROOT / 'workspace/runs/roi-surface-01')
     able = Path('/data/softwares/installations/miniconda/envs/able/bin/python')
     parser.add_argument('--python', type=Path, default=able if able.exists() else Path(sys.executable))
     parser.add_argument('--itk-dir', type=Path, default=Path('/data/SRC/itk/ITK-5.4.8-build'))

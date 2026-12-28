@@ -8,10 +8,10 @@
     "moving_labels": "moving_rois.nii.gz"
   },
   "outputs": {
-    "image": "registered.nii.gz",
-    "transform": "transform.h5",
-    "labels": "registered_rois.nii.gz",
-    "jacobian": "jacobian.nii.gz"
+    "image": "workspace/runs/roi_soft_dice/registered.nii.gz",
+    "transform": "workspace/runs/roi_soft_dice/transform.h5",
+    "labels": "workspace/runs/roi_soft_dice/registered_rois.nii.gz",
+    "jacobian": "workspace/runs/roi_soft_dice/jacobian.nii.gz"
   },
   "backend": "cpu",
   "threads": 2,
@@ -66,7 +66,6 @@
           "weight": 0.2,
           "sampling": 0.2
         },
-        "weight_mode": "consistent",
         "spatial_derivatives": "consistent",
         "minimum_samples": 100000
       },
@@ -107,7 +106,6 @@
           "weight": 0,
           "sampling": 0.02
         },
-        "weight_mode": "consistent",
         "spatial_derivatives": "consistent",
         "minimum_samples": 100000,
         "dice": {

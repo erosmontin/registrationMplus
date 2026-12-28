@@ -25,3 +25,26 @@ metric_pipeline_*/
 benchmark_run_fixed.log
 BENCHMARK_FINAL_REPORT.txt
 benchmark_run.log
+
+# All new generated artifacts (preserve older frozen locations).
+/workspace/
+
+# Preserved local application/retired benchmark tools; maintained interfaces use
+# the shared native CLI, explicit manifests and final owner-run preparer.
+/analyze_cuda_cpu_results.py
+/compare_cpu_cuda_quality.py
+/run_all_metric_tests.py
+/run_metric_benchmark.py
+/run_metric_comparison.py
+/run_metric_pipeline_comparison.py
+/run_real_metric_optimizer_matrix.py
+/make_metric_roi_report.py
+/test_cuda_vs_cpu.sh
+/test_cuda_vs_cpu_fixed.sh
+/test_real.sh
+/run_real_simple.sh
+/ants_nc_test.json
+/joint_histogram_mi_test.json
+/real_simple.json
+/real_roi_gpu.json
+/START_HERE.txt

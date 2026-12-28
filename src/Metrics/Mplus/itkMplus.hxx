@@ -77,7 +77,6 @@ namespace itk
 		m_UseCachingOfBSplineWeights = true;
 		m_UseExplicitPDFDerivatives = true;
 		m_DerivativeMode = 0;
-		m_MainMetricIndex = 0;
 		m_NGFSpacing.Fill(4.0);
 		m_AutoEstimateEta = false;
 		m_RangeDerivatives=0.0;
@@ -96,10 +95,6 @@ namespace itk
 		m_FixedImageThreshold   = 0.0;
 		m_UseFixedImageThreshold = false;
 
-		// cached scale factors (mode 2)
-		m_ScaleMA = 1.0; m_ScaleNGF = 1.0; m_ScaleMSE = 1.0;
-		m_ScaleNC = 1.0; m_ScaleLabel = 1.0;
-		m_ScaleGD = 1.0; m_ScaleNMI = 1.0;
 
 			// label metric defaults
 			m_LabelKappa           = 0.0;
@@ -159,8 +154,8 @@ namespace itk
 		const auto* mask = this->GetFixedImageMask();
 		const TFixedImage* fixedImage = this->m_FixedImage;
 
+		const auto totalPix = fixedImage->GetBufferedRegion().GetNumberOfPixels();
 		std::vector<IndexType> insideIdx, outsideIdx;
-		const unsigned long totalPix = fixedImage->GetBufferedRegion().GetNumberOfPixels();
 		insideIdx.reserve(totalPix / 4);
 		outsideIdx.reserve(totalPix);
 
@@ -407,7 +402,7 @@ namespace itk
 
 		if ((this->m_Alpha!=0.0) || (this->m_AlphaDerivative!=0.0))
 		{
-		m_MA->SetCudaExecution(ComponentCuda("mi"),ComponentAutomatic(),m_CudaOptions);
+		m_MA->SetCudaExecution(ComponentCuda("mi"),ComponentAutomatic("mi"),m_CudaOptions);
 		m_MA->SetFixedImage(this->m_FixedImage);
 		m_MA->SetMovingImage(this->m_MovingImage);
 		m_MA->SetInterpolator(this->m_Interpolator);
@@ -439,7 +434,7 @@ namespace itk
 
 		if ((this->m_Nu != 0.0) || (this->m_NuDerivative != 0.0))
 		{
-			m_MSE->SetCudaExecution(ComponentCuda("mse"),ComponentAutomatic(),m_CudaOptions);
+			m_MSE->SetCudaExecution(ComponentCuda("mse"),ComponentAutomatic("mse"),m_CudaOptions);
 			m_MSE->SetFixedImage(this->m_FixedImage);
 			m_MSE->SetMovingImage(this->m_MovingImage);
 			m_MSE->SetInterpolator(this->m_Interpolator);
@@ -495,13 +490,9 @@ namespace itk
 			// Safety: NC divides by moving-image std-dev.  If the moving image is
 			// constant (e.g. pre-warped background) the denominator is zero and the
 			// derivative buffer fills with NaN → access violation.  Check variance
-			// over 5% of voxels and auto-disable if the image is flat.
+			// over the original working grid; reject instead of silently dropping NC.
 			{
 				constexpr double kMinStd = 1e-6;
-				constexpr double kSampleFrac = 0.05;
-				const unsigned long totalPix = this->m_MovingImage->GetLargestPossibleRegion().GetNumberOfPixels();
-				const size_t maxSamp = std::max(static_cast<size_t>(5000),
-				                                static_cast<size_t>(totalPix * kSampleFrac));
 				double sum = 0.0, sum2 = 0.0;
 				size_t cnt = 0;
 				itk::ImageRegionConstIterator<MovingImageType> it(
@@ -516,11 +507,7 @@ namespace itk
 				double var  = std::max(0.0,sum2 / cnt - mean * mean);
 				if (std::sqrt(var) < kMinStd)
 				{
-					std::cout << "  [SAFETY] NC: moving image is constant (std="
-					          << std::scientific << std::setprecision(2)
-					          << std::sqrt(var) << std::defaultfloat
-					          << ") — auto-disabling NC to prevent division-by-zero crash." << std::endl;
-					this->m_NCDegenerate = true;
+                    itkExceptionMacro("NC requires nonconstant moving intensities; metric support unavailable");
 				}
 			}
 		}
@@ -565,7 +552,7 @@ namespace itk
 				dynamic_cast<InterpolatorType*>(this->GetInterpolator()->CreateAnother().GetPointer());
 			if (!nmiInterp) nmiInterp = this->GetInterpolator();
 			m_NMI = NMIType::New();
-			m_NMI->SetCudaExecution(ComponentCuda("nmi"),ComponentAutomatic(),m_CudaOptions);
+			m_NMI->SetCudaExecution(ComponentCuda("nmi"),ComponentAutomatic("nmi"),m_CudaOptions);
 			m_NMI->SetFixedImage(this->GetFixedImage());
 			m_NMI->SetMovingImage(this->GetMovingImage());
 			m_NMI->SetTransform(this->GetTransform());
@@ -763,20 +750,15 @@ namespace itk
 			m_NGF->SetPrecomputeGradient(precompute);
 			m_NGF->SetReferenceAdjoint(this->m_NGFReferenceAdjoint);
 			m_NGF->SetUseBSplineGridCache(this->m_NGFUseBSplineGridCache);
-			m_NGF->SetCudaExecution(ComponentCuda("ngf"),ComponentAutomatic(),m_CudaOptions);
+			m_NGF->SetCudaExecution(ComponentCuda("ngf"),ComponentAutomatic("ngf"),m_CudaOptions);
 			m_NGF->Initialize();
 		}
 
         m_AnatomicalIndexCache.clear(); // histogram submetrics own their frozen indexes
 		// Initialize label metric (distance maps) if label maps have been set
 		this->InitializeLabelMetric();
-    // Calibrate mode 2 once per registration level. Subsequent line
     // searches must evaluate one fixed weighted objective.
-    if(m_DerivativeMode==2){
-        m_Calibrating=true; DerivativeType initial;
-        ParametersType p=this->m_Transform->GetParameters();
-        this->GetDerivative(p,initial); m_Calibrating=false;
-    }
+
 	}
 	template<class TFixedImage, class TMovingImage>
 	double
@@ -985,7 +967,6 @@ namespace itk
 		if (this->m_Sigma != 0.0)
 			g = this->GetNMIValue(parameters);
 
-		// Cache per-sub-metric weighted contributions.  Mode 2 applies its
 		// adaptive factors below so these always match the returned objective.
 		this->m_LastValMI    = a;
 		this->m_LastValNGF   = b;
@@ -995,24 +976,7 @@ namespace itk
 		this->m_LastValLabel = f;
 		this->m_LastValNMI   = g;
 
-		if (this->m_DerivativeMode == 2)
-		{
-			// Mode 2: apply the same per-component scale factors cached by
-			// GetDerivative() so that value and gradient stay consistent.
-			this->m_LastValMI    *= this->m_ScaleMA;
-			this->m_LastValNGF   *= this->m_ScaleNGF;
-			this->m_LastValMSE   *= this->m_ScaleMSE;
-			this->m_LastValGD    *= this->m_ScaleGD;
-			this->m_LastValNC    *= this->m_ScaleNC;
-			this->m_LastValLabel *= this->m_ScaleLabel;
-			this->m_LastValNMI   *= this->m_ScaleNMI;
-			const double total2 = this->m_LastValMI + this->m_LastValNGF
-			     + this->m_LastValMSE + this->m_LastValGD
-			     + this->m_LastValNC + this->m_LastValLabel
-			     + this->m_LastValNMI;
-			this->m_LastValTotal = total2;
-			return total2;
-		}
+
 		const double total0 = a + b + c + d + e + f + g;
 		this->m_LastValTotal = total0;
 		return total0;
@@ -1088,7 +1052,7 @@ namespace itk
 		++m_NumberOfEvaluations;
 		// ── Collect raw derivatives and merge ────────────────────────────────
 		//
-		// Three modes, controlled by m_DerivativeMode:
+		// Weighted scalar objective or explicitly nonconservative normalized direction:
 		//
 		// ▸ 0 (default, LBFGS-B-safe) – simple weighted sum using the same
 		//   weights as GetValue(), preserving value/derivative consistency
@@ -1099,12 +1063,7 @@ namespace itk
 		//   the merged gradient to the weighted average of the original norms.
 		//   Not suitable for LBFGS-B (breaks Wolfe line search / Hessian approx).
 		//
-		// ▸ 2 (LBFGS-B-safe) – "main-metric adaptive scaling".  Pick one metric
-		//   as reference, scale all other derivatives so their norms match the
-		//   main one, then apply user weights.  GetValue uses the same cached
-		//   scale factors for value/derivative consistency.
-
-		constexpr double kMinNorm = 1.0e-12;
+ const double kMinNorm = 1.0e-12;
 
 		// ---------- per‐component raw derivatives --------------------------------
 		DerivativeType a;
@@ -1262,95 +1221,7 @@ namespace itk
 			if (this->m_SigmaDerivative != 0.0)
 				this->CacheWeightedDerivativeStats("NMI", wG * contributionScale);
 		}
-		else if (this->m_DerivativeMode == 2)
-		{
-			// ── Mode 2: main-metric adaptive scaling (LBFGS-B safe) ─────────
-			// Pick a "main" metric, compute its derivative norm, then scale
-			// every other component so its norm matches the main one.  The
-			// user-supplied weights then act as pure direction ratios without
-			// the user needing to compensate for magnitude differences.
-			//
-			// Effective derivative:
-			//   ∇V = wA·sA·∇V_MI + wB·sB·∇V_NGF + wC·sC·∇V_MSE
-			//       + wE·sE·∇V_NC + wF·sF·∇V_Label
-			// where sX = mainNorm / normX  (sMain = 1 by definition).
-			//
-			// The same scale factors are cached and re-used in GetValue()
-			// so that  V = wA·sA·V_MI + …  , keeping the value/derivative
-			// pair consistent for quasi-Newton line searches.
 
-            if(m_Calibrating){
-			const double normA = this->ComputeDerivativeNorm(a);
-			const double normB = this->ComputeDerivativeNorm(b);
-			const double normC = this->ComputeDerivativeNorm(c);
-			const double normD = this->ComputeDerivativeNorm(d);
-			const double normE = this->ComputeDerivativeNorm(e);
-			const double normF = this->ComputeDerivativeNorm(f);
-			const double normG = this->ComputeDerivativeNorm(g);
-
-			// Identify the main metric's norm
-			double mainNorm = 0.0;
-			switch (this->m_MainMetricIndex)
-			{
-				case 0:  mainNorm = normA; break;  // MI
-				case 1:  mainNorm = normB; break;  // NGF
-				case 2:  mainNorm = normC; break;  // MSE
-				case 3:  mainNorm = normE; break;  // NC
-				case 4:  mainNorm = normF; break;  // Label
-				case 5:  mainNorm = normD; break;  // GD
-				case 6:  mainNorm = normG; break;  // NMI
-				default: mainNorm = normA; break;
-			}
-
-			// Compute per-component scale factors
-			// If mainNorm is tiny everything is near-zero → leave scales at 1
-			if (mainNorm > kMinNorm)
-			{
-				this->m_ScaleMA    = (normA > kMinNorm) ? mainNorm / normA : 1.0;
-				this->m_ScaleNGF   = (normB > kMinNorm) ? mainNorm / normB : 1.0;
-				this->m_ScaleMSE   = (normC > kMinNorm) ? mainNorm / normC : 1.0;
-				this->m_ScaleGD    = (normD > kMinNorm) ? mainNorm / normD : 1.0;
-				this->m_ScaleNC    = (normE > kMinNorm) ? mainNorm / normE : 1.0;
-				this->m_ScaleLabel = (normF > kMinNorm) ? mainNorm / normF : 1.0;
-				this->m_ScaleNMI   = (normG > kMinNorm) ? mainNorm / normG : 1.0;
-			}
-			else
-			{
-				this->m_ScaleMA = this->m_ScaleNGF = this->m_ScaleMSE = 1.0;
-				this->m_ScaleGD = this->m_ScaleNC = this->m_ScaleLabel = 1.0;
-				this->m_ScaleNMI = 1.0;
-			}
-            }
-
-			derivative = a;
-#pragma omp parallel for
-			for (long long p = 0; p < static_cast<long long>(derivative.GetSize()); ++p)
-			{
-				derivative[p] =
-					  this->m_AlphaDerivative      * this->m_ScaleMA    * a[p]
-					+ this->m_LambdaDerivative     * this->m_ScaleNGF   * b[p]
-					+ this->m_NuDerivative         * this->m_ScaleMSE   * c[p]
-					+ this->m_RhoDerivative        * this->m_ScaleGD    * d[p]
-					+ this->m_YotaDerivative       * this->m_ScaleNC    * e[p]
-					+ this->m_LabelKappaDerivative * this->m_ScaleLabel * f[p]
-					+ this->m_SigmaDerivative      * this->m_ScaleNMI   * g[p];
-			}
-
-			if (this->m_AlphaDerivative != 0.0)
-				this->CacheWeightedDerivativeStats("MI", this->m_AlphaDerivative * this->m_ScaleMA);
-			if (this->m_LambdaDerivative != 0.0)
-				this->CacheWeightedDerivativeStats("NGF", this->m_LambdaDerivative * this->m_ScaleNGF);
-			if (this->m_NuDerivative != 0.0)
-				this->CacheWeightedDerivativeStats("MSE", this->m_NuDerivative * this->m_ScaleMSE);
-			if (this->m_RhoDerivative != 0.0)
-				this->CacheWeightedDerivativeStats("GD", this->m_RhoDerivative * this->m_ScaleGD);
-			if (this->m_YotaDerivative != 0.0 && !this->m_NCDegenerate)
-				this->CacheWeightedDerivativeStats("NC", this->m_YotaDerivative * this->m_ScaleNC);
-			if (this->m_LabelKappaDerivative != 0.0 && m_FixedLabelMap && m_MovingLabelMap)
-				this->CacheWeightedDerivativeStats("Label", this->m_LabelKappaDerivative * this->m_ScaleLabel);
-			if (this->m_SigmaDerivative != 0.0)
-				this->CacheWeightedDerivativeStats("NMI", this->m_SigmaDerivative * this->m_ScaleNMI);
-		}
 		else
 		{
 			// ── Mode 0: consistent weighted sum (LBFGS-B, default) ──────────
@@ -1492,7 +1363,7 @@ namespace itk
 		++m_NumberOfEvaluations;
 		// Optimized: call each sub-metric's GetValueAndDerivative once instead of
 		// calling GetValue and GetDerivative separately (which each iterate samples twice).
-		constexpr double kMinNorm = 1.0e-12;
+		constexpr const double kMinNorm = 1.0e-12;
 		const unsigned int nParams = parameters.GetSize();
 
 		MeasureType rawValA = 0, rawValB = 0, rawValC = 0, rawValD = 0, rawValE = 0, rawValF = 0, rawValG = 0;
@@ -1678,64 +1549,7 @@ namespace itk
 				      + (labelValueAlreadyWeighted ? rawValF : this->m_LabelKappa * rawValF)
 				      + this->m_Sigma * rawValG;
 		}
-		else if (this->m_DerivativeMode == 2)
-		{
-			// Mode 2: main-metric adaptive scaling
-            if(m_Calibrating){
-			const double normA = this->ComputeDerivativeNorm(rawDerA);
-			const double normB = this->ComputeDerivativeNorm(rawDerB);
-			const double normC = this->ComputeDerivativeNorm(rawDerC);
-			const double normD = this->ComputeDerivativeNorm(rawDerD);
-			const double normE = this->ComputeDerivativeNorm(rawDerE);
-			const double normF = this->ComputeDerivativeNorm(rawDerF);
-			const double normG = this->ComputeDerivativeNorm(rawDerG);
 
-			double mainNorm = 0.0;
-			switch (this->m_MainMetricIndex) {
-				case 0: mainNorm = normA; break;
-				case 1: mainNorm = normB; break;
-				case 2: mainNorm = normC; break;
-				case 3: mainNorm = normE; break;
-				case 4: mainNorm = normF; break;
-				case 5: mainNorm = normD; break;
-				case 6: mainNorm = normG; break;
-				default: mainNorm = normA; break;
-			}
-			if (mainNorm > kMinNorm) {
-				this->m_ScaleMA    = (normA > kMinNorm) ? mainNorm / normA : 1.0;
-				this->m_ScaleNGF   = (normB > kMinNorm) ? mainNorm / normB : 1.0;
-				this->m_ScaleMSE   = (normC > kMinNorm) ? mainNorm / normC : 1.0;
-				this->m_ScaleGD    = (normD > kMinNorm) ? mainNorm / normD : 1.0;
-				this->m_ScaleNC    = (normE > kMinNorm) ? mainNorm / normE : 1.0;
-				this->m_ScaleLabel = (normF > kMinNorm) ? mainNorm / normF : 1.0;
-				this->m_ScaleNMI   = (normG > kMinNorm) ? mainNorm / normG : 1.0;
-			} else {
-				this->m_ScaleMA = this->m_ScaleNGF = this->m_ScaleMSE = 1.0;
-				this->m_ScaleGD = this->m_ScaleNC = this->m_ScaleLabel = 1.0;
-				this->m_ScaleNMI = 1.0;
-			}
-            }
-
-			Derivative.SetSize(nParams);
-#pragma omp parallel for
-			for (long long p = 0; p < static_cast<long long>(nParams); ++p)
-				Derivative[p] = this->m_AlphaDerivative  * this->m_ScaleMA    * rawDerA[p]
-				              + this->m_LambdaDerivative * this->m_ScaleNGF   * rawDerB[p]
-				              + this->m_NuDerivative     * this->m_ScaleMSE   * rawDerC[p]
-				              + this->m_RhoDerivative    * this->m_ScaleGD    * rawDerD[p]
-				              + this->m_YotaDerivative   * this->m_ScaleNC    * rawDerE[p]
-				              + this->m_LabelKappaDerivative * this->m_ScaleLabel * rawDerF[p]
-				              + this->m_SigmaDerivative  * this->m_ScaleNMI   * rawDerG[p];
-
-				Value = this->m_ScaleMA  * this->m_Alpha  * rawValA
-				      + this->m_ScaleNGF * this->m_Lambda * rawValB
-				      + this->m_ScaleMSE * this->m_Nu     * rawValC
-				      + this->m_ScaleGD  * this->m_Rho    * rawValD
-				      + this->m_ScaleNC  * this->m_Yota   * rawValE
-				      + this->m_ScaleLabel
-				        * (labelValueAlreadyWeighted ? rawValF : this->m_LabelKappa * rawValF)
-				      + this->m_ScaleNMI * this->m_Sigma  * rawValG;
-		}
 		else
 		{
 			// Mode 0: consistent weighted sum
@@ -1774,14 +1588,6 @@ namespace itk
 			factorE = std::abs(factorE) * mode1ContributionScale;
 			factorF = std::abs(factorF) * mode1ContributionScale;
 			factorG = std::abs(factorG) * mode1ContributionScale;
-		} else if (this->m_DerivativeMode == 2) {
-			factorA *= this->m_ScaleMA;
-			factorB *= this->m_ScaleNGF;
-			factorC *= this->m_ScaleMSE;
-			factorD *= this->m_ScaleGD;
-			factorE *= this->m_ScaleNC;
-			factorF *= this->m_ScaleLabel;
-			factorG *= this->m_ScaleNMI;
 		}
 		if (this->m_AlphaDerivative != 0.0)
 			this->CacheWeightedDerivativeStats("MI", factorA);
@@ -1798,16 +1604,7 @@ namespace itk
 		if (this->m_SigmaDerivative != 0.0)
 			this->CacheWeightedDerivativeStats("NMI", factorG);
 
-		// Mode 2's adaptive factors are part of the effective objective too.
-		if (this->m_DerivativeMode == 2) {
-			this->m_LastValMI    *= this->m_ScaleMA;
-			this->m_LastValNGF   *= this->m_ScaleNGF;
-			this->m_LastValMSE   *= this->m_ScaleMSE;
-			this->m_LastValGD    *= this->m_ScaleGD;
-			this->m_LastValNC    *= this->m_ScaleNC;
-			this->m_LastValLabel *= this->m_ScaleLabel;
-			this->m_LastValNMI   *= this->m_ScaleNMI;
-		}
+
         this->m_LastValTotal=Value;
         if(m_MetricDiagnosticsEnabled)
         {
@@ -1970,11 +1767,15 @@ namespace itk
 	                }
 	                return out;
 	            }
+            if (!ComponentAutomatic("label")) itkExceptionMacro("Explicit CUDA label preprocessing failed: " << error);
             m_CudaDistanceExecution="CPU distance preprocessing (CUDA failed: "+error+")";
 	            std::cout << "[LabelMetric] WARNING: CUDA distance map failed (" << error
 	                      << "); falling back to CPU" << std::endl;
 	        }
-            else m_CudaDistanceExecution="CPU distance preprocessing (CUDA supports float3 only)";
+            else {
+                if (!ComponentAutomatic("label")) itkExceptionMacro("Explicit CUDA label preprocessing requires float3 images");
+                m_CudaDistanceExecution="CPU distance preprocessing (CUDA supports float3 only)";
+            }
 #else
 	        itkExceptionMacro("UseCUDA requires a build with MPLUS_ENABLE_CUDA=ON");
 #endif

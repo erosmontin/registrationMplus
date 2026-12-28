@@ -73,7 +73,7 @@ def interoperability_configurations(cuda=False):
     old=configurations(False);base=copy.deepcopy(old['bspline_huber_cpu'])
     metric={'mi':{'weight':0},'mse':{'weight':.2,'sampling':1},
             'huber':{'weight':.4,'sampling':.125},'mind':{'weight':.4,'sampling':.125},
-            'derivative_mode':'weighted_sum','weight_mode':'consistent',
+            'derivative_mode':'weighted_sum',
             'overlap_padding_mm':2,'diagnostics':True}
     base['stages'][0]['metric']=metric
     jobs={'mixed_unbalanced_lbfgsb':copy.deepcopy(base)}
@@ -86,13 +86,13 @@ def interoperability_configurations(cuda=False):
         c=copy.deepcopy(old['bspline_'+kind+'_cpu']);c['stages'][0]['metric'].update(spatial_derivatives='consistent',diagnostics=True);jobs[kind+'_consistent']=c
     c=copy.deepcopy(jobs['mixed_fixed_lbfgs']);c['registration'].update(symmetric=True,inverse_consistency_weight=.1);jobs['symmetric_fixed_lbfgs']=c
     c=copy.deepcopy(jobs['mixed_fixed_rsgd']);c['stages'][0]['transform']='svf';jobs['svf_fixed_rsgd']=c
-    for mode in ('legacy_reference_balance','normalized_direction'):
+    for mode in ('normalized_direction',):
         c=copy.deepcopy(old['bspline_mse_cpu']);c['stages'][0].pop('regularization');c['stages'][0]['metric'].update(mi={'weight':.2,'sampling':.125},mse={'weight':.8,'sampling':1},derivative_mode=mode,diagnostics=True)
         if mode=='normalized_direction':c['stages'][0]['optimizer']['type']='rsgd'
         jobs[mode]=c
     for device in (('cpu','cuda') if cuda else ('cpu',)):
         c=copy.deepcopy(jobs['mixed_fixed_lbfgsb']);c['backend']='hybrid';c['gpu']={'memory_limit_mb':256}
-        c['channels']=[{'name':'mse','fixed':'fixed.nii.gz','moving':'moving.nii.gz','weight':.5,'metric':{'mi':{'weight':0},'mse':{'weight':1,'sampling':1},'backends':{'mse':device},'weight_mode':'consistent'}}]
+        c['channels']=[{'name':'mse','fixed':'fixed.nii.gz','moving':'moving.nii.gz','weight':.5,'metric':{'mi':{'weight':0},'mse':{'weight':1,'sampling':1},'backends':{'mse':device}}}]
         jobs['hybrid_channels_fixed_'+device]=c
     c=copy.deepcopy(base);c['registration']['deformation_quality'].pop('tissues')
     jobs['calibration_optimizer_balance']={'workflow':'calibration','budget_seconds':15,'options':{'consider_optimizers':True,'consider_balancing':True,'maximum_refinements':0},'registration_config':c}

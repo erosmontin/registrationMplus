@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check GIF playback of current PNG and older BMP render manifests."""
+"""Check GIF playback of PNG render manifests."""
 import importlib.util
 import json
 from pathlib import Path
@@ -15,14 +15,15 @@ spec.loader.exec_module(animation)
 
 
 class AnimationFormats(unittest.TestCase):
-    def test_png_and_legacy_bmp_with_annotations(self):
-        with tempfile.TemporaryDirectory() as directory:
+    def test_png_with_annotations(self):
+        (ROOT/'workspace/cache').mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT/'workspace/cache') as directory:
             root = Path(directory)
-            for name, color in [('old.bmp', 'red'), ('old_annotated.bmp', 'green'),
+            for name, color in [('first.png', 'red'), ('first_annotated.png', 'green'),
                                 ('new.png', 'black'), ('new_annotated.png', 'blue')]:
                 Image.new('RGB', (8, 8), color).save(root / name)
             (root / 'index.json').write_text(json.dumps({'frames': [
-                {'direction': 'forward', 'bmp': 'old.bmp', 'annotated_bmp': 'old_annotated.bmp'},
+                {'direction': 'forward', 'png': 'first.png', 'annotated_png': 'first_annotated.png'},
                 {'direction': 'forward', 'png': 'new.png', 'annotated_png': 'new_annotated.png'},
             ]}))
             self.assertEqual(animation.animate(root, root/'out.gif'), 2)

@@ -76,23 +76,15 @@ public:
 	void SetUseMattesV4(bool value) { m_MA->SetUseV4(value); }
 	bool GetUseMattesV4() const { return m_MA->GetUseV4(); }
 
-	/** Derivative merge mode:
-	 *   0 = consistent weighted sum (safe for LBFGS-B, default)
-	 *   1 = normalize + rescale   (RSGD only)
-	 *   2 = main-metric adaptive scaling (LBFGS-B safe) */
-	itkGetMacro( DerivativeMode, int);
-	itkSetMacro( DerivativeMode, int);
-    void SetDerivativeMode(mplus::DerivativeComposition mode) { this->SetDerivativeMode(static_cast<int>(mode)); }
+    /** Named scalar objective or explicitly nonconservative direction. */
+    itkGetMacro(DerivativeMode, int); // internal dispatch/reporting
+    void SetDerivativeMode(mplus::DerivativeComposition mode) {
+      if(mode!=mplus::DerivativeComposition::WeightedSum && mode!=mplus::DerivativeComposition::NormalizedDirection)itkExceptionMacro("Unknown derivative composition");
+      const int value=static_cast<int>(mode);if(value!=m_DerivativeMode){m_DerivativeMode=value;this->Modified();}
+    }
     mplus::DerivativeComposition GetDerivativeComposition() const { return static_cast<mplus::DerivativeComposition>(m_DerivativeMode); }
 
-	/** Backward-compatible wrapper – true → mode 1, false → mode 0 */
-	void SetNormalizeDerivatives(bool v) { m_DerivativeMode = v ? 1 : 0; }
-	bool GetNormalizeDerivatives() const { return m_DerivativeMode == 1; }
 
-	/** Index of the "main" metric for mode 2:
-	 *   0 = MI (default), 1 = NGF, 2 = MSE, 3 = NC, 4 = Label, 5 = GD, 6 = NMI */
-	itkGetMacro( MainMetricIndex, int);
-	itkSetMacro( MainMetricIndex, int);	
 	
 	itkGetMacro( NGFNumberOfSamples, unsigned int);
 	itkSetMacro( NGFNumberOfSamples, unsigned int);
@@ -263,7 +255,7 @@ public:
         if(m_CudaHybrid) return name=="mse"; // explicit mixed mode, conservative other terms
         return m_UseCUDA;
     }
-    bool ComponentAutomatic() const { return m_CudaAutomatic || m_CudaHybrid; }
+    bool ComponentAutomatic(const std::string & name) const { return m_CudaAutomatic || (m_CudaHybrid && !m_ComponentBackends.count(name)); }
     mplus::cuda::Statistics GetCudaStatistics() const
     {
         mplus::cuda::Statistics total;
@@ -445,7 +437,6 @@ public:
 	MeasureType GetGDValue(const ParametersType & parameters) const;
 	MeasureType GetNMIValue(const ParametersType & parameters) const;
     void EvaluateLabels(const ParametersType&, MeasureType&, DerivativeType*) const;
-    bool m_Calibrating=false;
 	MeasureType GetKappaValue(const ParametersType & parameters) const;
 	void        GetKappaDerivative(const ParametersType & parameters,
 	                               DerivativeType & derivative) const;
@@ -543,8 +534,7 @@ protected:
 	double m_MSEIntensityRangeSquared; // cached (range^2), computed once in Initialize()
 	bool m_NormalizeGD;               // divide raw GD by overlap-voxel-count before Rho weighting
 	double m_GDNormalizationFactor;   // cached 1/N_overlap_voxels, computed in Initialize()
-	int  m_DerivativeMode;     // 0=consistent, 1=normalized, 2=main-metric
-	int  m_MainMetricIndex;    // 0=MI,1=NGF,2=MSE,3=NC,4=Label,5=GD,6=NMI
+	int  m_DerivativeMode;     // weighted sum or normalized direction (internal dispatch)
 	bool   m_AutoEstimateEta;
 	bool   m_UniformForegroundEta = false;
 	mplus::NGFNoiseEstimate m_FixedNoiseEstimate;
@@ -576,9 +566,7 @@ protected:
     mutable std::string m_CudaDistanceExecution="CPU distance preprocessing";
 	bool   m_UseFixedImageThreshold;
 
-	/** Cached per-metric derivative-norm scale factors (set in GetDerivative mode 2,
-	 *  consumed in GetValue mode 2 for value/derivative consistency). */
-	mutable double m_ScaleMA, m_ScaleNGF, m_ScaleMSE, m_ScaleNC, m_ScaleLabel, m_ScaleGD, m_ScaleNMI;
+
 
 	/** Cached weighted per-sub-metric contributions from the last GetValue /
 	 *  GetValueAndDerivative call. Updated every evaluation — zero-overhead since

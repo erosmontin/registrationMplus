@@ -184,13 +184,13 @@ void TestCli(const std::string & exe, const std::string & dir)
   for (const std::string f : { "cli.nii.gz", "disp.nii.gz", "cli_labels.nii.gz" })
     Check(std::filesystem::exists(dir + "/" + f), "wrote " + f);
 
-  Check(Run(exe + " apply " + dir + "/moving.nii.gz -r " + dir + "/fixed.nii.gz -t " + dir + "/cli.h5 -o " + dir +
+  Check(Run(exe + " transform apply " + dir + "/moving.nii.gz -r " + dir + "/fixed.nii.gz -t " + dir + "/cli.h5 -o " + dir +
             "/applied.nii.gz") == 0,
         "apply image");
-  Check(Run(exe + " apply " + dir + "/labels.nii.gz -r " + dir + "/fixed.nii.gz -t " + dir + "/cli.h5 -o " + dir +
+  Check(Run(exe + " transform apply " + dir + "/labels.nii.gz -r " + dir + "/fixed.nii.gz -t " + dir + "/cli.h5 -o " + dir +
             "/applied_labels.nii.gz --labels") == 0,
         "apply labels");
-  Check(Run(exe + " apply " + dir + "/labels.nii.gz -r " + dir + "/fixed.nii.gz -t " + dir +
+  Check(Run(exe + " transform apply " + dir + "/labels.nii.gz -r " + dir + "/fixed.nii.gz -t " + dir +
             "/cli.h5 -o x.nii.gz --labels --interpolation linear") == 2,
         "--labels rejects linear interpolation");
 

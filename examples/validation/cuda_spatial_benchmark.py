@@ -31,7 +31,7 @@ def config(backend):
     c={'backend':backend,'threads':1,'seed':42,'gpu':{'device':0,'memory_limit_mb':32},'stages':[{
         'transform':'bspline','grid':{'geometry':'exact_spacing','spacing_mm':12,'border_knots':1},
         'levels':[{'shrink':1,'smoothing_mm':0}],
-        'metric':{'mi':{'weight':0},'mse':{'weight':1,'sampling':1},'overlap_padding_mm':2,'weight_mode':'consistent','diagnostics':True},
+        'metric':{'mi':{'weight':0},'mse':{'weight':1,'sampling':1},'overlap_padding_mm':2,'diagnostics':True},
         'regularization':{'bending':.05,'rigidity':.01,'sample_spacing_mm':4,
             'label_weights':{'1':{'bending':1,'rigidity':10},'2':{'bending':1,'rigidity':10}}},
         'optimizer':{'iterations':40,'evaluations':80,'cost_convergence_factor':1e5,'projected_gradient_tolerance':1e-7}}]}
