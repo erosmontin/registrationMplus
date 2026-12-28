@@ -59,12 +59,27 @@
       "sha256": "af0252cf3dc7573da9f3f2318697732896bd75d53598008817a71d7fea8442b9",
       "maximum_directional_FD_error": 1.73255e-10,
       "fixture_fix": "Identity driver excludes the nonidentity derivative-test landmark."
+    },
+    "calibration_shared_quotas": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-quota-final-test.log",
+      "sha256": "1fe0db44e2202f724fc2cb932866c7f5b888ad5b614acfebef75a569456b8278"
+    },
+    "html_native_defaults": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-defaults-final-check.log",
+      "sha256": "09ec0bfb8ac2bc17b92b301be56ca0e74a3e21ec95713836c06773048cbd1988"
+    },
+    "handoff_resume_integrity": {
+      "status": "passed",
+      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r5-resume-test.log",
+      "sha256": "8db904883309c339c3661dc4e9d9dc39e87c651bdc2cef717a802c82b3ba6180"
     }
   },
   "native_header_sha256": {
     "src/core/include/mplus/AnatomicalInitialization.h": "feb833d15ead5d39de29282268f88d1437ac367055d9e03e170bedd50403165d",
     "src/core/include/mplus/BSplineInit.h": "8934b11990316c1ab246decd14cf990fd0505ea3383ad0bbeb5ba464a628c2af",
-    "src/core/include/mplus/Calibration.h": "f284e4ffe2eb0b123e88ec0626b3d6cc2138b23d2fe91fba6948d35543591211",
+    "src/core/include/mplus/Calibration.h": "9b0527ada44c41c15a623c49207e664bec3155a4a49a61944f0d785e6b192218",
     "src/core/include/mplus/Config.h": "a934cb95e98b90e044060055c68ccaa232a6c54ff3e2fe515b8f305c64fb7bb9",
     "src/core/include/mplus/Consistency.h": "762b893aefc4de8fe5fda05b682d50e7719113da71e23da8b780d7be2a174365",
     "src/core/include/mplus/Convergence.h": "449589ba5a5358b2564db3b1d06012ad1b3ac314bf557e299562f7b06d4d1d8d",
@@ -104,5 +119,9 @@
   "scope": "Focused component checks, not complete current-source/package/recovery acceptance. Exact frozen candidate owner validation remains required.",
   "old_evidence": "docs/validation/v21_r1_consolidation.json",
   "local_build_python_not_promoted": true,
-  "final_current_source_installation_required": true
+  "final_current_source_installation_required": true,
+  "affected_cpu_cli": {
+    "path": "/data/PROJECTS/registrationSuite/build-v21-safeguards-cpu/bin/mplus",
+    "sha256": "1a28e8040edb36c74f18302218230996d3325e8da36f1b86f952601b76c1479d"
+  }
 }

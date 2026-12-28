@@ -265,6 +265,10 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
             raise ValueError(f'{key} must be an integer in [{minimum}, {maximum}]')
     budget = float(seconds if seconds is not None else options.get('budget_seconds', 60))
     if not math.isfinite(budget) or budget <= 0: raise ValueError('seconds must be finite and positive')
+    native_limits=c.get('registration',{}).get('budget') or {}
+    if native_limits.get('enabled') and native_limits.get('maximum_seconds',0)>0:
+        budget=min(budget,float(native_limits['maximum_seconds']))
+
     if (fixed_labels is None) != (moving_labels is None): raise ValueError('corresponding labels required')
     def signature(value):
         if value is None: return None
@@ -472,6 +476,17 @@ def _calibrate_locked(fixed, moving, config=None, *, output, seconds=None, fixed
                  selected_job=selected['name'] if selected else None,
                  selected_result_kind=('accepted_deformable_stage' if selected.get('returned_deformable') else 'fallback_or_linear_only') if selected else 'none',
                  budget_seconds=budget,setup_cleanup_overrun_seconds=max(0,time.monotonic()-deadline))
+    budget_records=[]
+    initializer_budget=(state.get('initialization') or {}).get('initialization',{}).get('execution_budget')
+    if initializer_budget:budget_records.append(initializer_budget)
+    for job in state['jobs']:
+        observation=job.get('pair_report',{}).get('execution_budget')
+        if observation:budget_records.append(observation)
+    state['execution_budget_usage']={'reported_attempts':sum(r.get('attempts',0) for r in budget_records),
+        'reported_metric_calls':sum(r.get('metric_calls',0) for r in budget_records),
+        'unreported_workers':len(state['jobs'])+bool(plan.get('initialization_required'))-len(budget_records),
+        'reservation_policy':plan['native'].get('execution_budget_policy',{}),
+        'interpretation':'reported totals are lower bounds when workers failed without reports; fixed reservations bound all workers including failed attempts'}
     if selected:
         validate_saved_transform(selected)
         settings=copy.deepcopy(selected['config'])

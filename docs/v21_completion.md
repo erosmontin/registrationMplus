@@ -71,7 +71,10 @@ remain explicitly unsupported. Unexpected exceptions propagate.
 
 `registration.budget` enables shared maximum attempts, metric calls, wall time
 and sampled process RSS. Initialization, fit iterations, QC and attempts share
-one clock. Metric-call counts include both joint directions, but legacy internal
+one clock. Calibration reserves conservative fixed attempt/evaluation quotas for
+its initializer, candidates and refinement; unused quotas are not redistributed.
+Its parent deadline is capped by the requested global wall budget. Metric-call
+counts include both joint directions, but legacy internal
 finite differences/balancing are not individual calls. Checks are cooperative,
 not hard allocation/deadline guarantees. Root history shares count/byte limits;
 CUDA memory caps remain per context, not aggregate VRAM. Use the final process
@@ -93,7 +96,7 @@ not Lyapunov estimation or proof of convergence/anatomical accuracy.
 ## Usage and installation
 
 Use the final frozen owner's `installed` directory for Python and Pyable, and
-`build-cpu/bin` for the matching native CLI. The final runner builds both wheels,
+`native-install/bin` for the matching installed native CLI. The final runner builds both wheels,
 installs with `--target`, and installs the renderer under `native-install`.
 Pyable's declared Hatchling build backend is staged as fingerprinted wheels and
 installed only into the handoff's build-dependency directory. Nothing replaces
@@ -102,7 +105,7 @@ handoff evidence linked by ROADMAP.md.
 
 ```sh
 export PYTHONPATH=/path/to/frozen-handoff/installed
-export PATH=/path/to/frozen-handoff/build-cpu/bin:$PATH
+export PATH=/path/to/frozen-handoff/native-install/bin:$PATH
 python -c 'import mplus, pyable; print(mplus.__version__, mplus.__file__, pyable.__file__)'
 mplus register -c configuration.json --dry-run
 mplus register -c configuration.json

@@ -48,6 +48,22 @@ inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const
 {
   options.Validate();ResolveConfig(base);base.calibration=CalibrationPolicy(base.calibration,options);
   for(const auto & stage:base.stages)if(stage.method=="roi_surface")throw std::invalid_argument("roi_surface is an explicit experimental stage; calibration probes are not yet supported");
+  const double effectiveBudgetSeconds=base.registration.budget.enabled&&base.registration.budget.maximumSeconds>0?std::min(options.budgetSeconds,base.registration.budget.maximumSeconds):options.budgetSeconds;
+  Json executionBudgetPolicy={{"enabled",base.registration.budget.enabled}};
+  if(base.registration.budget.enabled){
+    // Reserve finite quotas up front. Unused quotas are not redistributed, so
+    // retries in different workers cannot multiply the requested global caps.
+    const unsigned workers=options.maximumCandidates+options.maximumRefinements+(base.registration.initialization.strategy!="legacy"?1:0);
+    auto & limits=base.registration.budget;
+    executionBudgetPolicy["reserved_workers_including_initializer"]=workers;
+    executionBudgetPolicy["global_maximum_attempts"]=limits.maximumAttempts;
+    executionBudgetPolicy["global_maximum_metric_calls"]=limits.maximumEvaluations;
+    limits.maximumAttempts/=workers;
+    if(!limits.maximumAttempts)throw std::invalid_argument("calibration attempt budget too small for reserved initializer/candidate/refinement workers");
+    if(limits.maximumEvaluations){limits.maximumEvaluations/=workers;if(!limits.maximumEvaluations)throw std::invalid_argument("calibration metric-call budget too small for reserved workers");}
+    executionBudgetPolicy["worker_maximum_attempts"]=limits.maximumAttempts;executionBudgetPolicy["worker_maximum_metric_calls"]=limits.maximumEvaluations;
+    executionBudgetPolicy["policy"]="fixed conservative quotas; unused quota retained, no unbounded redistribution; parent deadline/RSS watchdog remains authoritative";
+  }
   const bool automatic=base.calibration.value("automatic",false);if(automatic&&(options.considerSampling||options.considerStopping))throw std::invalid_argument("experimental sampling/stopping probes require automatic=false expert calibration");
   const auto available=hardware.value("ram_available_bytes",std::size_t(0));
   double memory=options.memoryLimitMB>0?options.memoryLimitMB:(available?std::min(4096.,available/2097152.):1024.);
@@ -99,7 +115,7 @@ inline Json CalibrationPlan(Config base,const CalibrationOptions & options,const
     const auto levels=[](Config & c,bool fine){for(auto * stages:{&c.stages,&c.registration.backwardStages})for(auto & s:*stages){s.levels=fine?std::vector<Level>{{2,1},{1,0}}:std::vector<Level>{{4,2}};if(s.kind==TransformKind::BSpline||s.kind==TransformKind::SVF){s.bspline.iterations=fine?24:8;s.bspline.evaluations=fine?60:24;}else s.linear.iterations=fine?40:12;}};
     levels(screen,false);levels(refine,true);ResolveConfig(screen);ResolveConfig(refine);jobs.push_back({{"name",candidates[i].first},{"screen",ConfigJson(screen)},{"refine",ConfigJson(refine)}});
   }
-  return {{"schema","mplus.calibration.v1"},{"budget_seconds",options.budgetSeconds},{"memory_limit_mb",memory},{"maximum_refinements",options.maximumRefinements},{"hardware",hardware},{"skipped_profiles",skipped},{"requested_backend",requested},{"backend_decision",decision},{"candidates",jobs},{"policy","hard QC first; bounded screening/refinement; report unavailable ROI measures; no patient validation claim"}};
+  return {{"schema","mplus.calibration.v1"},{"budget_seconds",effectiveBudgetSeconds},{"memory_limit_mb",memory},{"maximum_refinements",options.maximumRefinements},{"hardware",hardware},{"skipped_profiles",skipped},{"requested_backend",requested},{"backend_decision",decision},{"candidates",jobs},{"execution_budget_policy",executionBudgetPolicy},{"policy","hard QC first; bounded screening/refinement; report unavailable ROI measures; no patient validation claim"}};
 }
 inline double CalibrationScore(const Json & report)
 {
