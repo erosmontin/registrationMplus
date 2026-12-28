@@ -1,0 +1,159 @@
+{
+  "schema": "mplus.cp_shape_radiomics_roi_validation.v1",
+  "date": "2026-12-28",
+  "state": "reference_regions_prepared_native_export_owner_pending",
+  "export_root": "/data/PROJECTS/registrationSuite/runs/cp_shape_radiomics_roi_v2",
+  "roi_manifest_sha256": "4b81c38c4f0b42a59f9f5244bc6a26dba91673604e8de8a6f944c326a896d91b",
+  "source_study": "/data/PROJECTS/registrationSuite/runs/cp_bone_shape_pretreatment_v2",
+  "source_models_completed_sha256": "535b842ccfc65a8d611fd3e1c2d2680bc9d1d1823ee789a3ec3ea6837d6bf307",
+  "source_artifact_chain_verified": true,
+  "frozen_export_hashes_verified": 191,
+  "selected_people": 54,
+  "controls": 10,
+  "pretreatment_patients": 44,
+  "eligible_native_masks": 122,
+  "people_with_eligible_native_mask": 38,
+  "source_excluded_bone_side_targets": 94,
+  "shared_regions": {
+    "L_femur": {
+      "voxel_count": 86,
+      "volume_mm3": 688.0,
+      "effect_sign": 1,
+      "threshold_absolute_mean_sdf_mm": 0.6868016302585602,
+      "discovery_controls": 6,
+      "discovery_patients": 26
+    },
+    "L_acetabulum": {
+      "voxel_count": 206,
+      "volume_mm3": 1648.0,
+      "effect_sign": 1,
+      "threshold_absolute_mean_sdf_mm": 1.9109996557235718,
+      "discovery_controls": 6,
+      "discovery_patients": 25
+    },
+    "R_femur": {
+      "voxel_count": 106,
+      "volume_mm3": 848.0,
+      "effect_sign": 1,
+      "threshold_absolute_mean_sdf_mm": 0.6726928949356079,
+      "discovery_controls": 10,
+      "discovery_patients": 22
+    },
+    "R_acetabulum": {
+      "voxel_count": 267,
+      "volume_mm3": 2136.0,
+      "effect_sign": 1,
+      "threshold_absolute_mean_sdf_mm": 1.895848035812378,
+      "discovery_controls": 10,
+      "discovery_patients": 17
+    }
+  },
+  "native_participant_masks_created_by_agent": false,
+  "intensity_data_read_by_export_preparation": false,
+  "patient_registrations_run": false,
+  "shape_models_refitted": false,
+  "clinical_validation": false,
+  "local_region_significance_tested": false,
+  "default_discovery": "Full cohort, exploratory",
+  "settings": {
+    "percentile": 90.0,
+    "minimum_effect_mm": 0.0,
+    "minimum_template_voxels": 8,
+    "minimum_native_voxels": 8,
+    "minimum_retained_fraction": 0.5,
+    "worker_seconds": 120,
+    "image_relative": "data/wo.nii"
+  },
+  "environment": {
+    "hostname": "46and2",
+    "platform": "Linux-6.8.0-54-generic-x86_64-with-glibc2.39",
+    "packages": {
+      "numpy": "2.2.6",
+      "scipy": "1.15.3",
+      "SimpleITK": "2.5.5",
+      "scikit-learn": "1.7.2",
+      "scikit-image": "0.25.2",
+      "matplotlib": "3.10.9",
+      "vtk": "9.6.2",
+      "threadpoolctl": "3.6.0"
+    },
+    "python": "3.10.20 | packaged by conda-forge | (main, Jun 11 2026, 03:31:56) [GCC 14.3.0]"
+  },
+  "source_global_results": {
+    "L_femur": {
+      "controls": 6,
+      "patients": 26,
+      "held_out_auc": 0.5192307692307693,
+      "global_mean_shape_p_holm": 1.0,
+      "global_auc_p_holm": 1.0
+    },
+    "L_acetabulum": {
+      "controls": 6,
+      "patients": 25,
+      "held_out_auc": 0.8266666666666667,
+      "global_mean_shape_p_holm": 0.04,
+      "global_auc_p_holm": 0.105
+    },
+    "R_femur": {
+      "controls": 10,
+      "patients": 22,
+      "held_out_auc": 0.5227272727272727,
+      "global_mean_shape_p_holm": 1.0,
+      "global_auc_p_holm": 1.0
+    },
+    "R_acetabulum": {
+      "controls": 10,
+      "patients": 17,
+      "held_out_auc": 0.6941176470588236,
+      "global_mean_shape_p_holm": 0.105,
+      "global_auc_p_holm": 0.4
+    }
+  },
+  "checks": [
+    {
+      "name": "connected_component_sign_support_and_no_signal",
+      "result": "pass"
+    },
+    {
+      "name": "physical_forward_mapping_rotated_anisotropic_and_different_image_grid",
+      "result": "pass"
+    },
+    {
+      "name": "full_radiomics_fov_rejection_bone_connectivity_retention_and_wrong_inverse",
+      "result": "pass"
+    },
+    {
+      "name": "discovery_subset_isolation_with_held_out_outliers",
+      "result": "pass"
+    },
+    {
+      "name": "synthetic_frozen_native_workers_csv_resume_and_artifact_tampering",
+      "result": "pass"
+    },
+    {
+      "name": "html_default_values_discrete_models_and_linux_wsl_quoting",
+      "result": "pass"
+    }
+  ],
+  "logs": {
+    "build-v21-validation/shape-radiomics-roi-tests.log": "f5b2747b55611a066e57a2b4bc1f975dd6eb3bf4ff44c8dfdc974d0b5f95ece3",
+    "build-v21-validation/shape-radiomics-roi-fov-final.log": "42f0125855f0ef30f9b15477716b2ea3b278754432d5a8f823d4ad3bde269cde",
+    "build-v21-validation/shape-radiomics-roi-browser-final.log": "ae478244315e47c26f6a4be0e0dccac91e651f78196f17d61cba12fb42948219"
+  },
+  "sources": {
+    "export_shape_radiomics_rois.py": "889a47c413ab82a1b0d6a982059b3e64b98df88821695068e2935659b83106af",
+    "cp_shape_configurator.html": "520cf70f10ce3eabe1b3ebaba6bcf62efe798cc92d5ea36f115c8b9f21422cbf",
+    "src/test/test_shape_radiomics_rois.py": "e9632eeb848d6e08ed26ce7c0eb6d8ca3811b0423c4afd3e1542b7c7fd626bab",
+    "src/test/configurator_browser_test.py": "94fd871167e6098b5de351679976bdc44cdad9cff7fea37023ab7f7a24000320"
+  },
+  "limitations": [
+    "Full-cohort label-selected ROIs cause circular validation if reused to assess C/P radiomics on discovery people",
+    "Use an independent discovery set or selection inside each outer training fold; this tool does not run nested radiomics evaluation",
+    "Global mean-shape significance does not localize a significant cluster",
+    "94 source alignment exclusions preserved; native clipping/FOV/size QC can exclude additional masks",
+    "Shared rigidly mapped near-surface bone region, not guaranteed vertex/tissue correspondence",
+    "Image intensities are unchanged; masks inherit image geometry; image headers/stat are recorded, intensity bytes are not hashed",
+    "Native mask anatomical accuracy and radiomics utility remain owner validation"
+  ],
+  "owner_command": "/data/softwares/installations/miniconda/envs/able/bin/python /data/PROJECTS/registrationSuite/runs/cp_shape_radiomics_roi_v2/run.py --execute"
+}

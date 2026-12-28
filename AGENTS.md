@@ -1,5 +1,24 @@
 # Mplus v2.1 development instructions
 
+### Shared native bone radiomics ROI export prepared — 2026-12-28
+
+Owner requests one largest shared C/P contrast region per bone/side, native masks,
+and bone-only support. Completed pretreatment shape study is now reviewed and
+hash-verified: 122 accepted bone/side alignments across 38 people; 94 excluded.
+Left acetabulum global mean-shape Holm p=.04 is not local cluster significance.
+New separate exporter selects exploratory top-decile same-sign connected regions
+from saved features, maps accepted rigid matrices, and clips to original bone on
+wo image grid with size/retention/FOV safeguards. Sources/results stay immutable.
+HTML/Python helpers, discovery-person CSV, synthetic geometry/worker/resume tests
+and browser controls are implemented. Shared reference masks are prepared; native
+cohort export remains owner-run at `runs/cp_shape_radiomics_roi_v2/run.py --execute`
+under able Python. Preserve earlier v1 preparation; use v2 for explicit full-FOV
+checking. Do not launch/poll owner jobs or repeat shape fitting/registration.
+Full-cohort discovery masks leak labels if used for same-cohort predictive
+radiomics validation; use independent or outer-training-fold discovery. See
+`docs/cp_shape_radiomics_rois.md` and structured evidence. No radiomics features,
+local significance, native anatomical accuracy or release acceptance are claimed.
+
 ### Pretreatment C/P selection — 2026-12-27
 
 Owner confirmed patient -1 scans are before treatment. SSM inventory now selects

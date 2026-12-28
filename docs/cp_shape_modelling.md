@@ -1,5 +1,10 @@
 # Control/patient statistical bone shape modelling
 
+For the new owner-requested bone-only native radiomics masks, see
+[shared shape-contrast ROI export](cp_shape_radiomics_rois.md). The completed owner
+shape results now exist; that document records QC yields and the exploratory
+localization limits without repeating fitting or registration.
+
 `run_cp_shape_model.py` prepares a frozen research study of the original C/P bone
 ROIs. The owner selected **femur and acetabulum separately** and confirmed that
 IDs such as `P08-1` and `P08-2` are repeated scans of one person. The first study
@@ -172,8 +177,8 @@ PLY/NIfTI/PNG export, frozen preparation without fitting, synthetic native-ROI
 workers, process supervision and verified resume,
 insufficient-sample reporting and summary-corruption rejection. The browser check
 covers selects, defaults and Linux/PowerShell quoting. No native engine rebuild,
-real C/P extraction or cohort fitting was launched by the agent. The first real
-QC/yield/separation assessment remains owner-run.
+real C/P extraction or cohort fitting was launched by the agent. Completed owner QC/yield results were reviewed for the ROI-export handoff; see
+`docs/cp_shape_radiomics_rois.md` for the saved counts and scope.
 
 Pretreatment selection evidence: `docs/validation/v21_cp_shape_pretreatment.json`.
 Original implementation evidence remains in `docs/validation/v21_cp_shape_modelling.json`.

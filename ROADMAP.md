@@ -1,5 +1,20 @@
 # Mplus v2.1 development roadmap
 
+### Bone-only shared radiomics ROIs / owner export prepared — 2026-12-28
+
+Reviewed saved shape outputs without refitting: 122 accepted bone/side alignments
+in 38 people, 94 excluded. Implemented separate exploratory largest same-sign
+connected mean-contrast regions, immutable template preparation and native image-
+grid masks using accepted saved transforms. Bone/side clipping, native connectivity,
+retention/size/full-FOV guards, QC/previews and radiomics image/mask CSVs are included.
+HTML defaults/selects, Python helpers and discovery-person selection are exposed.
+Focused synthetic geometry/workflow/discovery and browser checks pass. Shared
+regions prepared at `runs/cp_shape_radiomics_roi_v2`; native cohort export is owner-
+run only. Preserve source study/earlier ROI v1. Global group tests do not localize
+significant tissue; independent or training-fold region discovery is needed for
+predictive radiomics validation. No registrations, shape fits or radiomics repeated.
+See docs/cp_shape_radiomics_rois.md; native QC and radiomics utility remain unvalidated.
+
 ### C/P pretreatment-only selection — 2026-12-27
 
 Owner identified -1 as pretreatment. Enforced exact patient -1 selection, including

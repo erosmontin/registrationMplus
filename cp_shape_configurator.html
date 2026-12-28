@@ -16,6 +16,14 @@
 report, fitted = evaluate_cp(X, y, person_ids, joint_patch_volumes_mm3)
 # Later inference with the full-cohort fit is not held-out validation:
 p_class_score = predict_cp("models/L_femur/model.npz", new_features)</pre></section>
+<section><h2>5 · Shared connected ROI for radiomics</h2>
+<p>Use a completed shape study. Select one shared region per bone/side from the absolute C/P mean signed-distance contrast, then map it into each accepted participant's original radiomics image grid. Masks remain inside the original bone. Patient targets are pretreatment -1 only.</p>
+<p class="notice">Exploratory region selection uses discovery labels. It is not a significant local cluster. For radiomics validation, select regions inside each training fold or use an independent discovery cohort. Reusing full-cohort selected regions to evaluate C/P prediction on the same people leaks labels. Failed source alignments remain excluded.</p>
+<div id="roiControls" class="grid"></div>
+<h3>Linux / WSL preparation</h3><textarea id="roiLinux" readonly></textarea>
+<h3>PowerShell preparation through WSL</h3><textarea id="roiWindows" readonly></textarea>
+<h3>Run / resume native masks on Linux or WSL</h3><textarea id="roiOwner" readonly></textarea>
+<p>The preparation creates shared reference masks and a report. Owner execution creates binary NIfTI masks, previews, QC and <code>radiomics_input.csv</code> with Image/Mask/Label columns. Images and the source shape study are preserved. <a href="docs/cp_shape_radiomics_rois.md">ROI methods and interpretation</a>.</p></section>
 <footer><a href="docs/cp_shape_modelling.md">Methods, defaults and limitations</a> · Registration results are preserved. Mean/mode shape patches, NIfTI fields, participant predictions and reports appear after owner execution.</footer>
 <script>
 'use strict';
@@ -69,4 +77,36 @@ function render(){
 }
 document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('linux').value)}catch(e){document.getElementById('status').textContent='Clipboard unavailable; select and copy the command.'}};
 render();
-</script></body></html>
+</script><script>
+const roiDescriptors=[
+ ['roiScript','ROI exporter script','/data/PROJECTS/registrationSuite/export_shape_radiomics_rois.py','Use the exporter from this repository; no registration is rerun.'],
+ ['roiStudy','Completed shape study','/data/PROJECTS/registrationSuite/runs/cp_bone_shape_pretreatment_v2','Source/input/artifact hashes must match. Only accepted alignments can supply native masks.'],
+ ['roiOut','New ROI export directory','runs/cp_shape_radiomics_roi_v2','Prepare a new directory when changing selection settings or discovery participants.'],
+ ['roiModels','Bone/side regions','all','One independent connected template per chosen bone/side.',['all','L_femur','L_acetabulum','R_femur','R_acetabulum']],
+ ['roiDiscovery','Discovery-person CSV (optional)','','One person_id column; select using these people only. Empty uses the full cohort and is exploratory.'],
+ ['roiImage','Radiomics image within each session','data/wo.nii','Masks match this image geometry exactly. Image intensities are not read or resampled.'],
+ ['roiPercentile','Absolute mean-SDF contrast percentile',90,'90 retains the top 10% in the reference bone band before connected-component selection. Effect ranking is not statistical significance.','number'],
+ ['roiEffect','Minimum absolute mean-SDF difference (mm)',0,'Additional physical effect threshold, combined with the percentile; do not tune for radiomics classification accuracy.','number'],
+ ['roiTemplateVoxels','Minimum shared component voxels',8,'Six-connected component, with the same effect sign. At the default 2 mm grid, 8 voxels = 64 mm³.','number'],
+ ['roiNativeVoxels','Minimum native component voxels',8,'Exclude smaller masks. Suitability for your radiomics features still needs review.','number'],
+ ['roiRetained','Minimum native retained fraction',0.5,'At least this fraction of mapped voxels must remain after bone clipping and largest-component filtering.','number'],
+ ['roiSeconds','Seconds per participant export',120,'Sequential one-thread process-tree deadline. Completed participant artifacts resume after hash checks.','number']
+];
+for(const [key,label,value,help,type] of roiDescriptors){
+ const control=Array.isArray(type)?`<select id="${key}">${type.map(v=>`<option value="${v}">${v}</option>`).join('')}</select>`:`<input id="${key}" type="${type==='number'?'number':'text'}" ${type==='number'?'step="any"':''} value="${esc(value)}">`;
+ document.getElementById('roiControls').insertAdjacentHTML('beforeend',`<div><label for="${key}">${esc(label)}</label>${control}<small>${esc(help)} Default: ${esc(value===''?'empty':value)}.</small></div>`);
+ document.getElementById(key).addEventListener('input',renderRoiCommands);
+}
+function renderRoiCommands(){
+ const v=k=>document.getElementById(k).value;
+ const flags=[['roiStudy','--study'],['roiOut','--out'],['roiDiscovery','--discovery-csv'],['roiImage','--image-relative'],['roiPercentile','--percentile'],['roiEffect','--minimum-effect-mm'],['roiTemplateVoxels','--minimum-template-voxels'],['roiNativeVoxels','--minimum-native-voxels'],['roiRetained','--minimum-retained-fraction'],['roiSeconds','--worker-seconds']];
+ const args=flags.flatMap(([key,flag])=>v(key)===''?[]:[flag,v(key)]);
+ args.push('--models',...(v('roiModels')==='all'?['L_femur','L_acetabulum','R_femur','R_acetabulum']:[v('roiModels')]));
+ document.getElementById('roiLinux').value=[state.pythonLinux,v('roiScript'),...args].map(q).join(' ');
+ document.getElementById('roiWindows').value='& '+[state.wslExe,'--exec',state.pythonLinux,v('roiScript'),...args].map(ps).join(' ');
+ document.getElementById('roiOwner').value=[state.pythonLinux,v('roiOut').replace(/[\\/]$/,'')+'/run.py','--execute'].map(q).join(' ');
+}
+for(const key of ['pythonLinux','wslExe'])document.getElementById(key).addEventListener('input',renderRoiCommands);
+renderRoiCommands();
+</script>
+</body></html>
