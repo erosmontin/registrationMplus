@@ -20,6 +20,13 @@ struct PairSettings
   std::vector<ImageChannel> channels;
   std::vector<Stage> backwardStages;
 };
+inline bool InsufficientMetricSupport(const std::string & reason){
+  return reason.find("Too many samples map outside moving image buffer")!=std::string::npos
+      || reason.find("All samples map outside moving image buffer")!=std::string::npos
+      || reason.find("Joint PDF summed to zero")!=std::string::npos
+      || reason.find("CUDA MSE: too many samples outside moving image buffer")!=std::string::npos
+      || reason.find("CUDA Mattes: too many samples outside moving image buffer")!=std::string::npos;
+}
 // Shared by native execution and JSON preflight; no implicit pairing of unequal plans.
 inline void ValidateCheckpointPlan(const PairSettings & settings,const std::vector<Stage> & stages)
 {
@@ -90,7 +97,7 @@ private:
       copy.SetDebugObserver(sink->Observer("forward"));
       if(settings.symmetric||settings.bidirectional)copy.backwardDebug=sink->Observer("backward");
       auto identity=itk::IdentityTransform<double,3>::New();sink->Emit("forward",initial?initial.GetPointer():identity.GetPointer(),"initialization",0,0,NAN,"initialization");
-      Result result;try{result=copy.Run();}catch(const std::exception & e){sink->Fail(e.what());throw;}const auto finishDirection=[&](const std::string & direction,const TransformType * t,const auto & reports){HistoryJson metadata={{"objective_source","last nonrejected level report; no extra evaluation"}};double value=NAN;for(auto r=reports.rbegin();r!=reports.rend();++r)if(!r->checkpointRejected){value=r->objectiveAtReturnedParameters?r->value:NAN;metadata["objective_matches_returned_state"]=r->objectiveAtReturnedParameters;metadata["backend"]=r->execution;metadata["stop"]=r->stopCondition;metadata["diagnostics_match_returned_state"]=r->diagnosticsAtReturnedParameters;if(r->diagnosticsAtReturnedParameters)metadata["metric_diagnostics"]=r->metricDiagnostics;break;}sink->Emit(direction,t,"returned",0,0,value,"termination",metadata);};finishDirection("forward",result.transform,result.reports);
+      Result result;try{result=copy.Run();}catch(const std::exception & e){sink->Fail(e.what());throw;}const auto finishDirection=[&](const std::string & direction,const TransformType * t,const auto & reports){HistoryJson metadata={{"objective_source","last nonrejected level report; no extra evaluation"}};double value=NAN;for(auto r=reports.rbegin();r!=reports.rend();++r)if(!r->checkpointRejected){value=r->objectiveAtReturnedParameters?r->value:NAN;metadata["objective_matches_returned_state"]=r->objectiveAtReturnedParameters;metadata["backend"]=r->execution;metadata["stop"]=r->stopCondition;metadata["diagnostics_match_returned_state"]=r->diagnosticsAtReturnedParameters;if(r->diagnosticsAtReturnedParameters)metadata["metric_diagnostics"]=r->metricDiagnostics;break;}const TransformType * native=t;for(const auto & flow:result.flows)if(flow.forward.GetPointer()==t&&flow.nativeHistory){native=flow.nativeHistory;metadata.update(flow.historyMetadata);break;}sink->Emit(direction,native,"returned",0,0,value,"termination",metadata);};finishDirection("forward",result.transform,result.reports);
       if(result.backward)finishDirection("backward",result.backward,result.backwardReports);
       sink->Finish();return result;
     }
@@ -370,8 +377,10 @@ private:
           if(failure.empty()&&retryCount)for(const auto * reports:{&candidate.reports,&candidate.backwardReports})for(const auto & r:*reports)if(OptimizerFailed(r.stopCondition))failure="optimizer failure";
         }
         catch(const BudgetExhausted & e){failure=e.what();budgetExhausted=true;}
-        catch(const std::runtime_error & e){failure=e.what();if(failure.find("SVF rejected:")!=0&&failure.find("ROI surface rejected:")!=0)throw;}
-        attempts.push_back({{"checkpoint",checkpoint},{"attempt",attempt},{"accepted",failure.empty()},{"reason",failure},{"sampling",fs.metric.mi.sampling},{"fresh_optimizer",true},{"seed",attempt?"last acceptable composed map":"configured upstream"}});
+        catch(const itk::ExceptionObject & e){if(!InsufficientMetricSupport(e.GetDescription()))throw;failure="insufficient metric support: "+std::string(e.GetDescription());}
+        catch(const std::runtime_error & e){failure=e.what();if(failure.find("SVF rejected:")!=0&&failure.find("ROI surface rejected:")!=0&&!InsufficientMetricSupport(failure))throw;}
+        HistoryJson preflight=HistoryJson::array();for(const auto & q:accepted.returnedQuality)preflight.push_back({{"direction",q.direction},{"mapped_fraction",q.mappingSamples?HistoryJson(double(q.mappingInside)/q.mappingSamples):HistoryJson(nullptr)},{"source","last checked acceptable map on original domain; no new objective"}});
+        attempts.push_back({{"checkpoint",checkpoint},{"attempt",attempt},{"preflight",preflight},{"backend_requested",fs.metric.cuda?"cuda":fs.metric.cudaHybrid?"hybrid":fs.metric.cudaAutomatic?"auto":"cpu"},{"accepted",failure.empty()},{"reason",failure},{"sampling",fs.metric.mi.sampling},{"fresh_optimizer",true},{"seed",attempt?"last acceptable composed map":"configured upstream"}});
         if(failure.empty()||budgetExhausted||attempt==retryCount||!haveAccepted)break;
         for(auto & r:candidate.reports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.reports.push_back(r);}
         for(auto & r:candidate.backwardReports){r.checkpointRejected=true;r.diagnosticsAtReturnedParameters=false;accepted.backwardReports.push_back(r);}

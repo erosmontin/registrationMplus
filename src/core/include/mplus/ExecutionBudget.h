@@ -45,8 +45,8 @@ public:
   }
   void Attempt(){Check();if(attempts>=limits.maximumAttempts){reason="global attempt budget exhausted";throw BudgetExhausted(reason);}++attempts;}
   void Evaluation(){Check();if(limits.maximumEvaluations&&evaluations>=limits.maximumEvaluations){reason="global metric-evaluation budget exhausted";throw BudgetExhausted(reason);}++evaluations;}
-  auto Report()const{return nlohmann::ordered_json{{"attempts",attempts},{"metric_calls",evaluations},{"seconds",Seconds()},{"observed_rss_bytes",limits.maximumRSSBytes?nlohmann::ordered_json(observedRSS):nlohmann::ordered_json(nullptr)},
-    {"exhausted",!reason.empty()},{"reason",reason},{"enforcement","cooperative before metric calls, fit iterations, attempts and QC; not a hard allocation/deadline guarantee"},
+  auto Report()const{const bool drainOverrun=limits.maximumSeconds&&Seconds()>=limits.maximumSeconds;return nlohmann::ordered_json{{"attempts",attempts},{"metric_calls",evaluations},{"seconds",Seconds()},{"observed_rss_bytes",limits.maximumRSSBytes?nlohmann::ordered_json(observedRSS):nlohmann::ordered_json(nullptr)},
+    {"exhausted",!reason.empty()||drainOverrun},{"reason",reason.empty()&&drainOverrun?"wall budget exceeded during finalization/drain":reason},{"enforcement","cooperative before metric calls, fit iterations, attempts and QC; not a hard allocation/deadline guarantee"},
     {"evaluation_units","top-level RegularizedMetric calls, two per joint objective; internal legacy finite differences/balancing/setup are not individual calls"},
     {"resource_limits","history count/bytes shared by root recorder; CUDA limits per context, not aggregate VRAM; use owner watchdog for hard process limits"}};}
 };

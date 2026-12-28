@@ -2,6 +2,7 @@
 #include "mplus/DebugSnapshots.h"
 #include <algorithm>
 #include <deque>
+#include "itkWindowConvergenceMonitoringFunction.h"
 #include <set>
 namespace mplus {
 // Optional, bounded accepted-step monitoring; never calls an objective/derivative.
@@ -33,13 +34,14 @@ class ConvergenceMonitor {
  std::vector<PhysicalPoint> previous,step;
  struct Sample{double value,time;};
  std::deque<Sample> samples;
+ itk::Function::WindowConvergenceMonitoringFunction<double>::Pointer itkWindow;
  double lastValue=NAN,started=0;
  unsigned quiet=0,accepted=0;
  HistoryJson records=HistoryJson::array(),last=HistoryJson::object(),previousROI=HistoryJson::object();
  bool stopped=false;
  std::chrono::steady_clock::time_point clockStart=std::chrono::steady_clock::now();
 public:
- explicit ConvergenceMonitor(ConvergenceSettings s):settings(s){s.Validate();}
+ explicit ConvergenceMonitor(ConvergenceSettings s):settings(s){s.Validate();if(s.enabled&&std::find(s.rules.begin(),s.rules.end(),"objective")!=s.rules.end()){itkWindow=itk::Function::WindowConvergenceMonitoringFunction<double>::New();itkWindow->SetWindowSize(s.window);}}
  void Initialize(const std::vector<PhysicalPoint> & points){previous=points;}
  bool Observe(const std::vector<PhysicalPoint> & points,double value,unsigned iteration,const HistoryJson & diagnostics=HistoryJson::object(),double gradient=NAN,double seconds=NAN,const HistoryJson & roi=HistoryJson::object()){
   if(points.size()!=previous.size()||points.empty())throw std::invalid_argument("convergence probes changed within a level");
@@ -60,6 +62,12 @@ public:
   for(const auto & s:samples){objectiveKnown=objectiveKnown&&std::isfinite(s.value);low=std::min(low,s.value);high=std::max(high,s.value);mean+=s.value/samples.size();}
   for(const auto & s:samples)variance+=(s.value-mean)*(s.value-mean)/samples.size();
   const double scale=std::max(1.,std::abs(mean));
+  double itkSlope=NAN,totalMagnitude=0;for(const auto & s:samples)totalMagnitude+=std::abs(s.value);
+  if(itkWindow&&objectiveKnown&&std::isfinite(totalMagnitude)){
+    itkWindow->ClearEnergyValues();
+    if(totalMagnitude>0){for(const auto & s:samples)itkWindow->AddEnergyValue(s.value);itkSlope=itkWindow->GetConvergenceValue();}else itkSlope=0;
+  }
+  last["itk_normalized_window_slope"]=std::isfinite(itkSlope)?HistoryJson(itkSlope):HistoryJson(nullptr);
   last["objective_relative_range"]=objectiveKnown?HistoryJson((high-low)/scale):HistoryJson(nullptr);
   last["objective_relative_variance"]=objectiveKnown?HistoryJson(variance/(scale*scale)):HistoryJson(nullptr);
   bool roiKnown=!roi.empty()&&!previousROI.empty(),roiQuiet=roiKnown;

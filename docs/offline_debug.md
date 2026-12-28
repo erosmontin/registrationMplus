@@ -121,7 +121,26 @@ boundary records sharing those files. One final file per direction is reserved.
 When a count/byte budget cannot preserve a new state, its event explicitly says
 `replayable:false`; playback skips it with a warning, never substitutes the final
 map. Increase budgets before a future run when a complete history is essential.
-Artifact bytes exclude the JSON manifest and filesystem allocation overhead.
+The current writer reserves one quarter of `maximum_bytes` for bounded JSON
+metadata and the remainder for artifacts. Atomic manifest replacement may
+transiently add one manifest block; filesystem allocation overhead is external.
+Optional metadata records drop before essential ones, with truncation counts;
+required loss marks incomplete. See [current contracts](v21_completion.md).
+
+Optional `asynchronous: true` uses one bounded native-state writer, with
+`maximum_queued_frames` (default 16) and `maximum_queued_bytes` (default 33554432).
+It remains opt-in. Selection precedes owned capture, final directional records
+reserve capacity, and flush/join completes before registration returns. No runtime
+image renderer or GPU job is launched. Queue peaks, gaps, capture/writer/drain time
+and incompleteness are reported. Mplus ITK/HDF5 transform I/O is serialized.
+
+Standalone `mplus-debug` always adds offline `parameter_analysis.json`,
+`trajectory.csv` and `trajectory.svg`; `--coefficient-heatmaps` adds optional
+native lattice maps. SVF velocity and physical displacement remain distinct;
+coefficient changes compare only compatible lattices. Common original-domain
+physical probes span stages. Actual saved times and missing/gapped observations
+remain explicit. Cached convergence/metric/weight diagnostics are retained; no
+new objective or gradient evaluations are performed.
 Recorder active timing excludes manifest flushing; on/off registration wall
 time captures total recorder overhead. Source-volume copies occur only at setup.
 

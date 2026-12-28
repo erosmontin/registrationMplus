@@ -114,9 +114,10 @@ SymmetricResult<TImage> RegisterSymmetric(const TImage * fixed,const TImage * mo
     for(unsigned int i=0;i<n;++i)
     { const auto & settings=i<nf ? sf.bspline:sb.bspline;select[i]=settings.bound;lower[i]=settings.lowerBound;upper[i]=settings.upperBound; }
     optimizer->SetBounds(select,lower,upper);optimizer->SetInitialPosition(parameters);
+    BSplineTransform::Pointer historyForward,historyBackward;if(forwardDebug)historyForward=f->Clone();if(backwardDebug)historyBackward=b->Clone();
     const auto snapshot=[&](const auto & p,double v,unsigned i,const std::string & event){
-      if(forwardDebug){auto t=f->Clone();typename BSplineTransform::ParametersType x(nf);for(unsigned k=0;k<nf;++k)x[k]=p[k];t->SetParameters(x);auto metadata=HistoryStageMetadata(sf);metadata["backend"]=cost->forwardMetric->GetExecutionDescription();HistoryMetricMetadata(cost->forwardMetric.GetPointer(),x,metadata);forwardDebug(t,sf.name,level,i,v,event,metadata);}
-      if(backwardDebug){auto t=b->Clone();typename BSplineTransform::ParametersType x(nb);for(unsigned k=0;k<nb;++k)x[k]=p[nf+k];t->SetParameters(x);auto metadata=HistoryStageMetadata(sb);metadata["backend"]=cost->backwardMetric->GetExecutionDescription();HistoryMetricMetadata(cost->backwardMetric.GetPointer(),x,metadata);backwardDebug(t,sb.name,level,i,v,event,metadata);}
+      if(forwardDebug){auto t=historyForward;typename BSplineTransform::ParametersType x(nf);for(unsigned k=0;k<nf;++k)x[k]=p[k];t->SetParametersByValue(x);auto metadata=HistoryStageMetadata(sf);metadata["backend"]=cost->forwardMetric->GetExecutionDescription();HistoryMetricMetadata(cost->forwardMetric.GetPointer(),x,metadata);forwardDebug(t,sf.name,level,i,v,event,metadata);}
+      if(backwardDebug){auto t=historyBackward;typename BSplineTransform::ParametersType x(nb);for(unsigned k=0;k<nb;++k)x[k]=p[nf+k];t->SetParametersByValue(x);auto metadata=HistoryStageMetadata(sb);metadata["backend"]=cost->backwardMetric->GetExecutionDescription();HistoryMetricMetadata(cost->backwardMetric.GetPointer(),x,metadata);backwardDebug(t,sb.name,level,i,v,event,metadata);}
     };
     AcceptedDebugObserver::Pointer observer;if(forwardDebug||backwardDebug){observer=AcceptedDebugObserver::New();snapshot(parameters,NAN,0,"level");observer->callback=[&](const auto & p,double v,unsigned i){snapshot(p,v,i,"iteration");};optimizer->AddObserver(itk::IterationEvent(),observer);}
     const auto start=std::chrono::steady_clock::now();optimizer->StartOptimization();

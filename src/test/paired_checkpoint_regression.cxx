@@ -5,8 +5,13 @@
 void Require(bool ok,const char * message){if(!ok)throw std::runtime_error(message);}
 
 int main(){try{
+  Require(mplus::InsufficientMetricSupport("Too many samples map outside moving image buffer: 0 / 20"),"known ITK overlap failure not classified");
+  Require(!mplus::InsufficientMetricSupport("unexpected allocation or implementation error"),"unexpected error misclassified as overlap");
   auto image=flow_phantom::Image(true);
   auto stage=mplus::DefaultStage(mplus::TransformKind::BSpline);
+  mplus::RetrySettings invalidStep;invalidStep.stepScale=.5;bool noStep=false;
+  try{mplus::RetryStage(stage,invalidStep);}catch(const std::invalid_argument &){noStep=true;}Require(noStep,"LBFGSB retry silently ignored a step multiplier");
+  invalidStep.optimizer="rsgd";Require(mplus::RetryStage(stage,invalidStep).bspline.maximumStep==stage.bspline.maximumStep*.5,"RSGD retry step not applied");
   stage.metric.mi={0,0,0};stage.metric.mse={1,1,1};stage.metric.threads=1;
   stage.levels={{1,0}};stage.bspline.gridSpacingMM=30;
   stage.bspline.geometry=mplus::BSplineGridGeometry::ExactSpacing;stage.bspline.borderKnots=1;

@@ -184,6 +184,8 @@ inline Stage RetryStage(const Stage & original,const RetrySettings & retry)
     if(found&&!nonlinear&&stage.linear.type!=LinearOptimizer::RSGD)stage.linear.scales=ParameterScales::PhysicalShift;
     if(!found)throw std::invalid_argument("retry optimizer must be an existing supported rsgd/lbfgs/conjugate_gradient linear or lbfgsb/lbfgs/rsgd nonrigid adapter");
   }
+  if(retry.stepScale!=1&&((nonlinear&&stage.bspline.type==NonrigidOptimizer::LBFGSB)||(!nonlinear&&stage.linear.type!=LinearOptimizer::RSGD&&stage.linear.type!=LinearOptimizer::LBFGS&&stage.linear.type!=LinearOptimizer::GradientDescent&&stage.linear.type!=LinearOptimizer::VersorRigid)))
+    throw std::invalid_argument("retry step_scale requires an optimizer exposing that physical step/learning-rate control; LBFGSB bounds are not a step length");
   return stage;
 }
 
@@ -513,9 +515,10 @@ private:
     std::map<short,TissueQualityCriteria> observedTissues;for(short id:stage.convergence.roiLabels)observedTissues[id]={};
     if(stage.convergence.earlyStop&&std::find(stage.convergence.rules.begin(),stage.convergence.rules.end(),"roi")!=stage.convergence.rules.end()&&(!m_FixedLabels||!m_MovingLabels))throw std::invalid_argument("ROI stopping requires paired label images");
     double roiSeconds=0;unsigned roiObservations=0;
+    TransformType::Pointer historyScratch;if(m_DebugObserver)historyScratch=transform->Clone();
     const auto snapshot=[&](const auto & parameters,double value,unsigned iteration,const std::string & event){
       if(!m_DebugObserver)return;
-      auto part=transform->Clone();part->SetParameters(parameters);TransformType::Pointer total=part;
+      auto part=historyScratch;part->SetParametersByValue(parameters);TransformType::Pointer total=part;
       if(stage.kind==TransformKind::BSpline){auto upstream=Upstream(result,true);if(upstream->GetNumberOfTransforms())total=Compose(upstream,part);}
       auto metadata=HistoryStageMetadata(stage);metadata["backend"]=event=="level"?"not initialized":metric->GetExecutionDescription();metadata["iteration_observation"]=event=="iteration"?"accepted native iteration":"boundary; not an accepted iteration";HistoryMetricMetadata(metric.GetPointer(),parameters,metadata);if(stage.convergence.enabled&&!monitor.Last().empty())metadata["convergence"]=monitor.Last();m_DebugObserver(total,stage.name,levelIndex,iteration,value,event,metadata);
     };

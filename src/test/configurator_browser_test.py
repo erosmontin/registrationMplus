@@ -161,6 +161,11 @@ class BrowserWorkflow(unittest.TestCase):
           check(config.stages.length===3,'initial stages');
           change('[data-global="registration.debug.enabled"]','true');
           check(config.registration.debug.enabled && config.registration.debug.directory==='registration_history','history enabling');
+          check(document.querySelector('[data-global="registration.debug.asynchronous"]').tagName==='SELECT','async is not a select');
+          check(document.querySelector('[data-global="registration.debug.maximum_queued_frames"]').value==='16','queue frame default absent');
+          check(document.querySelector('[data-global="registration.debug.maximum_queued_bytes"]').value==='33554432','queue byte default absent');
+          change('[data-global="registration.debug.asynchronous"]','true');
+          change('[data-render-option="coefficientHeatmaps"]','true');
           config.inputs.fixed="/tmp/fixed's image.nii"; config.inputs.moving='/tmp/moving image.nii';
           config.inputs.fixed_labels='/tmp/fixed_roi.nii';config.inputs.moving_labels='/tmp/moving_roi.nii';
           config.registration.debug.directory="/tmp/history's folder";render();
@@ -187,6 +192,7 @@ class BrowserWorkflow(unittest.TestCase):
         self.assertEqual(args[args.index('--slice-index')+1], '12')
         self.assertEqual(args[args.index('--window')+1:args.index('--window')+3], ['-5','125'])
         self.assertIn('--roi-contours', args)
+        self.assertIn('--coefficient-heatmaps', args)
         self.assertIn("history''s folder", result['ps'])
         self.assertTrue(result['ps'].startswith("& 'C:\\tools'' directory\\mplus-debug.exe'"))
         self.assertEqual(shlex.split(gif)[-1], "/tmp/frames's folder/forward.gif")

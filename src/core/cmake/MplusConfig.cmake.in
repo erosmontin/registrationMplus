@@ -1,6 +1,7 @@
 @PACKAGE_INIT@
 include(CMakeFindDependencyMacro)
 find_dependency(ITK 5.4.8)
+find_dependency(Threads)
 if(@MPLUS_ENABLE_CUDA@)
   find_dependency(CUDAToolkit)
 endif()

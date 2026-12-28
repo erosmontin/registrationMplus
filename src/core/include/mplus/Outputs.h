@@ -16,6 +16,7 @@
 #include "itkTransformToDisplacementFieldFilter.h"
 
 #include <stdexcept>
+#include <mutex>
 #include <string>
 
 namespace mplus
@@ -83,8 +84,10 @@ inline DisplacementFieldType::Pointer DisplacementField(const TransformType * tr
 }
 
 // Writes any ITK transform, including composites, in ITK text (.tfm/.txt) or HDF5 (.h5) format.
+inline std::recursive_mutex & TransformIOMutex(){static std::recursive_mutex mutex;return mutex;}
 inline void WriteTransform(const std::string & path, const TransformType * transform)
 {
+  std::lock_guard<std::recursive_mutex> lock(TransformIOMutex());
   if (!transform)
     throw std::invalid_argument("WriteTransform: null transform");
   auto writer = itk::TransformFileWriterTemplate<double>::New();
@@ -97,6 +100,7 @@ inline void WriteTransform(const std::string & path, const TransformType * trans
 // file order (ITK applies the last added first).
 inline TransformType::Pointer ReadTransform(const std::string & path)
 {
+  std::lock_guard<std::recursive_mutex> lock(TransformIOMutex());
   itk::TransformFactoryBase::RegisterDefaultTransforms();
   auto reader = itk::TransformFileReaderTemplate<double>::New();
   reader->SetFileName(path);

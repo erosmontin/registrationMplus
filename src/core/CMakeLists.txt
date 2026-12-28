@@ -6,7 +6,8 @@ target_include_directories(mplus_core INTERFACE
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party>
   $<INSTALL_INTERFACE:include>
   $<INSTALL_INTERFACE:include/mplus/third_party>)
-target_link_libraries(mplus_core INTERFACE mplus_metrics)
+find_package(Threads REQUIRED)
+target_link_libraries(mplus_core INTERFACE mplus_metrics Threads::Threads)
 set_target_properties(mplus_metrics PROPERTIES EXPORT_NAME metrics)
 set_target_properties(mplus_core PROPERTIES EXPORT_NAME core)
 

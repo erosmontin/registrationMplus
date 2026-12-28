@@ -134,11 +134,13 @@ struct FlowArtifacts
 {
   TransformType::Pointer forward,inverse;
   DoubleField::Pointer velocity;
+  TransformType::Pointer nativeHistory;
+  HistoryJson historyMetadata;
   TopologyReport forwardTopology,inverseTopology;
   ConsistencyReport roundTrip;
 };
 template<class TImage>
-FlowArtifacts FinishFlow(FlowDirection<TImage> & direction,const itk::ImageBase<3> * inverseDomain,const TransformType * inverseUpstream=nullptr)
+FlowArtifacts FinishFlow(FlowDirection<TImage> & direction,const itk::ImageBase<3> * inverseDomain,const TransformType * inverseUpstream=nullptr,bool captureHistory=false)
 {
   FlowArtifacts out;const auto & grid=direction.velocity.grid;
   out.forwardTopology=CheckTopology(direction.transform,direction.reference,direction.stage.svf.minimumJacobian);
@@ -157,6 +159,11 @@ FlowArtifacts FinishFlow(FlowDirection<TImage> & direction,const itk::ImageBase<
   const auto f=RoundTrip(out.forward,out.inverse,direction.reference),b=RoundTrip(out.inverse,out.forward,inverseDomain);
   if(f.statistics.invalid || b.statistics.invalid || f.statistics.maximum>direction.stage.svf.inverseToleranceMM || b.statistics.maximum>direction.stage.svf.inverseToleranceMM)
     throw std::runtime_error("SVF rejected: round-trip exceeds inverse_tolerance_mm or field coverage; increase padding/integration resolution explicitly");
+  if(captureHistory){
+    auto spline=BSplineTransform::New();spline->SetFixedParameters(direction.velocity.spline->GetFixedParameters());spline->SetParametersByValue(direction.velocity.spline->GetParameters());
+    out.nativeHistory=direction.transform->upstream?Compose(direction.transform->upstream,spline):Compose(identity,spline);
+    out.historyMetadata={{"representation","svf_velocity"},{"svf_grid",HistoryGeometry(grid.geometry)},{"squaring_steps",direction.stage.svf.squaringSteps}};
+  }
   out.roundTrip.fixedRMSMM=f.statistics.rms;out.roundTrip.fixedMaxMM=f.statistics.maximum;out.roundTrip.fixedSamples=f.statistics.valid;
   out.roundTrip.movingRMSMM=b.statistics.rms;out.roundTrip.movingMaxMM=b.statistics.maximum;out.roundTrip.movingSamples=b.statistics.valid;return out;
 }
@@ -190,8 +197,9 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
     itk::LBFGSBOptimizer::BoundSelectionType select(n);itk::LBFGSBOptimizer::BoundValueType lower(n),upper(n);
     for(unsigned int i=0;i<n;++i){const auto & s=i<nf?sf.bspline:sb->bspline;select[i]=s.bound;lower[i]=s.lowerBound;upper[i]=s.upperBound;}
     optimizer->SetBounds(select,lower,upper);optimizer->SetInitialPosition(p);
+    BSplineTransform::Pointer historyForward,historyBackward;if(forwardDebug)historyForward=f.velocity.spline->Clone();if(backwardDebug&&sb)historyBackward=b.velocity.spline->Clone();
     const auto snapshot=[&](const auto & position,double value,unsigned iteration,const std::string & event){
-      auto emit=[&](auto & direction,const DebugObserver & debug,unsigned offset){if(!debug)return;FieldParameters coefficients(direction.velocity.spline->GetNumberOfParameters());for(unsigned j=0;j<coefficients.Size();++j)coefficients[j]=position[offset+j];auto spline=direction.velocity.spline->Clone();spline->SetParameters(coefficients);TransformType::Pointer t=spline;if(direction.transform->upstream)t=Compose(direction.transform->upstream,spline);auto metadata=HistoryStageMetadata(direction.stage);metadata["representation"]="svf_velocity";metadata["svf_grid"]=HistoryGeometry(direction.velocity.grid.geometry);metadata["squaring_steps"]=direction.stage.svf.squaringSteps;metadata["backend"]=direction.metric->GetExecutionDescription()+"; CPU SVF integration";metadata["motion_trigger"]="not evaluated for velocity checkpoints; cadence/time/boundary triggers remain";debug(t,direction.stage.name,level,iteration,value,event,metadata);};
+      auto emit=[&](auto & direction,const DebugObserver & debug,unsigned offset){if(!debug)return;FieldParameters coefficients(direction.velocity.spline->GetNumberOfParameters());for(unsigned j=0;j<coefficients.Size();++j)coefficients[j]=position[offset+j];auto spline=offset?historyBackward:historyForward;spline->SetParametersByValue(coefficients);TransformType::Pointer t=spline;if(direction.transform->upstream)t=Compose(direction.transform->upstream,spline);auto metadata=HistoryStageMetadata(direction.stage);metadata["representation"]="svf_velocity";metadata["svf_grid"]=HistoryGeometry(direction.velocity.grid.geometry);metadata["squaring_steps"]=direction.stage.svf.squaringSteps;metadata["backend"]=direction.metric->GetExecutionDescription()+"; CPU SVF integration";metadata["motion_trigger"]="not evaluated for velocity checkpoints; cadence/time/boundary triggers remain";debug(t,direction.stage.name,level,iteration,value,event,metadata);};
       emit(f,forwardDebug,0);if(sb)emit(b,backwardDebug,nf);
     };
     AcceptedDebugObserver::Pointer observer;if(forwardDebug||backwardDebug){observer=AcceptedDebugObserver::New();if(level==0)snapshot(p,NAN,0,"stage_start");snapshot(p,NAN,0,"level");observer->callback=[&](const auto & p,double v,unsigned i){snapshot(p,v,i,"iteration");};optimizer->AddObserver(itk::IterationEvent(),observer);}
@@ -204,7 +212,7 @@ FlowRunResult<TImage> RegisterFlow(const TImage * fixed,const TImage * moving,co
     // level as a successful diffeomorphic optimization.
     CheckTopology(f.transform,fixed,sf.svf.minimumJacobian);if(sb)CheckTopology(b.transform,moving,sb->svf.minimumJacobian);
   }
-  out.forwardFlow=FinishFlow(f,moving,inverseUpstream);out.forward.transform=dynamic_cast<itk::CompositeTransform<double,3> *>(out.forwardFlow.forward.GetPointer());
-  if(sb){out.backwardFlow=FinishFlow(b,fixed,upstream);out.backward.transform=dynamic_cast<itk::CompositeTransform<double,3> *>(out.backwardFlow.forward.GetPointer());}return out;
+  out.forwardFlow=FinishFlow(f,moving,inverseUpstream,bool(forwardDebug));out.forward.transform=dynamic_cast<itk::CompositeTransform<double,3> *>(out.forwardFlow.forward.GetPointer());
+  if(sb){out.backwardFlow=FinishFlow(b,fixed,upstream,bool(backwardDebug));out.backward.transform=dynamic_cast<itk::CompositeTransform<double,3> *>(out.backwardFlow.forward.GetPointer());}return out;
 }
 } // namespace mplus
