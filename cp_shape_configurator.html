@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control / patient bone shape modelling</title>
+<style>body{font:16px system-ui;color:#18364b;background:#f0f5f8;max-width:1150px;margin:35px auto;padding:0 22px}p{line-height:1.6}section{background:white;border:1px solid #d0dfe8;border-radius:12px;padding:24px;margin:22px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}label{display:block;font-weight:650;margin-bottom:8px}input,select,textarea{box-sizing:border-box;width:100%;font:inherit;padding:10px;border:1px solid #a7bdca;border-radius:6px;background:white}small{display:block;margin-top:7px;color:#536c7b;line-height:1.5}textarea{font:13px ui-monospace,monospace;min-height:130px}.notice{background:#fff0d0;padding:16px;border-left:4px solid #d5a331}a{color:#075e7b}button{font:inherit;padding:12px 18px;border:0;border-radius:7px;background:#075e7b;color:white;cursor:pointer}#status{white-space:pre-wrap;color:#90451c}pre{white-space:pre-wrap}footer{padding:20px 0 45px}</style>
+</head><body>
+<a href="mplus_configurator.html">← Registration configurator</a>
+<h1>Bone shape: controls and patients</h1>
+<p>Separate femur and acetabulum models, for each side. Original bone ROIs → rigid alignment → signed-distance shape modes → participant-level C/P comparison.</p>
+<p class="notice">Research association analysis. Whether the groups can be distinguished must be tested. Review C/P labels, person IDs, atlas independence and segmentation quality. The model retains size and does not adjust for age, sex or scanner. This page generates commands and does not fit models.</p>
+<section><h2>1 · Study inputs</h2><div id="inputs" class="grid"></div></section>
+<section><h2>2 · Shape region and rigid alignment</h2><p>No nonrigid normalization is used. Each bone is aligned independently. The model describes a near-joint patch, rather than the whole femur or pelvis. Insufficient field of view is excluded without imputation.</p><div id="geometry" class="grid"></div></section>
+<section><h2>3 · Statistical evaluation</h2><p>PCA and score scaling are trained inside each fold. Fixed classifier settings are evaluated with participant-level held-out predictions, label permutations and a volume-only baseline. Reported tests share Holm correction.</p><div id="statistics" class="grid"></div></section>
+<section><h2>4 · Owner execution</h2><p>The prepared manifest records the actual Python packages and machine. Prepare and execute in Linux or WSL. PowerShell commands call the Linux Python through WSL; enter paths as seen inside WSL. Frozen absolute paths are not portable between machines.</p><div id="execution" class="grid"></div><p id="status" role="status"></p><h3>Linux / WSL preparation</h3><textarea id="linux" readonly></textarea><h3>PowerShell preparation through WSL</h3><textarea id="windows" readonly></textarea><h3>Run / resume the prepared study on Linux or WSL</h3><textarea id="owner" readonly></textarea><button id="copy">Copy Linux preparation</button><h3>Python API</h3><pre>from cp_shape_model import evaluate_cp, predict_cp
+# One row per person, one anatomy/side; y: C=0, P=1.
+# X contains native ROI distance fields in the frozen reference frame.
+report, fitted = evaluate_cp(X, y, person_ids, joint_patch_volumes_mm3)
+# Later inference with the full-cohort fit is not held-out validation:
+p_class_score = predict_cp("models/L_femur/model.npz", new_features)</pre></section>
+<footer><a href="docs/cp_shape_modelling.md">Methods, defaults and limitations</a> · Registration results are preserved. Mean/mode shape patches, NIfTI fields, participant predictions and reports appear after owner execution.</footer>
+<script>
+'use strict';
+const descriptors=[
+ ['inputs','dataRoot','C/P data directory','/data/MYDATA/fulldixon-images','C-<id> or P<id>-<session> folders. Use original ROIs, not atlas-propagated segmentations.'],
+ ['inputs','roiRelative','Original ROI path within session','data/roi.nii.gz','Label contract: 1 acetabulum, 2 femur. Bilateral LPS midpoint splitting assumes both hips are covered.'],
+ ['inputs','atlasL','Left reference ROI','/data/MYDATA/CARTILAGE_HIP/images/segmentations/parts/combinedL.nii.gz','Reference labels: 4 acetabulum, 2 femur. Verify reference independence from held-out participants.'],
+ ['inputs','atlasR','Right reference ROI','/data/MYDATA/CARTILAGE_HIP/images/segmentations/parts/combinedR.nii.gz','Sides are modelled separately; they are not automatically mirrored or pooled.'],
+ ['inputs','metadata','Reviewed participant CSV (optional)','','Columns: subject, person_id, group C/P, selected true/false. One selected session per person. Default selects the lowest numerical suffix per P-prefix; verify this identity assumption.'],
+ ['inputs','identityConfirmed','P-prefix identity mapping confirmed','no','Confirm only when P08-1 and P08-2 are repeated scans of the same person.',['no','yes']],
+ ['inputs','bones','Bone models','both','Separate models; joint arrangement is not a feature.',['both','femur','acetabulum']],
+ ['inputs','sides','Sides','both','Each side has its own reference and model.',['both','L','R']],
+ ['geometry','spacingMm','Distance-field spacing (mm)',2,'Smaller values increase computation; they cannot recover missing segmentation detail.','number'],
+ ['geometry','jointRadiusMm','Joint-region radius (mm)',25,'Fixed near-joint sphere centred from nearest paired bone boundaries; limits field-of-view differences.','number'],
+ ['geometry','distanceBandMm','Clipped distance band (mm)',6,'Feature positions are within this distance of the reference surface. Must be positive and smaller than the radius.','number'],
+ ['geometry','points','Maximum ICP surface points',2000,'Deterministic samples per bone, range 32–10000. More points cost more time.','number'],
+ ['geometry','icpIterations','Maximum rigid ICP iterations',50,'VTK rigid-body ICP, range 1–200. Preserves size; may reach a local optimum.','number'],
+ ['geometry','maximumRmsMm','Maximum surface RMS (mm)',5,'Exclude alignment above this symmetric RMS. Do not tune QC thresholds for a higher AUC.','number'],
+ ['geometry','maximumHd95Mm','Maximum surface HD95 (mm)',10,'Exclude large 95th-percentile boundary mismatch. Inspect exclusions by C/P group.','number'],
+ ['geometry','maximumRotationDegrees','Maximum correction rotation (degrees)',45,'Reject a larger rotation relative to physical LPS axes; reflections/scaling are disallowed.','number'],
+ ['statistics','components','Maximum PCA components',5,'Also capped by training sample count. Prespecify; choosing from held-out AUC requires nested validation.','number'],
+ ['statistics','folds','Requested validation folds',5,'Reduced to the minority-class count when necessary; one selected session per person.',[2,3,4,5,6,7,8,9,10]],
+ ['statistics','permutations','Label permutations',199,'Smallest unadjusted p with 199 permutations is 0.005. Zero skips testing; more costs more time.','number'],
+ ['statistics','bootstraps','Participant bootstrap samples',1000,'Intervals condition on held-out predictions; no full-refit uncertainty. Zero omits intervals.','number'],
+ ['statistics','seed','Random seed',42,'Prespecified seed for folds, PCA, permutations and bootstrap draws.','number'],
+ ['execution','output','New study directory','runs/cp_bone_shape_v1','Must be new. Sources, atlas, selection and options are frozen; completed results resume after fingerprint checks.'],
+ ['execution','workerSeconds','Seconds per participant extraction',240,'Sequential process-tree deadline; one computational thread.','number'],
+ ['execution','analysisSeconds','Seconds for statistical analysis',1800,'Shared deadline across all models, permutations, exports and plots.','number'],
+ ['execution','pythonLinux','Linux / WSL Python','/data/softwares/installations/miniconda/envs/able/bin/python','Needs NumPy, SciPy, SimpleITK, scikit-learn, scikit-image, Matplotlib, VTK and threadpoolctl.'],
+ ['execution','scriptLinux','Linux / WSL script','/data/PROJECTS/registrationSuite/run_cp_shape_model.py','Prepare once, then execute the copied run.py.'],
+ ['execution','wslExe','WSL executable from PowerShell','wsl.exe','Uses the default WSL distribution. Install the required packages there and use Linux paths visible to that distribution.']
+];
+const state=Object.fromEntries(descriptors.map(x=>[x[1],x[3]]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+for(const [section,key,label,value,help,type] of descriptors){
+ const control=Array.isArray(type)?`<select id="${key}">${type.map(v=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(v)}</option>`).join('')}</select>`:`<input id="${key}" type="${type==='number'?'number':'text'}" ${type==='number'?'step="any"':''} value="${esc(value)}">`;
+ document.getElementById(section).insertAdjacentHTML('beforeend',`<div><label for="${key}">${esc(label)}</label>${control}<small>${esc(help)} Default: ${esc(value===''?'empty':value)}.</small></div>`);
+ document.getElementById(key).addEventListener('input',()=>{state[key]=type==='number'?Number(document.getElementById(key).value):document.getElementById(key).value;render()});
+}
+const q=s=>"'"+String(s).split("'").join("'\"'\"'")+"'", ps=s=>"'"+String(s).replaceAll("'","''")+"'";
+function render(){
+ const flags=[['dataRoot','--data-root'],['roiRelative','--roi-relative'],['atlasL','--atlas-l'],['atlasR','--atlas-r'],['output','--out'],['metadata','--metadata'],['spacingMm','--spacing-mm'],['jointRadiusMm','--joint-radius-mm'],['distanceBandMm','--distance-band-mm'],['points','--points'],['icpIterations','--icp-iterations'],['maximumRmsMm','--maximum-rms-mm'],['maximumHd95Mm','--maximum-hd95-mm'],['maximumRotationDegrees','--maximum-rotation-degrees'],['components','--components'],['folds','--folds'],['permutations','--permutations'],['bootstraps','--bootstraps'],['seed','--seed'],['workerSeconds','--worker-seconds'],['analysisSeconds','--analysis-seconds']];
+ const args=flags.flatMap(([k,f])=>state[k]===''?[]:[f,String(state[k])]);
+ if(state.identityConfirmed==='yes')args.push('--identity-confirmed');
+ args.push('--bones',...(state.bones==='both'?['femur','acetabulum']:[state.bones]),'--sides',...(state.sides==='both'?['L','R']:[state.sides]));
+ document.getElementById('linux').value=[state.pythonLinux,state.scriptLinux,...args].map(q).join(' ');
+ document.getElementById('windows').value='& '+[state.wslExe,'--exec',state.pythonLinux,state.scriptLinux,...args].map(ps).join(' ');
+ document.getElementById('owner').value=[state.pythonLinux,state.output.replace(/[\\/]$/,'')+'/run.py','--execute'].map(q).join(' ');
+ const valid=state.spacingMm>0&&state.jointRadiusMm>=state.spacingMm&&state.distanceBandMm>0&&state.distanceBandMm<state.jointRadiusMm;
+ document.getElementById('status').textContent=valid?'Preparation only. Review participant identity and selection. To change them, pass a separate metadata CSV and prepare a new study.':'Need 0 < spacing <= radius and 0 < band < radius. Python validates all remaining bounds.';
+}
+document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('linux').value)}catch(e){document.getElementById('status').textContent='Clipboard unavailable; select and copy the command.'}};
+render();
+</script></body></html>

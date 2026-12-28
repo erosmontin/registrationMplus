@@ -1,5 +1,21 @@
 # Mplus v2.1 development roadmap
 
+### C/P statistical bone shape study / owner preparation — 2026-12-27
+
+Owner requested femur and acetabulum models separately and confirmed P-prefix
+repeated-person IDs. Added a separate research analysis tool: native ROI rigid
+alignment, near-joint clipped-SDF PCA, training-fold classification, participant
+permutation/conditional bootstrap, volume baseline and Holm correction. Separate
+L/R models and one prespecified scan per person prevent treating repeats/paired
+hips as independent rows. HTML/Python helpers, mean/mode patches, field contrasts
+and a provenance-checked owner runner are included. Synthetic geometry/statistics/
+artifact/identity checks pass; real C/P data have not been fitted. Prepared study
+`runs/cp_bone_shape_v1`: 54 selected people (10 C, 44 P), 11 other sessions omitted.
+Covariates are not adjusted, atlas independence needs review, and no predictive
+or clinical separation is claimed. This cohort research tool does not change
+registration/native code or complete a v2.1 release gate. See
+`docs/cp_shape_modelling.md`; preserve all prior frozen studies and results.
+
 ### ROI-surface stage candidate / focused geometry pass — 2026-12-27
 
 Added explicit `method: roi_surface` B-spline provider: per-label rigid surface

@@ -1,5 +1,10 @@
 # Mplus registration configurator
 
+For the separate C/P research analysis, open
+[the bone shape command builder](../cp_shape_configurator.html). It produces
+frozen study commands and Python API examples; shape-study options do not enter
+native registration JSON. See [methods and validation](cp_shape_modelling.md).
+
 An optional **ROI surface alignment → B-spline** stage now has a dedicated
 editor, physical units, actual defaults and an explicit missing-ROI policy.
 It requires a rebuilt native engine and matching Python extension; optimized

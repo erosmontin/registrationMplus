@@ -1,5 +1,20 @@
 # Mplus v2.1 development instructions
 
+### C/P bone shape modelling prepared — 2026-12-27
+
+Owner chose separate femur/acetabulum models and confirmed P08-1/P08-2 are one
+person's repeated scans. `run_cp_shape_model.py` prepares a frozen research study
+from original C/P ROIs; no nonrigid normalization. One lowest-index scan/person,
+separate sides, rigid ICP and implicit SDF PCA; training-fold learned transforms,
+fixed classifier, volume baseline, participant permutation/bootstrap and Holm.
+UI/Python/config reports and mean/mode fields/patches are implemented. Focused
+synthetic and browser checks pass; real data remain unfit. Owner handoff:
+`runs/cp_bone_shape_v1/run.py --execute` under able Python (54 people:10 C/44 P).
+Do not launch/poll it or claim clinical separation; covariates unadjusted and
+reference independence remains a review item. Keep registration batches/native
+sources and the unrelated untracked Oxford scripts untouched. Follow
+`docs/cp_shape_modelling.md` for evidence and source/input/artifact safeguards.
+
 ### Optional ROI surface stage implemented / owner integration pending — 2026-12-27
 
 Owner authorized ROI-surface alignment as an explicit stage. `method: roi_surface`

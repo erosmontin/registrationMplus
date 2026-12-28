@@ -49,6 +49,27 @@ def browser_run(page, script):
 
 @unittest.skipUnless(CHROME, 'Chromium-compatible browser is unavailable')
 class BrowserWorkflow(unittest.TestCase):
+    def test_cp_shape_command_builder_defaults_and_shell_quoting(self):
+        result = browser_run(ROOT/'cp_shape_configurator.html', r'''
+          const check=(x,msg)=>{if(!x)throw Error(msg)};
+          check(document.querySelector('#bones').tagName==='SELECT','bones is not a select');
+          check(document.querySelector('#folds').tagName==='SELECT','folds is not a select');
+          check(document.querySelector('#distanceBandMm').value==='6','distance band default');
+          check(document.querySelector('#components').value==='5','PCA default');
+          const identity=document.querySelector('#identityConfirmed');identity.value='yes';identity.dispatchEvent(new Event('input',{bubbles:true}));
+          check(document.querySelector('#linux').value.includes('--identity-confirmed'),'identity confirmation absent');
+          const out=document.querySelector('#output');out.value="runs/shape's comparison";out.dispatchEvent(new Event('input',{bubbles:true}));
+          let bones=document.querySelector('#bones');bones.value='acetabulum';bones.dispatchEvent(new Event('input',{bubbles:true}));
+          check(!document.querySelector('#linux').value.includes('--execute'),'preparation executes unexpectedly');
+          check(document.querySelector('#owner').value.includes('--execute'),'owner command absent');
+          check(document.querySelector('#windows').value.startsWith("& 'wsl.exe' '--exec'"),'PowerShell WSL invocation absent');
+          return {linux:document.querySelector('#linux').value,windows:document.querySelector('#windows').value};
+        ''')
+        command = shlex.split(result['linux'])
+        self.assertEqual(command[command.index('--out')+1], "runs/shape's comparison")
+        self.assertEqual(command[command.index('--bones')+1:command.index('--sides')], ['acetabulum'])
+        self.assertIn("shape''s comparison", result['windows'])
+
     def test_roi_surface_stage_controls_and_handoff_configuration(self):
         result = browser_run(ROOT/'mplus_configurator.html', r'''
           const check=(x,msg)=>{if(!x)throw Error(msg)};
