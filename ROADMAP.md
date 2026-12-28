@@ -59,6 +59,31 @@ ROI-derived B-spline initializer below is required to finish this release.
   Prepare matching isolated CPU/GPU installations before changing the user's
   default environment; package/source import checks must identify actual artifacts.
 
+#### ITK-first, ITK6-aware reuse rule (applies throughout R1–R5)
+
+Before implementing a pending mathematical primitive or provider, do one focused
+read-only check of the current Mplus implementation, installed ITK 5.4.8 headers,
+ITK 6 documentation/source and relevant maintained remote modules/toolboxes.
+Reuse existing compatible algorithms and prefer thin adapters/native components;
+check physical coordinates, value/derivative conventions, transformation model,
+licenses, dependencies and memory/performance impact. Record a concise decision
+with class/module/version and reuse-or-not reason alongside the implementation.
+Do not repeat a broad upstream audit for every change, rewrite accepted code
+because an alternative exists, install/downgrade dependencies or migrate ITK
+mid-release. Keep ITK 5.4.8/C++17 as the v2.1 target; isolate version-specific
+interfaces behind the shared native Mplus API and avoid new deprecated APIs when
+practical. Functionality available only in ITK 6 may be deferred rather than
+reimplemented. Preserve current validated defaults and CPU/CUDA semantics.
+
+Priority reuse candidates: ITK LandmarkBasedTransformInitializer, existing
+rigid/point-set/contour/nearest-neighbor primitives, BSplineScatteredDataPointSetToImageFilter
+and DisplacementFieldToBSplineImageFilter (verify parametric coefficient vs field
+representation and direction), CompositeTransform, transform adaptors, optimizer
+physical-shift scales and convergence facilities, existing symmetric/SVF/ITK SyN
+implementations as reference, and existing Mplus shared sparse kernels. Do not
+replace Mplus's scalar objective with an incompatible normalized multi-metric
+derivative contract. No build/registration is needed for the reuse check itself.
+
 ### R2 — anatomical initialization, native safeguards, bounded retries and rollback
 
 Implement the minimal reusable subset of `docs/stage_safeguard_plan.md` using
@@ -238,6 +263,40 @@ execution must preserve atomic acceptance and unsupported hooks reject clearly.
   runtime or cohort application in Mplus core. Per-label rigid maps are not
   a globally exact piecewise-rigid deformation; exact regional enforcement,
   polyrigid/polyaffine blends and articulated models remain later work.
+
+#### Low-cost speed and robustness improvements (within R2–R4, not new gates)
+
+Use the following toolbox-inspired improvements to make the existing automatic
+workflow useful and efficient. Inspect current features first: adapters/options
+that already exist need only integration, not duplicate implementations. Keep
+all explicit presets unchanged, activate only validated compatible auto choices,
+and account for setup, probing, recovery, QC and final warp in the same budgets.
+
+| Priority | Improvement | Scope / reuse decision |
+| --- | --- | --- |
+| High | Overlap-aware preflight and sampling recovery | Estimate valid mapped coverage at coarse resolution, detect low overlap/empty eligible masks and use bounded reseeding/denser sampling or accepted initializer recovery (elastix inspiration). Stable support/normalization within each objective attempt; never improve a score merely by excluding poorly aligned points. Report failure or fallback if no feasible candidate. |
+| High | Safe foreground/ROI cropping | Reuse ITK region, mask and physical geometry utilities to crop padded anatomical/foreground regions only when adequate support is retained. Include expected motion, interpolation and regularization margins and relevant structures; preserve original origins/directions and full-map coordinate semantics. Do not shrink transform domain or extrapolate silently; validate coverage/deformation on declared original domain and retain full-grid outputs or explicit supported outside behavior. Fall back to uncropped path when unsafe. |
+| High | Physical step/scale estimation | Reuse ITK physical-shift scales, native optimizer facilities and bounded coarse probes (elastix ASGD inspiration), selecting optimizer-appropriate step/scale/bounds from image spacing, physical displacements and matching gradients. Do not apply one universal step size or mislabel LBFGSB bounds as step lengths. No new optimizer or unvalidated automatic preference. |
+| High | Short multistart initialization | ANTs antsAI-inspired finite seeded coarse rigid/similarity starts using existing Mplus optimizers, reliable ROI proposals first, explicit budget and common QC/scoring sites; prune poor candidates before deformation and reuse accepted initializers. Only if initial overlap/quality warrants it. No population-wide tuning sweep. |
+| Medium | Robust intensity preparation | Reuse ITK intensity/percentile operations for optional robust foreground clipping/normalization on metric-evaluation images, not final output data; record per-channel ranges and modality-specific settings. Histogram matching only when explicitly appropriate (no automatic cross-modality matching). |
+| Medium | Soft anatomical metric weights | Reuse existing supported fixed/moving/channel weight-map and mask infrastructure for optional ROI boundary emphasis or pathology/uncertain-region downweighting (FSL FLIRT inspiration); separate direction-specific geometry, normalized weighting and fixed semantics, no artificial zero-intensity edges or hidden exclusion of required QC. |
+| Optional reuse only | Robust block-matching or boundary-based alignment | NiftyReg trimmed block matching and FSL BBR are references for robust initial correspondences/actual image boundary contrast. Use the existing ROI-surface/landmark provider first; only evaluate a readily compatible maintained component if it materially solves a demonstrated blocker. No new bespoke block matcher, BBR metric or dependency required for v2.1. |
+
+References: [ANTs registration and antsAI](https://github.com/ANTsX/ANTs/wiki/Anatomy-of-an-antsRegistration-call),
+[elastix parameter estimation/sampling](https://elastix.dev/doxygen/parameter.html),
+[FSL FLIRT weighting and BBR](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/flirt/user_guide.html),
+[NiftyReg initialization](https://github.com/KCL-BMEIS/niftyreg/blob/master/README.md).
+These are design references, not claims of integration or speed gains.
+
+Integrate high-priority items with the existing recovery/calibration logic where
+safe and practical; prioritize overlap, crop and physical-scale reuse over
+speculative new algorithms. Record an explicit skip/defer reason for items with
+no compatible implementation or demonstrated benefit. These are bounded
+improvements inside R2–R4, not independent release milestones. One affected tiny
+geometry/coverage/seed/config/metric-value check per change suffices; reuse the
+same existing phantom and saved maps. If performance is material, at most one
+matched short comparison (up to three repeats only for noise) or the existing
+owner-run affected comparison; no additional patient tests or full suites.
 
 ### R5 — minimal owner validation and actual release decision
 
