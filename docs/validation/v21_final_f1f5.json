@@ -1,8 +1,8 @@
 {
   "schema": "mplus.final-f1f5.evidence.v1",
   "baseline_revision": "5ea7b7ce5cfbe47bcae08a83d9720ca857614366",
-  "status": "implementation_complete_at_final_owner_gate; expensive execution pending",
-  "candidate_revision": "Recorded in final handoff manifest and ROADMAP.md after source commit",
+  "status": "implementation_complete; final immutable owner validation prepared_not_executed",
+  "candidate_revision": "d7fab10cfbc4d8b6d517e4fd743ee1de2142f0b9",
   "environment": {
     "python": "/data/softwares/installations/miniconda/envs/able/bin/python",
     "mplus_version": "2.0.0.dev0",
@@ -261,5 +261,39 @@
     "Automatic/dataset orchestration requires POSIX/WSL; Windows/Docker and larger scientific dataset profile generalization unvalidated.",
     "Initial browser run had one test-harness dialog timeout; affected corrected tests passed; passing workflows were not repeated."
   ],
-  "release_recommendation": "Do not release until owner installation, resources and useful real-image deformation are accepted. Implementation completion, caps, safe fallback and process success are separate."
+  "release_recommendation": "Do not release until owner installation, resources and useful real-image deformation are accepted. Implementation completion, caps, safe fallback and process success are separate.",
+  "handoff": {
+    "status": "prepared_not_executed",
+    "candidate_revision": "d7fab10cfbc4d8b6d517e4fd743ee1de2142f0b9",
+    "pyable_revision": "1756ed0700378ef90e26f242afb17e4793667e57",
+    "manifest": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-f1f5-01/manifest.json",
+    "manifest_sha256": "c3913893bbae7b83ae1700aa109f13ff262e63242a34f85e9ae37e69d2f78a23",
+    "verified_fingerprints": 610,
+    "command": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-f1f5-01/run.sh",
+    "optional_argument": "--optional-bidirectional",
+    "cases": [
+      {
+        "name": "dixon_image",
+        "optional": false
+      },
+      {
+        "name": "dixon_roi",
+        "optional": false
+      },
+      {
+        "name": "oxford_ft1025",
+        "optional": false
+      },
+      {
+        "name": "bidirectional_optional",
+        "optional": true
+      }
+    ],
+    "limits": {
+      "jobs": 2,
+      "memory_mb": 8192,
+      "case_seconds": 3600,
+      "gpu_architectures": "50"
+    }
+  }
 }

@@ -33,6 +33,13 @@ loaded-host timings are not release performance acceptance. Final Release builds
 CPU/GPU suites, isolated-wheel/Pyable install, useful affected real-image recovery
 and owner scientific review remain separate gates.
 
+Final candidate `d7fab10cfbc4d8b6d517e4fd743ee1de2142f0b9` and Pyable
+`1756ed0700378ef90e26f242afb17e4793667e57` are frozen in
+`/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-f1f5-01` (610 verified
+fingerprints). Execute its `run.sh` only under owner control; append
+`--optional-bidirectional` for the joint real-image check. No execution is assumed.
+See [the canonical command and limits](../ROADMAP.md#final-candidate-and-owner-command).
+
 ## Supported scope and known limits
 
 - Current native CPU/selected CUDA/hybrid implementation, partial acceleration;

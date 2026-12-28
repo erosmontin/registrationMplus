@@ -20,7 +20,7 @@ Current detailed contracts are in six [guides](README.md); unique evidence is in
 | F2 — composable strategies/reliability | Global defaults/stage overrides, optional same-map two-scale objectives, checked ITK transform inspect/convert/regrid, existing anatomy/QC/recovery/stopping and paired modes retained | Nonzero two-scale FD1.54e-10; known paired physical maps with direction-specific two-structure ROIs preserved (zero-step dispatch, not recovery); fit tolerance checks | Useful real-image deformation and enabled-control usefulness remain owner acceptance; unsupported combinations reject |
 | F3 — hybrid/efficiency | Existing sparse/shared kernels; reuse prepared upstream moving data across scales; explicit unsupported CUDA rejects; finite CPU/hybrid probes with actual-execution/paired-parity/benefit screens | CPU-only hybrid value/gradient parity exact; placement and backend protocol pass; inherited mixed directional FD discrepancy~2.23e-4 disclosed; previous actual GPU evidence reused | New placement/two-scale GPU performance and current-source resource acceptance owner-run; no new speed claim or automatic NGF preference |
 | F4 — usability/workflow | Shared HTML defaults/selects/strategy controls; native/Python/Pyable helpers; finite dataset coordinator and separate evaluation QC; saved-map automatic export in both directions; wheel-carried native executables; PNG-only debug; workspace/docs cleanup | Public map/QC/export/resume and isolated CMake payload checks without registration;13 calibration protocol tests;dataset protocol;browser affected checks;30 cached PNG frames and PNG animation | New isolated wheel/CLI/renderer/Pyable install and larger scientific dataset generalization pending owner; Windows/Docker unvalidated here |
-| F5 — final gate | Updated immutable resumable final preparer; isolated install and native/CLI/Python/configurator/history/real-image gates | Protocol proves completed jobs skip and changed artifacts reject; four final private configs pass native dry-run; previous frozen handoff untouched | Final changed-source pin/handoff freeze follows this commit; all expensive execution and release decision owner-controlled |
+| F5 — final gate | Immutable resumable final handoff prepared; isolated install and native/CLI/Python/configurator/history/real-image gates | Protocol proves completed jobs skip and changed artifacts reject; four final configs pass native dry-run;610 frozen fingerprints verify; previous frozen handoff untouched | Owner execution/scientific review pending; no independent implementation blocker; release not approved |
 
 Targeted checks and exact artifact hashes are consolidated in
 [structured F1–F5 evidence](docs/validation/v21_final_f1f5.json). A local Release/O1
@@ -28,6 +28,30 @@ build is scoped development evidence, not release performance acceptance. Five
 browser workflows passed initially; a confirmation-dialog timeout in the harness
 was corrected and the affected optimizer and new resolution tests then passed.
 No successful patient registrations, full suites or owner jobs were repeated.
+
+## Final candidate and owner command
+
+Implementation candidate: **`d7fab10cfbc4d8b6d517e4fd743ee1de2142f0b9`**.
+Matching Pyable: **`1756ed0700378ef90e26f242afb17e4793667e57`**.
+Subsequent documentation-only pin updates do not change frozen source.
+The new batch is prepared, **not executed**;610 source/dependency/input fingerprints
+verify. It retains the previous handoff and cached results at their original paths.
+
+```sh
+/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-f1f5-01/run.sh
+```
+
+Append `--optional-bidirectional` for the affected joint real-image case. The same
+command resumes completed matching steps; interrupted/failed scientific work is
+retained rather than silently restarted. Limits: two build jobs, sampled 8192 MiB
+process-group memory cap,3600 seconds per real case, SM50 GPU build. Calibration
+has its separate120-second budget. Current-source Release CPU/GPU/isolated wheel,
+CLI/renderer/Pyable, history and affected Dixon image/ROI plus FT1025 gates remain
+owner-run. Sampled watchdog limits may overshoot and are not allocator guarantees.
+
+**Recommendation: withhold release** until installation/resources and useful
+image-only/ROI-guided deformation are accepted. Safe fallback is not that evidence.
+No merge/tag/publication/default able promotion was performed.
 
 ## F1 — one architecture and contract
 
@@ -102,7 +126,7 @@ Oxford FT1025/FT1054, not all cases by force. Never launch/monitor/poll owner jo
 
 Previous R1–R5 handoff `69d2d69` / Pyable `067e8cd` and742 fingerprints stay at
 `/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01`; no completion is
-assumed. Final source needs its own pin. Acceptance requires useful supported
+assumed. The new candidate/command above supplies separate provenance. Acceptance requires useful supported
 image-only and ROI-guided nonrigid output, not process success or rigid fallback.
 Known older Dixon results returned safe earlier maps after rejected deformation;
 that limitation remains. Withhold release until actual owner quality/install review.
