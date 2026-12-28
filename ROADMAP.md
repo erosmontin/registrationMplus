@@ -31,6 +31,14 @@ No successful patient registrations, full suites or owner jobs were repeated.
 
 ## Final candidate and owner command
 
+**CPU server portability correction:** GCC 11.4 rejected an ambiguous ITK Vector
+constructor. Source revision `18487cacd9686c76ad5ae213e9a77dcc2e6867b5` assigns the same offset components
+explicitly. The server preparer verifies original scientific config/input hashes
+but freezes this corrected source and matching Pyable. The older laptop handoff
+remains immutable and is not current-source acceptance; successful server rebuild
+and affected validation are pending. No mathematical or QC change.
+
+
 Implementation candidate: **`d7fab10cfbc4d8b6d517e4fd743ee1de2142f0b9`**.
 Matching Pyable: **`1756ed0700378ef90e26f242afb17e4793667e57`**.
 Subsequent documentation-only pin updates do not change frozen source.
