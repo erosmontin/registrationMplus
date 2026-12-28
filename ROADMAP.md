@@ -194,7 +194,11 @@ execution must preserve atomic acceptance and unsupported hooks reject clearly.
   accepted steps, window, tolerance and patience; unavailable observations stay
   unavailable, not invented values. Do not observe line-search trials as
   accepted steps. Keep sampling/objective/weights fixed within an attempt.
-  No extra objective calls for inexpensive report-only diagnostics.
+  No extra objective calls for inexpensive report-only diagnostics. Reset
+  stability windows at level/stage, objective, sampling or weight changes;
+  do not mix directions or incompatible parameter spaces. Reuse ITK's window
+  convergence monitor when compatible with the existing accepted-step hook.
+  Keep the inexpensive online stop controller independent of offline diagnostics.
 - Add optional per-label Dice and surface/ROI change observations at bounded
   accepted-step cadence or level boundaries using the same physical domain;
   cache fixed ROI geometry. Keep cost explicit. A constant Dice can hide
@@ -257,6 +261,7 @@ execution must preserve atomic acceptance and unsupported hooks reject clearly.
   history to offer separate display windows and explain/reserve history
   checkpoint budgets; no patient registration for visualization changes.
   Keep runtime free of image rendering and mark incomplete histories honestly.
+  Complete the bounded asynchronous recorder and offline parameter analysis below.
   Verify the common workflow in current package(s), including Mplus integration
   branch of Pyable, label application/geometry and ordinary image-only use.
 - Integrate the required scoped per-ROI rigid/global/ROI-B-spline initializer
@@ -268,6 +273,63 @@ execution must preserve atomic acceptance and unsupported hooks reject clearly.
   runtime or cohort application in Mplus core. Per-label rigid maps are not
   a globally exact piecewise-rigid deformation; exact regional enforcement,
   polyrigid/polyaffine blends and articulated models remain later work.
+
+#### Offline diagnostics and bounded asynchronous history (required R4 scope)
+
+Keep the registration hot path independent of visualization. Extend the existing
+RegistrationHistory and standalone mplus-debug; do not create a second renderer
+or a second optimizer. Preserve the complete composed-map story across repeated
+linear/nonrigid stages, levels, retries, rollback and both registration directions.
+
+- With history disabled, incur no new copying, diagnostic evaluation or I/O.
+  With history enabled, record selected accepted optimizer states, existing
+  cached scalar telemetry and checkpoint metadata only. Preserve transform
+  type, native parameters and fixed parameters/domain, direction, composition,
+  stage/level/attempt/iteration IDs, accepted/rejected and rollback events,
+  timestamps and stop reason. Reuse existing event selection and capture
+  initial/level/stage transitions and exact returned-map checkpoints. Record
+  unavailable observations as missing; do not evaluate objectives, gradients,
+  dense image warps or Jacobians solely for debugging during optimization.
+- Move synchronous checkpoint serialization, hashing and manifest updates
+  off the optimizer thread using one optional bounded background writer,
+  with immutable owned snapshots of selected states (no references to mutable
+  optimizer/transform buffers). Avoid per-iteration deep copies and repeated
+  input hashing; snapshot inputs only once when requested. Reserve memory and
+  artifact capacity for essential boundary/returned-map records, including
+  both maps when paired. Bound queue bytes and frame count as well as total
+  history bytes/frames. If saturated, coalesce/drop optional intermediate
+  records explicitly with sequence gaps and reasons; never silently lose
+  required records or block each optimizer iteration. If a required record
+  cannot be saved, mark history incomplete without changing registration.
+  Flush/join at completion or controlled failure and report actual drain time.
+  Use atomic manifests and safe serialized ITK/HDF5 access; verify thread
+  safety and ownership, and retain synchronous recording as a safe fallback.
+  Writer failures must not corrupt the returned map or masquerade as complete
+  replay. No detached workers, GPU transfers or background image rendering
+  during registration. Enable async by default only if safety and measured
+  resource/latency evidence warrant it; keep history opt-in.
+- In mplus-debug, reconstruct BMP/PNG frames, animations, overlays and
+  parameter/trajectory plots offline from the saved history. Show all stages
+  and directions with true saved cadence, timestamps and explicit gaps.
+  For rigid maps show translation (mm) and rotation (degrees); for similarity
+  also scale; for affine use a documented rotation/scale/shear decomposition
+  and flag reflection/degenerate cases. For B-splines show coefficient-change
+  RMS/max and optional spatial heatmaps within compatible lattices; for SVF
+  distinguish velocity changes from integrated physical map motion. Across
+  transform types or lattice changes compare composed maps on common fixed
+  physical probes in mm, never raw heterogeneous parameter vectors. Show
+  available metric values, weights, scaled gradient norms, step cosines and
+  stability/plateau events with explicit semantics; compute optional ROI/Dice,
+  Jacobian and other expensive visual diagnostics from saved maps offline.
+  Distinguish guidance-label QC from independent evidence, and do not label
+  trajectory heuristics as Lyapunov estimates.
+- Minimal gate: extend one existing tiny history fixture to check disabled,
+  synchronous and asynchronous map/evaluation invariance, bounded saturation,
+  writer failure and flush/final-map replay; reuse the existing renderer test
+  and saved mixed-stage history where compatible. Compare capture overhead,
+  queue/RAM and total wall time including drain in one short matched check
+  (no promised speedup). Do not regenerate patient registrations for debug.
+  Keep online policy QC costs separately accounted in the global budget.
 
 #### Low-cost speed and robustness improvements (within R2–R4, not new gates)
 

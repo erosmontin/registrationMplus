@@ -69,7 +69,10 @@ reuse candidates and R4 toolbox-inspired improvements in ROADMAP.md.
    per-label Dice/surface observations at safe cadence. Respect actual accepted
    states and missing observations, fixed samples/objective within attempts,
    minimum accepted steps/window/patience, no extra objective calls for passive
-   diagnostics, optional all/any stop rules and unchanged defaults. Keep quality
+   diagnostics, optional all/any stop rules and unchanged defaults. Reuse ITK's
+   compatible window convergence monitor; reset histories on objective/level/
+   stage changes and separate directions. Keep online stopping independent of
+   offline diagnostics. Keep quality
    rejection distinct from stagnation and native failure/caps. Implement safe
    stop-level, advance-level/stage, retry or terminate actions in one finite
    declared compatible sequence (e.g. global anatomy -> repeated linear
@@ -91,6 +94,26 @@ reuse candidates and R4 toolbox-inspired improvements in ROADMAP.md.
    no automatic experimental CUDA NGF. Finish package/interface and offline
    renderer integration, expose separate display windows/checkpoint-budget
    explanations using saved histories; never re-register to make BMPs.
+   Complete the R4 offline/asynchronous history design: no runtime BMP/PNG/GIF,
+   warps, Jacobian/parameter plots or extra metric evaluations for debug. Extend
+   RegistrationHistory with one bounded optional writer for immutable selected
+   checkpoint payloads, serialized safe ITK/HDF5 I/O, hashes and atomic manifests.
+   Bound queue RAM, frames and disk; reserve essential boundary/final records
+   (both directions), drop/coalesce only optional frames with explicit gaps,
+   mark incomplete on failure, flush/join safely and account for drain time.
+   Keep synchronous fallback, history opt-in and optimization invariant; no
+   extra work when disabled. Never pass mutable optimizer/transform state to
+   the writer or launch a concurrent renderer/GPU job. In standalone mplus-debug
+   produce offline parameter plots (rigid translation/rotation, similarity scale,
+   affine decomposition, compatible-grid B-spline coefficient RMS/max/heatmaps,
+   SVF velocity versus physical flow), common physical probe motion across
+   stages, cached metric/weight/gradient/step diagnostics and optional anatomy
+   visualizations. Preserve exact returned maps, stage/level/attempt/direction,
+   rollback and real saved cadence. No fabricated missing values or Lyapunov
+   claims. Use the existing tiny history fixture for invariance, saturation,
+   writer failure, final flush/replay and one short overhead check including
+   peak queue RAM and drain time; no new patient tests. Async default only if
+   safe and demonstrably helpful. See R4 for detailed scope.
    Expose generic paired-label inputs and the scoped anatomical initializer
    through the same interfaces. Keep TotalSegmentator/model dependencies and
    domain-specific cartilage/cohort applications external. Apply the bounded
