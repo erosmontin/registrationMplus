@@ -1,5 +1,20 @@
 # Mplus v2.1 development instructions
 
+### Consolidated status audit — 2026-12-28
+
+`docs/status_2026-12-28.md` and `docs/validation/v21_status_20261228.json` consolidate
+metrics, optimizer scope, strategies, fallback/stopping limits, ITK/environment,
+source provenance and release quality. Source has 15 terms, 11 linear/3 nonrigid
+optimizer choices; newer linear/paired/surface integration remains owner-pending.
+Native ITK is 5.4.8; default able Mplus is older 2.0.0.dev0. The safeguard handoff
+now differs from current source in 16/258 files; ROI-surface frozen files are intact
+267/267 but no terminal acceptance summary is present. Historical full suites and
+local derivatives are not current-source/recovery approval. No new tests/builds,
+patient jobs, calibration, benchmark or owner-run polling performed. Corrected the
+stale RC-O soft-Dice claim and marked its optimizer table historical. Continue to
+preserve existing handoffs; do not treat this docs-only audit as release approval.
+
+
 ### Remaining application audit / cohort wrapper moved — 2026-12-28
 
 Tracked C/P shape/radiomics application source is absent. Additional audit found

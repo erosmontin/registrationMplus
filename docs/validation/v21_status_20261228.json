@@ -1,0 +1,317 @@
+{
+  "schema": "mplus.consolidated_status_audit.v1",
+  "date": "2026-12-28",
+  "source_revision": "5837b4c9ddc2d76966cf90b83fcf70d6a8c21287",
+  "branch": "v2.1-dev",
+  "disposition": "feature_rich_development_candidate_unrestricted_release_quality_not_accepted",
+  "scope": {
+    "source_and_saved_evidence_review": true,
+    "terminal_artifact_presence_inspected_once": true,
+    "new_tests_run": false,
+    "native_builds_run": false,
+    "registrations_run": false,
+    "owner_job_progress_polled": false,
+    "installed_environment_changed": false,
+    "formal_code_security_or_coverage_audit": false
+  },
+  "environment": {
+    "host": "46and2",
+    "platform": "Linux-6.8.0-54-generic-x86_64-with-glibc2.39",
+    "python": "3.10.20 | packaged by conda-forge | (main, Jun 11 2026, 03:31:56) [GCC 14.3.0]",
+    "python_executable": "/data/softwares/installations/miniconda/envs/able/bin/python",
+    "SimpleITK": "2.5.5",
+    "SimpleITK_bundled_ITK_reported": "5.4",
+    "default_installed_mplus_distribution": "2.0.0.dev0",
+    "default_mplus_module": "/data/softwares/installations/miniconda/envs/able/lib/python3.10/site-packages/mplus/__init__.py",
+    "default_installed_pyable_distribution": "3.0.2"
+  },
+  "native_ITK_version": "5.4.8",
+  "itk_config_sha256": "626860e947e84bd1b88a828f7d6afa26a8599ff3eaebe81284944e4963648251",
+  "build_caches": {
+    "build-v21-cpu-gate": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_CXX_COMPILER": "/usr/bin/c++",
+      "ITK_DIR": "/data/SRC/itk/ITK-5.4.8-build",
+      "MPLUS_BUILD_PYTHON": "OFF",
+      "MPLUS_ENABLE_CUDA": "OFF"
+    },
+    "build-v21-gpu": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_CUDA_ARCHITECTURES": "50",
+      "CMAKE_CUDA_COMPILER": "/usr/local/cuda/bin/nvcc",
+      "CMAKE_CXX_COMPILER": "/usr/bin/c++",
+      "ITK_DIR": "/data/SRC/itk/ITK-5.4.8-build",
+      "MPLUS_BUILD_PYTHON": "ON",
+      "MPLUS_ENABLE_CUDA": "ON"
+    }
+  },
+  "metrics": [
+    {
+      "id": "mi",
+      "execution": "CPU and supported legacy B-spline CUDA; maintained v4 variant CPU",
+      "status": "scoped numerical/registration evidence; legacy derivative approximate"
+    },
+    {
+      "id": "nmi",
+      "execution": "CPU and supported B-spline CUDA",
+      "status": "scoped numerical/registration evidence; approximate derivative, mixed speed evidence"
+    },
+    {
+      "id": "mse",
+      "execution": "CPU and supported B-spline CUDA",
+      "status": "local exact-interpolation derivative and scoped mapping parity"
+    },
+    {
+      "id": "ngf",
+      "execution": "CPU; explicit supported B-spline CUDA experimental",
+      "status": "fixed-state precision passes; real trajectory parity failed"
+    },
+    {
+      "id": "nc",
+      "execution": "CPU",
+      "status": "legacy or opt-in consistent interpolation derivative"
+    },
+    {
+      "id": "gd",
+      "execution": "CPU",
+      "status": "sign correction coded; expensive 2P+1 full-image differences; corrected recovery pending"
+    },
+    {
+      "id": "label",
+      "execution": "CPU objective; optional CUDA distance-map construction",
+      "status": "geometry and interpolation derivative checks; guidance not independent accuracy"
+    },
+    {
+      "id": "dice",
+      "execution": "CPU",
+      "status": "smoothed-label soft Dice implemented; paired labels and weighted_sum required"
+    },
+    {
+      "id": "huber",
+      "execution": "CPU",
+      "status": "local derivative/inset fixes; end-to-end corrected recovery pending"
+    },
+    {
+      "id": "charbonnier",
+      "execution": "CPU",
+      "status": "local derivative/inset fixes; end-to-end corrected recovery pending"
+    },
+    {
+      "id": "lncc",
+      "execution": "CPU",
+      "status": "custom physical-mm patch metric; local derivatives and small-fixture evidence"
+    },
+    {
+      "id": "mind",
+      "execution": "CPU",
+      "status": "descriptor derivatives/inset fixes; corrected recovery pending"
+    },
+    {
+      "id": "landmark",
+      "execution": "CPU",
+      "status": "requires actual physical point correspondences"
+    },
+    {
+      "id": "ants_nc",
+      "execution": "CPU",
+      "status": "experimental approximate derivative; independent RSGD non-SVF only; no spatial weights/chained image transform"
+    },
+    {
+      "id": "joint_histogram_mi",
+      "execution": "CPU",
+      "status": "experimental approximate derivative; independent RSGD non-SVF only; no spatial weights/chained image transform"
+    }
+  ],
+  "metric_term_count": 15,
+  "mi_implementation_variants": [
+    "legacy",
+    "v4"
+  ],
+  "ssim_implemented": false,
+  "optimizers": {
+    "linear": [
+      "rsgd",
+      "lbfgs",
+      "conjugate_gradient",
+      "gradient_descent",
+      "amoeba",
+      "powell",
+      "frpr",
+      "one_plus_one",
+      "spsa",
+      "exhaustive",
+      "versor_rigid"
+    ],
+    "nonrigid": [
+      "lbfgsb",
+      "lbfgs",
+      "rsgd"
+    ],
+    "linear_added_runtime_acceptance_pending": [
+      "gradient_descent",
+      "amoeba",
+      "powell",
+      "frpr",
+      "one_plus_one",
+      "spsa",
+      "exhaustive",
+      "versor_rigid"
+    ],
+    "default_linear": "rsgd",
+    "default_nonrigid": "lbfgsb",
+    "updates_execute_on_cpu": true
+  },
+  "not_completed": [
+    "generic ordered per-stage fallback registry and native sampling retries",
+    "stage-local quality policy overrides and aggregate resource/evaluation budgets",
+    "Dice-change and general objective/gradient plateau stop rules",
+    "automatic pyramid-level switching and Lyapunov/strange-attractor control",
+    "exact PRR, constrained local rigidity, articulated joint model and diffeomorphic polyrigid/polyaffine transform"
+  ],
+  "experimental_or_partial": [
+    "CUDA NGF trajectories",
+    "ANTS/joint-histogram ITK metric derivatives",
+    "ROI-surface full optimized stage/package integration",
+    "new linear optimizer family runtime/recovery",
+    "independent bidirectional stage-pair transaction acceptance",
+    "early-stop useful recovery and real-image calibration"
+  ],
+  "fallbacks": {
+    "initialization_auto_image_fallback": true,
+    "explicit_roi_requires_accepted_guidance": true,
+    "accepted_map_rollback_opt_in": true,
+    "continue_after_rejection_default": false,
+    "independent_bidirectional_stage_pairs_source_implemented_runtime_pending": true,
+    "arbitrary_runtime_cuda_to_cpu_recovery": false,
+    "native_general_retry_policy": false,
+    "denser_sampling_retry_location": "cartilage_hip/atlas_registration; external CLI orchestration"
+  },
+  "historical_owner_review": {
+    "path": "/data/PROJECTS/mplus-regression/runs/reviews/v21-framework-rc-01/review.json",
+    "sha256": "177eb9e227d14e9c0f2d79f8d755fa058e388df2fa8d387b94e65402c8e402cb",
+    "source": "e2d3b6f4718ddd67a3ef1e917f9a31a419f7588a",
+    "status": "partial_pass_release_quality_review_open",
+    "regression": {
+      "status": "completed",
+      "cpu_ctest": {
+        "passed": 36,
+        "total": 36,
+        "seconds": 79.38
+      },
+      "cuda_ctest": {
+        "passed": 38,
+        "total": 38,
+        "seconds": 102.45
+      },
+      "all_targets_cpu_cuda": "pass",
+      "wheel_build_install_import": "pass",
+      "wheel_sha256": "d4203c4a2a2eac03095f86bdd147dc8d8b751fefa25983df96db87df27c466f3"
+    },
+    "not_current_source_certification": true
+  },
+  "handoff_fingerprints": {
+    "stage-safeguards-02": {
+      "recorded_sources": 258,
+      "matching_recorded_paths": 242,
+      "different_recorded_paths": [
+        "audit_mplus_interfaces.py",
+        "mplus_configurator.html",
+        "refresh_mplus_configurator_defaults.py",
+        "run_safeguard_validation.py",
+        "src/cli/mplus.cxx",
+        "src/core/include/mplus/Calibration.h",
+        "src/core/include/mplus/Config.h",
+        "src/core/include/mplus/PairRegistration.h",
+        "src/core/include/mplus/Registration.h",
+        "src/core/include/mplus/Transforms.h",
+        "src/python/_mplus.cxx",
+        "src/python/mplus/__init__.py",
+        "src/python/mplus/safeguards.py",
+        "src/test/CMakeLists.txt",
+        "src/test/configurator_browser_test.py",
+        "src/test/extended_optimizer_regression.cxx"
+      ],
+      "missing_recorded_paths": [],
+      "terminal_summary_present": false,
+      "interfaces_report_present": false,
+      "manifest_sha256": "01bfb253106c93773e17c1ea3b69d96d65bd0dc00b09f6d888c53cffc18058a3"
+    },
+    "roi-surface-01": {
+      "recorded_sources": 267,
+      "matching_recorded_paths": 267,
+      "different_recorded_paths": [],
+      "missing_recorded_paths": [],
+      "terminal_summary_present": false,
+      "interfaces_report_present": false,
+      "manifest_sha256": "4442aa31a0f94ca0f44e023ed26bafeb4a5d42db0ba952c271b49dd9499cabd5",
+      "frozen_source_vs_live": {
+        "same": 261,
+        "different": [],
+        "missing": [
+          "src/test/test_atlas_cohort.py"
+        ]
+      }
+    }
+  },
+  "source_inventory": {
+    "public_core_headers": 29,
+    "public_core_header_lines": 6376,
+    "public_core_lines_over_300_characters": 142,
+    "native_regression_cxx_files": 52,
+    "python_test_modules": 21,
+    "counts_are_not_test_coverage_or_current_pass_counts": true
+  },
+  "sources": {
+    "src/CMakeLists.txt": "aef0fde4ef4cf24926a7e10eac52f156abc363d04dc6a61c25c2b3942ec45cae",
+    "pyproject.toml": "8f004bd722d1868435db13eee05001c79e15cc7f91ced5c2dbd9cd50a8e75073",
+    "src/core/include/mplus/MetricSettings.h": "49712b500bf2a7d0dda888e1cadea66b381cf773b0d0d137385d6fcecee7ac1d",
+    "src/core/include/mplus/PhysicalMetrics.h": "8fe7e6a6588c0c3dffef9fc5f31bec0f06845861eaca3e56aa46bb3598192a0a",
+    "src/core/include/mplus/SoftDice.h": "1329ab0a7fe37e89cb75f6b355b45837e8086b9e263c9851d6d6610f5a578e75",
+    "src/core/include/mplus/NativeOptimizer.h": "ff0aa6965b258fff990d98d3f62722074db71676ec82c40c8d7efb1b38f7d3b7",
+    "src/core/include/mplus/Registration.h": "96cb9cecad8bd6e92ffd409d748a3144f44741515e8e6b7b99d943972ea66baf",
+    "src/core/include/mplus/PairRegistration.h": "6ff346d57560bb6a2718b8ea74dd2d1ef13cf407719da5381b6b6529b2a5c091",
+    "src/core/include/mplus/Config.h": "dea27d951dee289e602ea6631cd6b13c105632c55963a169b1f9ca5db1bec0c5",
+    "src/core/include/mplus/Transforms.h": "dfdc48c2701536f0f1f2da6034fb0a3590b13778c87493a8f8276f05a17bbab3",
+    "src/core/include/mplus/Regularization.h": "e13ca23c3804ae1bf965ef62a8fcbbff6d6539bebfc53beb5e411b1991f44f9d",
+    "src/core/include/mplus/SVFRegistration.h": "beaffe33aebf531e5e7fee9486a52dd6b945b430571d9be65c0d08c96d523ad5",
+    "src/core/include/mplus/Convergence.h": "4ce34d7c32f9926058a924cf7d89b42af2c5dde6e2ff030c1cc773fe89209959",
+    "src/core/include/mplus/ROISurface.h": "46187998192b17041356c07356b236628f800b745e9113d522f4b4f1bf8aa230",
+    "src/core/include/mplus/Calibration.h": "9bf2d279a6778bac0e55592f4eaa675dbf3e0f322925c5dcb0994a64cc05a0f1",
+    "src/cli/mplus-debug.cxx": "81f63c2c6c878ff63a10a33bd081c08f0d38abd58f23b513c4fd3d120636c7ec",
+    "src/python/mplus/__init__.py": "b793677cc43696606831362af08caa308fcaeef9d3f7851b1187299465634ff9",
+    "src/python/mplus/safeguards.py": "03b18728f753cfdbe6130a644341741dc108215abb5e8e89f698c1837fdeef8f",
+    "src/python/mplus/calibration.py": "1531c760937fa088a3e5e35830616cb1bd9dac1f868728a3bc2eb8cb636d4320",
+    "src/test/CMakeLists.txt": "963a98dddf0d27a305857458d826d612c4278eb10b766096e6e65fb55c5b5ed8"
+  },
+  "saved_evidence": {
+    "docs/validation/v21_release_completion_audit.json": "c601e19fe399779637c47e2ac80c0deff6c4dd06fa61056b4cb88710c88a0f94",
+    "docs/validation/v21_optimizer_and_sequence.json": "7448eebfac8834b1497d536f0f8ac3217f9dfe96042013aa28a49afd87843a90",
+    "docs/validation/v21_stage_safeguards.json": "9d81b6d53ee597c956448c06a6d013b5fb43446987966758a70d29d89657f5a7",
+    "docs/validation/v21_roi_surface_stage.json": "1b4447e4edad35df91372cda80992e3048754bd5fbb00fe5d0e384e71fd75a82",
+    "docs/v21_owner_validation_review.md": "b1c14ee88071307ff3b461319b6e3e7e8c0780003c2df2682d047b6b74dc2cc2",
+    "docs/v21_corrective_iteration.md": "acbf2f8a8eb49d8a27f4d64badad43827746fb30a5a4e2197c80bd7a5c2c9148",
+    "docs/ngf_spatial_review.md": "d04da94339302871fcccbc5879b79fbadf5ce2c64f01a2e4bd50d4f94ce25ff8",
+    "docs/dixon_anatomical_final_review.md": "fd41acf5a4fd115a977d45917e41269b35f1e91be8631c2f21a889b6eae3dafb",
+    "docs/oxford_smoke_owner_review.md": "d37fb3402d29b8c0e93302ce513b4a5cb250dd4b455de5476e6fb86a1236325d",
+    "docs/validation/v21_convergence.json": "c16ee6a0bb7c77b591cee4394e2a805e68c23e0482427aafe6fd3829058f61ea"
+  },
+  "documentation_drift": {
+    "corrected_this_audit": [
+      "RC-O soft Dice absence claim",
+      "RC-O original optimizer table scope"
+    ],
+    "remaining": [
+      "pyproject ITK >=5.4 comment versus CMake 5.4.8 request",
+      "older regression workspace prompts and historical readiness notes"
+    ],
+    "regression_workspace_is_git_repository": false
+  },
+  "priorities": [
+    "freeze scope and reconcile source/artifact provenance",
+    "finish matching native/CPU/GPU/Python interface gates",
+    "accept corrected metric recovery and useful image-only/ROI deformable outputs",
+    "qualify actual hardware timing and whole-process memory",
+    "owner usability and final wheel/framework acceptance"
+  ],
+  "report": "docs/status_2026-12-28.md"
+}

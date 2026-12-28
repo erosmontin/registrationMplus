@@ -63,11 +63,12 @@ the two profiles have identical scalar values (asserted in the native test). Con
 half-voxel edge extension matches the native interpolator; the physical derivative
 projects out clamped index directions. This does not differentiate support changes.
 
-Hard Dice is already reported by labels/QC, and ROI acceptance already has ASSD,
-HD95, volume, shape, strain and Jacobian criteria. These are evaluation/safeguard
-measures, not differentiable objectives. No soft-Dice objective was found. The
-existing robust signed-distance objective is retained; no duplicate anatomical
-cost was introduced under the guise of an audit.
+Hard Dice is reported by labels/QC, and ROI acceptance has ASSD, HD95, volume,
+shape, strain and Jacobian criteria. These are evaluation/safeguard measures.
+The current source also implements a separate CPU differentiable `metric.dice`
+using smoothed label indicators; see [soft Dice guidance](soft_dice_and_folding.md).
+This supersedes the earlier audit statement that soft Dice was absent. The robust
+signed-distance label objective remains a separate supported metric.
 
 ## Composition and balancing
 
@@ -132,6 +133,12 @@ requires shared v4 parameter objects/metrics. It does not define this framework'
 combined scalar objective for line searches and is not a suitable drop-in. Mplus
 therefore dispatches maintained ITK algorithms instead of implementing new search
 or update methods.
+
+The table below records the original RC-O dispatch scope. The current source
+adds eight more **linear** optimizer families, with runtime acceptance pending;
+see [the optimizer expansion](optimizer_and_sequence_expansion.md) and the
+[current consolidated status](status_2026-12-28.md). The original three-choice
+linear row is not the complete current catalog.
 
 | Transformation | Choices | Bounds / notes |
 |---|---|---|
