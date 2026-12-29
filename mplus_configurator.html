@@ -151,7 +151,7 @@ function lookup(o,path){return path.split('.').reduce((v,k)=>v?.[k],o)}
 function newMetric(name,old){let out={weight:old?.weight??nativeDefaults.rigid.metric[name]?.weight??nativeDefaults[name]?.weight??0,sampling:old?.sampling??nativeDefaults.rigid.metric[name]?.sampling??nativeDefaults[name]?.sampling??1};if(name==='landmark'){delete out.sampling;out.fixed_points_mm=[];out.moving_points_mm=[]}return out}
 function labelFor(key){return key.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase())}
 function nativeField(path,def,current,scope,help){let key=path.split('.').at(-1),present=current!==undefined&&current!==null,v=present?current:def;let attr=scope==='global'?'data-global':'data-nested';let title=labelFor(key), hint=help||hints[key]||('Native option: '+path+'.');let ed;
- if(key==='rules'){ed=`<select multiple ${attr}="${esc(path)}" data-kind="multi">${['motion','objective','gradient','oscillation','roi'].map(rule=>`<option value="${rule}" ${(v||[]).includes(rule)?'selected':''}>${esc(rule)}</option>`).join('')}</select>`;}
+ if(key==='rules'){ed=`<select multiple ${attr}="${esc(path)}" data-kind="multi">${['motion','objective','gradient','oscillation','roi','lyapunov'].map(rule=>`<option value="${rule}" ${(v||[]).includes(rule)?'selected':''}>${esc(rule)}</option>`).join('')}</select>`;}
  else if(enums[key]){let choices=enums[key].some(x=>String(x)===String(v))?enums[key]:[v,...enums[key]];ed=`<select ${attr}="${esc(path)}">${opts(choices,v)}</select>`;}
  else if(typeof def==='boolean'||typeof v==='boolean')ed=`<select ${attr}="${esc(path)}" data-kind="boolean"><option value="false" ${v===false?'selected':''}>Off</option><option value="true" ${v===true?'selected':''}>On</option></select>`;
  else if(typeof def==='number'||typeof v==='number')ed=`<input type="number" step="any" ${attr}="${esc(path)}" value="${esc(v)}">`;
@@ -255,7 +255,7 @@ function stageRecoveryHTML(s,i){let alternatives=s.recovery?.retries||[],non=['b
  return html+`<button type="button" data-action="add-retry" ${alternatives.length>=4?'disabled':''}>Add denser-sampling retry</button><p class="hint">A retry starts from the last acceptable map. Sampling 0 retains the configured fraction; a positive value must not lower any active fraction. Grid 0 and prior weight −1 retain their current settings. Shared execution budgets are under advanced registration settings. No QC threshold changes between attempts. Image channels and multistage pipeline-atomic recovery need an explicitly supported plan.</p></div>`;
 }
 Object.assign(hints,{
- rules:'Select one or more accepted-step observations. Unknown observations cannot satisfy a rule. Ctrl/Cmd-click selects several rules.',
+ rules:'Select accepted-step observations. Lyapunov uses small, non-increasing squared physical step motion; it is a heuristic, not a Lyapunov exponent or proof of convergence. Unknown observations cannot satisfy a rule. Ctrl/Cmd-click selects several rules.',
  combine:'All requires every selected rule; any requires at least one. QC rejection takes precedence.',
  action:'Advance level continues the existing pyramid; advance stage omits remaining levels. Retry uses only declared alternatives; terminate finishes after paired QC.',
  window:'Accepted-step window length, 2–64. Objective range and variance must both be small.',

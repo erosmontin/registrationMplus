@@ -7,6 +7,16 @@ restart completed milestones. [AGENTS](AGENTS.md) defines execution policy.
 
 ## Current status
 
+Owner-authorized experimental Lyapunov-inspired stop: an opt-in accepted-step
+candidate energy (mean squared physical probe motion) requires non-increasing
+energy, small motion and existing iteration/patience gates. It does not estimate
+an exponent or prove stability. RSGD accepted objective values are unavailable;
+LBFGSB can additionally require an objective window. Existing defaults, atomic
+quality gates and unsupported joint/SVF early-stop restrictions are unchanged.
+Focused native motion-energy/contraction/patience/optimizer-stop tests and CLI /
+Nanobind repeated-stage configuration checks pass; patient recovery, reliable
+trigger rates and performance remain owner validation, not release approval.
+
 The owner ran the two-structure synthetic comparison at
 `/data/SRC/mplus-validation-cpu-02-phantom-01/run.sh`. It reuses the existing
 analytic flow at a new 32³ resolution and compares image/ROI-guided pipelines

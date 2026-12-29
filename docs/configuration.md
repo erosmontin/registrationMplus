@@ -139,10 +139,19 @@ starts from the accepted map. Sampling/grid 0 retain, prior -1 retains. LBFGSB
 bounds are not a step size. Image-channel retry alternatives remain unsupported.
 
 Optional accepted-step `convergence` rules: motion, objective, gradient,
-oscillation, ROI; all/any, bounded windows/patience/cadence and advance-level,
+oscillation, ROI and `lyapunov`; all/any, bounded windows/patience/cadence and advance-level,
 advance-stage, retry or terminate actions. Reset at objective/level changes.
 Supported early hooks: independent RSGD linear/B-spline and LBFGSB B-spline.
 Joint/SVF/LBFGS/CG accepted-step control rejects. Missing cached observations stay
 unknown; report-only monitoring adds no objective calls. Sparse ROI observations
-are explicit budgeted work. Plateau/caps are not anatomical success or Lyapunov
-estimates. Genuine Lyapunov control is post-release.
+are explicit budgeted work. The opt-in `lyapunov` rule uses the mean squared
+physical probe displacement between accepted steps as a candidate energy; it
+requires a previous finite energy, non-increasing energy and RMS motion at or below
+`motion_mm`, with the existing minimum-iteration and patience gates. It can be
+combined with an objective plateau (`rules: ["lyapunov", "objective"]`,
+`combine: "all"`). This is a Lyapunov-inspired heuristic: it does not estimate a
+Lyapunov exponent, establish attraction or prove convergence. Caps and this
+heuristic are not anatomical success; quality acceptance and rollback still apply.
+RSGD does not expose a matching accepted-state objective here; its objective
+condition is unknown and cannot fire. Use `rules: ["lyapunov"]` for RSGD,
+or select other available conditions; LBFGSB exposes matching accepted values.

@@ -177,7 +177,7 @@ def explain_config(config=None, *, labels=False):
                                            else 'pipeline_pair' if direction != 'forward' else 'stages'),
             'notes': ['Iteration/evaluation caps do not establish convergence or anatomical acceptance.',
                       'Motion stopping is heuristic; anatomical checks still apply.',
-                      'Optional per-label ROI plateau monitoring has explicit cadence/cost; Lyapunov control is not implemented.',
+                      'Optional per-label ROI monitoring has explicit cost; Lyapunov-inspired step-energy stopping is heuristic and does not estimate a Lyapunov exponent.',
                       'Backend placement is requested; inspect execution reports for actual CPU/GPU use.']}
 
 

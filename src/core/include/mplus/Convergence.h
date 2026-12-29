@@ -24,7 +24,7 @@ struct ConvergenceSettings {
   if(combine!="all"&&combine!="any")throw std::invalid_argument("convergence combine must be all or any");
   if(action!="advance_level"&&action!="advance_stage"&&action!="retry"&&action!="terminate")throw std::invalid_argument("unsupported convergence action");
   std::set<std::string> seen;
-  for(const auto & rule:rules)if((rule!="motion"&&rule!="objective"&&rule!="gradient"&&rule!="oscillation"&&rule!="roi")||!seen.insert(rule).second)throw std::invalid_argument("convergence rules must be unique motion/objective/gradient/oscillation/roi");
+  for(const auto & rule:rules)if((rule!="motion"&&rule!="objective"&&rule!="gradient"&&rule!="oscillation"&&rule!="roi"&&rule!="lyapunov")||!seen.insert(rule).second)throw std::invalid_argument("convergence rules must be unique motion/objective/gradient/oscillation/roi/lyapunov");
   if(rules.empty())throw std::invalid_argument("convergence needs at least one rule");
   std::set<short> ids;for(short id:roiLabels)if(id<=0||!ids.insert(id).second)throw std::invalid_argument("convergence roi_labels must be unique positive IDs");
   if(roiLabels.size()>16||(!roiLabels.empty()&&!roiEvery)||(seen.count("roi")&&(!roiEvery||roiLabels.empty())))throw std::invalid_argument("ROI convergence requires bounded cadence and explicit <=16 label IDs");
@@ -36,7 +36,7 @@ class ConvergenceMonitor {
  struct Sample{double value,time;};
  std::deque<Sample> samples;
  itk::Function::WindowConvergenceMonitoringFunction<double>::Pointer itkWindow;
- double lastValue=NAN,started=0;
+ double lastValue=NAN,previousMotionEnergy=NAN,started=0;
  unsigned quiet=0,accepted=0;
  HistoryJson records=HistoryJson::array(),last=HistoryJson::object(),previousROI=HistoryJson::object();
  bool stopped=false;
@@ -52,10 +52,19 @@ public:
   for(std::size_t i=0;i<points.size();++i)for(unsigned a=0;a<3;++a){delta[i][a]=points[i][a]-previous[i][a];squared+=delta[i][a]*delta[i][a];if(step.size()==points.size()){priorSquared+=step[i][a]*step[i][a];dot+=step[i][a]*delta[i][a];}}
   const double rms=std::sqrt(squared/points.size());
   const double cosine=squared>0&&priorSquared>0?std::clamp(dot/std::sqrt(squared*priorSquared),-1.,1.):NAN;
+  // Candidate energy V is the mean squared physical accepted-step displacement.
+  // It is an empirical stability heuristic, not a Lyapunov exponent or proof.
+  const double energy=squared/points.size();
+  const bool energyKnown=std::isfinite(energy)&&std::isfinite(previousMotionEnergy);
+  const bool energyNonincreasing=energyKnown&&energy<=previousMotionEnergy;
+  const double energyRatio=energyKnown&&previousMotionEnergy>0?energy/previousMotionEnergy:
+    (energyKnown&&energy==0?1.:NAN);
   last={{"accepted_iteration",iteration},{"seconds",seconds},{"motion_rms_mm",rms},{"objective",std::isfinite(value)?HistoryJson(value):HistoryJson(nullptr)},
         {"objective_improvement",std::isfinite(value)&&std::isfinite(lastValue)?HistoryJson(lastValue-value):HistoryJson(nullptr)},
         {"scaled_gradient_l2",std::isfinite(gradient)?HistoryJson(gradient):HistoryJson(nullptr)},
         {"step_cosine",std::isfinite(cosine)?HistoryJson(cosine):HistoryJson(nullptr)}};
+  last["lyapunov_motion_energy_mm2"]=std::isfinite(energy)?HistoryJson(energy):HistoryJson(nullptr);
+  last["lyapunov_energy_ratio"]=std::isfinite(energyRatio)?HistoryJson(energyRatio):HistoryJson(nullptr);
   if(!diagnostics.empty())last["cached_diagnostics"]=diagnostics;
   samples.push_back({value,seconds});while(samples.size()>settings.window)samples.pop_front();
   bool objectiveKnown=samples.size()==settings.window&&samples.back().time-samples.front().time>=settings.windowSeconds;
@@ -85,7 +94,8 @@ public:
   HistoryJson conditions={{"motion",rms<=settings.motionMM},{"objective",objectiveKnown?HistoryJson((high-low)/scale<=settings.objectiveRelative&&variance/(scale*scale)<=settings.objectiveRelative*settings.objectiveRelative):HistoryJson(nullptr)},
     {"gradient",std::isfinite(gradient)?HistoryJson(gradient<=settings.gradientTolerance):HistoryJson(nullptr)},
     {"oscillation",std::isfinite(cosine)?HistoryJson(cosine<=settings.reversalCosine):HistoryJson(nullptr)},
-    {"roi",roiKnown?HistoryJson(roiQuiet):HistoryJson(nullptr)}};
+    {"roi",roiKnown?HistoryJson(roiQuiet):HistoryJson(nullptr)},
+    {"lyapunov",energyKnown?HistoryJson(energyNonincreasing&&rms<=settings.motionMM):HistoryJson(nullptr)}};
   bool match=settings.combine=="all";
   for(const auto & rule:settings.rules){const bool hit=conditions[rule].is_boolean()&&conditions[rule].get<bool>();if(settings.combine=="all")match=match&&hit;else match=match||hit;}
   // Sparse ROI observations neither establish a plateau nor consume patience.
@@ -97,10 +107,10 @@ public:
   last["rules"]=conditions;last["rule_combination"]=settings.combine;last["early_stop_requested"]=stopped;
   if(stopped)last["action"]=settings.action;
   if(records.size()<settings.maximumRecords)records.push_back(last);
-  previous=points;step=std::move(delta);lastValue=value;return stopped;
+  previous=points;step=std::move(delta);lastValue=value;previousMotionEnergy=energy;return stopped;
  }
  const HistoryJson & Last()const{return last;}
- HistoryJson Report(const std::string & support)const{return {{"enabled",settings.enabled},{"scope","accepted native steps; no added objective calls; ROI cadence has separate explicit cost"},{"support",support},{"accepted_steps",accepted},{"early_stop_requested",stopped},{"action",stopped?HistoryJson(settings.action):HistoryJson(nullptr)},{"records_truncated",accepted>records.size()},{"records",records},{"last",last},{"interpretation","attractor-inspired stability signals, not Lyapunov or anatomical acceptance"}};}
+ HistoryJson Report(const std::string & support)const{return {{"enabled",settings.enabled},{"scope","accepted native steps; no added objective calls; ROI cadence has separate explicit cost"},{"support",support},{"accepted_steps",accepted},{"early_stop_requested",stopped},{"action",stopped?HistoryJson(settings.action):HistoryJson(nullptr)},{"records_truncated",accepted>records.size()},{"records",records},{"last",last},{"interpretation","Lyapunov-inspired step-energy heuristic; not a Lyapunov exponent, proof of stability, or anatomical acceptance"}};}
 };
 
 }
