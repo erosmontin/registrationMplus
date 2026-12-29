@@ -5,6 +5,21 @@ import mplus
 
 
 class Safeguards(unittest.TestCase):
+    def test_recurrence_uses_shared_native_rules_and_bounds(self):
+        request = mplus.configure_sequence(['rigid', 'similarity', 'rigid', 'similarity', 'bspline'])
+        result = mplus.configure_safeguards(request, stopping={'mode': 'stability',
+            'rules': ['recurrence'], 'recurrence_window': 16,
+            'recurrence_minimum_lag': 3, 'recurrence_mm': .05})
+        self.assertFalse(request['stages'][0]['convergence']['early_stop'])
+        for stage in result['stages']:
+            self.assertEqual(stage['convergence']['rules'], ['recurrence'])
+            self.assertEqual(stage['convergence']['recurrence_minimum_lag'], 3)
+            self.assertTrue(stage['convergence']['early_stop'])
+        for invalid in ({'recurrence_window': 65}, {'recurrence_minimum_lag': 1},
+                        {'recurrence_minimum_lag': 1.5}, {'recurrence_mm': -1}):
+            with self.assertRaises(ValueError):
+                mplus.configure_safeguards(request, stopping={'mode': 'stability', **invalid})
+
     def test_native_anatomical_recovery_and_stability_configuration(self):
         config=mplus.configure_anatomical({'stages':[{'name':'deform','transform':'bspline'}]},labels=True)
         self.assertTrue(config['registration']['initialization']['roi_surface_seed'])

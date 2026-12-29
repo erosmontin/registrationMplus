@@ -7,6 +7,22 @@ restart completed milestones. [AGENTS](AGENTS.md) defines execution policy.
 
 ## Current status
 
+Owner-authorized experimental recurrence signal is implemented in the existing
+accepted-step strategy monitor, with bounded physical-map history, temporal-neighbor
+exclusion and existing patience/actions/QC. It remains opt-in and outside automatic
+selection; no adaptive DOF/model switching or attractor proof is claimed. Same-case
+CPU comparison preparation reuses the frozen Lyapunov handoff's completed matching
+baseline and Lyapunov outputs, with only ten new recurrence jobs. Missing references
+remain pending without waiting or restarting them. Focused native cycle/drift/invalid-
+state/bounds/progress/stop and report-only map/evaluation invariance checks pass;
+CLI JSON replay, 11 native Python configuration checks, browser selection/defaults
+and frozen-reference resume/rejection protocols also pass. Owner handoff pin follows
+its final preparation.
+Patient quality, overhead and comparative benefit remain unvalidated. A publication
+would need independent anatomical accuracy, a conventional stopping comparator and
+subject-level evaluation beyond the three-subject pilot. Automatic model complexity
+control remains a later v2.2 research opportunity, not an expanded release gate.
+
 Owner-authorized experimental Lyapunov-inspired stop: an opt-in accepted-step
 candidate energy (mean squared physical probe motion) requires non-increasing
 energy, small motion and existing iteration/patience gates. It does not estimate

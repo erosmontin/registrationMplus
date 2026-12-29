@@ -104,10 +104,10 @@ def configure_safeguards(config=None, *, stopping=None, stage_indices=None,
         mode = options.pop('mode', None)
         if mode not in ('off', 'monitor', 'motion', 'stability'):
             raise ValueError('stopping mode must be off, monitor, motion or stability')
-        allowed = {'minimum_iterations', 'patience', 'motion_mm', 'probes', 'maximum_records', 'window', 'roi_every', 'objective_relative', 'gradient_tolerance', 'reversal_cosine', 'minimum_seconds', 'window_seconds', 'dice_tolerance', 'surface_tolerance_mm', 'rules', 'combine', 'action', 'roi_labels'}
+        allowed = {'minimum_iterations', 'patience', 'motion_mm', 'probes', 'maximum_records', 'window', 'recurrence_window', 'recurrence_minimum_lag', 'recurrence_mm', 'roi_every', 'objective_relative', 'gradient_tolerance', 'reversal_cosine', 'minimum_seconds', 'window_seconds', 'dice_tolerance', 'surface_tolerance_mm', 'rules', 'combine', 'action', 'roi_labels'}
         if options.keys() - allowed:
             raise ValueError('unknown stopping options: ' + ', '.join(sorted(options.keys() - allowed)))
-        for key in ('minimum_iterations', 'patience', 'probes', 'maximum_records'):
+        for key in ('minimum_iterations', 'patience', 'probes', 'maximum_records', 'recurrence_window', 'recurrence_minimum_lag'):
             if key in options and (isinstance(options[key], bool) or not isinstance(options[key], int)):
                 raise ValueError(key + ' must be an integer')
         for plan in plans:

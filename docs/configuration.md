@@ -139,7 +139,7 @@ starts from the accepted map. Sampling/grid 0 retain, prior -1 retains. LBFGSB
 bounds are not a step size. Image-channel retry alternatives remain unsupported.
 
 Optional accepted-step `convergence` rules: motion, objective, gradient,
-oscillation, ROI and `lyapunov`; all/any, bounded windows/patience/cadence and advance-level,
+oscillation, ROI, `lyapunov` and `recurrence`; all/any, bounded windows/patience/cadence and advance-level,
 advance-stage, retry or terminate actions. Reset at objective/level changes.
 Supported early hooks: independent RSGD linear/B-spline and LBFGSB B-spline.
 Joint/SVF/LBFGS/CG accepted-step control rejects. Missing cached observations stay
@@ -155,3 +155,28 @@ heuristic are not anatomical success; quality acceptance and rollback still appl
 RSGD does not expose a matching accepted-state objective here; its objective
 condition is unknown and cannot fire. Use `rules: ["lyapunov"]` for RSGD,
 or select other available conditions; LBFGSB exposes matching accepted values.
+
+Experimental `recurrence` compares the current complete physical map at the fixed
+probes with at most `recurrence_window` retained states (default 16, range 2–64).
+Only states at least `recurrence_minimum_lag` accepted steps apart are compared
+(default 3, range 2–window). A return has probe RMS distance at most
+`recurrence_mm` (default 0.05 mm, an experimental threshold). The initial state
+participates; missing/nonfinite states break the history. State resets per level
+and attempt; no objective calls, parameter-space comparisons or dense recurrence
+plot are added. Cost is O(window × probes) per accepted step, with at most
+64 × 512 × 3 doubles of retained coordinate payload, plus bounded container and
+current-observation storage. Reports include nearest return distance/lag, return
+fraction, diagnostic computation time and coordinate payload bound. This timer
+excludes probe mapping and other observer work; measure total overhead separately.
+
+Use `rules: ["recurrence", "objective"]`, `combine: "all"` for LBFGSB, retaining
+minimum iterations, patience, quality gates and rollback. RSGD's accepted objective
+is unavailable; a recurrence-only rule there is exploratory and can stop while
+unobserved objective progress continues. No experimental stopping rule enters
+automatic selection. A sparse-map return does not establish a strange attractor,
+an optimum, safe model change or anatomical accuracy. This implements the existing
+finite transition actions, not automatic DOF/model switching. Build the configuration
+with Python `mplus.configure_safeguards(..., stopping={"mode": "stability", "rules": ["recurrence"],
+"recurrence_window": 16, "recurrence_minimum_lag": 3, "recurrence_mm": 0.05})`;
+pass that configuration to Pyable's existing Mplus backend. JSON and the HTML
+strategy editor expose the same native fields.

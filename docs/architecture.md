@@ -44,6 +44,12 @@ Multiple scalar terms do not require the old vector-valued
 Additional references: [ITK convergence monitor](https://docs.itk.org/projects/doxygen/en/latest/itkWindowConvergenceMonitoringFunction_8h_source.html),
 [physical-shift scales](https://docs.itk.org/projects/doxygen/en/latest/classitk_1_1RegistrationParameterScalesFromPhysicalShift.html),
 [field-to-B-spline filter](https://docs.itk.org/projects/doxygen/en/stable/classitk_1_1DisplacementFieldToBSplineImageFilter.html).
+The owner-requested experimental recurrence signal uses the existing accepted-step
+observer and physical probes. ITK's inspected 5.4.8 window monitor stores scalar
+energies and fits their slope; it does not compare physical maps. A bounded helper
+adds that comparison without a new optimizer, registration engine or dependency.
+It can invoke only existing finite controller actions; automatic DOF/model switching
+and true Lyapunov/attractor analysis remain research extensions.
 Safe automatic crops, new intensity matching and random multistart are deferred:
 no demonstrated remaining bottleneck/recovery need justifies altering domains or
 objectives before release. Reuse finite existing anatomical proposals and explicit

@@ -108,6 +108,13 @@ class BrowserWorkflow(unittest.TestCase):
           check(document.querySelector('[data-nested="convergence.motion_mm"]'),'motion threshold absent');
           change('[data-stopping-mode="2"]','stability');
           check(document.querySelector('[data-nested="convergence.rules"]').multiple,'rules must be discrete multi-select');
+          check([...document.querySelector('[data-nested="convergence.rules"]').options].some(o=>o.value==='recurrence'),'recurrence rule absent');
+          check(document.querySelector('[data-nested="convergence.recurrence_mm"]').value==='0.05','physical recurrence default absent');
+          check(document.querySelector('[data-nested="convergence.recurrence_window"]').value==='16','bounded recurrence window absent');
+          const rules=document.querySelector('[data-index="2"] [data-nested="convergence.rules"]');
+          for(const option of rules.options)option.selected=['recurrence','objective'].includes(option.value);
+          rules.dispatchEvent(new Event('change',{bubbles:true}));
+          check(config.stages[2].convergence.rules.includes('recurrence')&&config.stages[2].convergence.rules.includes('objective'),'recurrence selection not saved');
           check(document.querySelector('[data-nested="convergence.combine"]').tagName==='SELECT','all/any is not a select');
           check(document.querySelector('[data-nested="convergence.action"]').tagName==='SELECT','stage action is not a select');
           document.querySelector('[data-index="2"] [data-action="add-retry"]').click();
