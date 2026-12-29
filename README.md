@@ -95,3 +95,5 @@ Current documentation: [configuration](docs/configuration.md),
 [License](LICENSE), [third-party notices](THIRD_PARTY_NOTICES.md),
 [citation](CITATION.cff). Segmentation, cartilage analysis, shape modeling and
 radiomics belong in downstream applications.
+
+Optional external initialization: [Polaffini interoperability](docs/polaffini.md).

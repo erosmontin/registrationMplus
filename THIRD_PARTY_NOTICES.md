@@ -43,3 +43,9 @@ citations in `docs/architecture.md` and `docs/validation/documentation_history.j
 Shared channels and calibration reuse existing ITK/Mplus paths rather than adding
 another registration library. The CUDA development build may link NVIDIA runtime
 libraries; its private owner-run snapshot is not an approved binary distribution.
+
+Optional external Polaffini (upstream Apache 2.0) is separately installed and is
+not bundled or linked. Its pinned source, dependencies, representation contract
+and methodological citations are documented in `docs/polaffini.md`. Preserve its
+upstream license when redistributing a separate environment. Mplus licenses and
+existing notices are unchanged.

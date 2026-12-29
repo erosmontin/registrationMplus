@@ -1,0 +1,71 @@
+{
+  "status": "optional_interop_implemented_upstream_polyrigid_not_applicable_to_two_label_pair",
+  "upstream": {
+    "version": "0.0.1",
+    "revision": "d242fcfc480708bcf44007dcec29a7ecc79bf6df",
+    "url": "https://github.com/CIG-UCL/polaffini",
+    "license": "Apache-2.0, separately installed; no vendored code or required dependency",
+    "dependencies": {
+      "numpy": "1.24.3",
+      "scipy": "1.12.0",
+      "SimpleITK": "2.3.1",
+      "nibabel": "5.2.0"
+    }
+  },
+  "protected_baseline": {
+    "core_cpp_changed": false,
+    "defaults_qc_changed": false,
+    "native_build_revision": "6718a271fd3aafce4eadaf390470d2f8c9e3ce6d",
+    "native_module_sha256": "712f0b085d3e2d675d73a23419d4baa75ff2bc0b23d00e7ea8a2857da062e601",
+    "change": "Optional pure-Python module, package file list, focused tests and example. Existing native map/fitter/Jacobian/QC paths reused."
+  },
+  "physical_contract": {
+    "mapping": "fixed/reference LPS physical mm to moving/source LPS physical mm; ITK pull resampling",
+    "full_composition": "affine(exp(velocity)(x))",
+    "upstream_full_export": "-ot displacement image on reference segmentation grid",
+    "rejected_partial_exports": [
+      "-ota affine-only",
+      "-otp unintegrated velocity"
+    ],
+    "inverse": "Tiny upstream supported inverse checked within finite domains; no general inverse guarantee or coefficient negation."
+  },
+  "tiny_evidence": {
+    "shape": [
+      16,
+      16,
+      16
+    ],
+    "nonidentity_geometry": "rotated anisotropic grid, nonzero origin",
+    "known_translation_max_error_mm": 1.1599572757078549e-14,
+    "full_nifti_point_parity_max_mm": 6.533270674759479e-08,
+    "full_hdf5_point_parity_max_mm": 0.0,
+    "inverse_round_trip_max_mm": 7.105427357601002e-15,
+    "focused_external_tests": "2/2 PASS, 1.605 s; includes native/SimpleITK image and label resampling parity, noncommuting affine/SVF composition, physical units and format checks.",
+    "new_handoff_assertion": "Zero-step residual B-spline preserves imported map once; updated focused method PASS in 0.263 s. Dispatch/composition evidence only, not recovery.",
+    "baseline_and_no_dependency": "One existing native catalog/map/regrid/cached-workflow contract plus new import/rejection test PASS, 0.653 s, without Polaffini in ordinary environment.",
+    "rejections": [
+      "wrong representation/direction/coordinates/units",
+      "nonfinite vector values",
+      "uncovered original fixed domain",
+      "undefined/nonpositive sampled physical Jacobians",
+      "two-label upstream rigid estimation: QhullError"
+    ],
+    "format_limit": "Mixed exact MetaImage and rounded NIfTI geometry can leave boundary uncovered; rejection preserved. Exact-grid MetaImage example preparation passes.",
+    "preparation_example": "Validates and writes native map/config only; no registration."
+  },
+  "owner_comparison": {
+    "state": "eligibility_bundle_preparation_pending_final_source_pin",
+    "scientific_feasibility": "not_applicable for pinned polyrigid method with two corresponding whole-bone centroids",
+    "reason": "3-D Delaunay neighborhood construction requires enough noncoplanar feature centroids; tiny two-label call confirms QhullError.",
+    "registration_jobs": 0,
+    "cached_baseline": "Existing completed ROI-guided result preserved as source-specific context; not a matched current ROI-derived spline-seed baseline and not rerun.",
+    "substitutions": "No local-translation substitution, artificial labels, core solver or relaxed QC.",
+    "blocking_release": false
+  },
+  "limitations": [
+    "Caller must truthfully declare full displacement, direction and units; a field header cannot prove -ot provenance.",
+    "Finite coverage and sampled parity/Jacobians do not establish anatomy, exact rigidity or global topology.",
+    "No patient registration, full suite, completed benchmark rerun, GPU claim, default environment replacement or release approval."
+  ],
+  "protocol": "Tiny two-structure eligibility test, completed-report reuse and changed-output rejection pass; no registration calls."
+}
