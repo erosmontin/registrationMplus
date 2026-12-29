@@ -16,6 +16,17 @@ quality gates and unsupported joint/SVF early-stop restrictions are unchanged.
 Focused native motion-energy/contraction/patience/optimizer-stop tests and CLI /
 Nanobind repeated-stage configuration checks pass; patient recovery, reliable
 trigger rates and performance remain owner validation, not release approval.
+CPU owner handoff `/data/SRC/mplus-lyapunov-cpu-01/run.sh` pins source
+`0d2f13c1a4e7bfa0ee86cf87a6a32552290ce8ce` and manifest SHA-256
+`389f0371e9a01c9955d6f8f41d010702dc190268b916fdc1c3525c6b34830465`.
+It contains seeded left-hip Oxford subjects FT1071/FT1111/FT1059, common WATSf
+reference FT1054, nine WATSf/WATSf, WATSf/T1 and T1/T2-first-echo comparisons,
+plus known-flow synthetic control, each with stopping off/on. WATSf is water-
+selective FFE, not established Dixon. Matched baseline, saved-map QC, image NMI
+and overlays, triggering and evaluations are reported; no independent anatomical
+labels are claimed. A very short 2-iteration-per-stage integration smoke produced
+1.938 mm RMS vs 0.777 mm identity; it is an execution check and a recovery failure,
+not evidence of quality. The owner batch has not been run; release remains pending.
 
 The owner ran the two-structure synthetic comparison at
 `/data/SRC/mplus-validation-cpu-02-phantom-01/run.sh`. It reuses the existing
