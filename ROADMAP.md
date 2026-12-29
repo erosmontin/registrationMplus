@@ -16,7 +16,9 @@ zero-step handoff checks pass with pinned optional dependencies. The designated
 Dixon pair's two whole-bone labels cannot support the upstream 3-D centroid
 triangulation: pinned polyrigid estimation raises `QhullError`. No translation
 substitution, artificial labels or QC relaxation is introduced. One private
-resumable owner eligibility report is prepared; no patient registrations are
+resumable owner eligibility report pins revision `7364e3b` and manifest
+`7b076672f87424d03bb88f6d6223f3227234aa67ea5ef795aa149de62a9aaf7d`;
+its 18 frozen file fingerprints and shell syntax verify. No patient registrations are
 scheduled or repeated for an inapplicable comparison. This incompatibility is
 nonblocking for release. See [support](docs/polaffini.md) and
 [focused evidence](docs/validation/v21_polaffini_interop.json).

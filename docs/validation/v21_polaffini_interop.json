@@ -54,13 +54,22 @@
     "preparation_example": "Validates and writes native map/config only; no registration."
   },
   "owner_comparison": {
-    "state": "eligibility_bundle_preparation_pending_final_source_pin",
+    "state": "prepared_not_executed_eligibility_only",
     "scientific_feasibility": "not_applicable for pinned polyrigid method with two corresponding whole-bone centroids",
     "reason": "3-D Delaunay neighborhood construction requires enough noncoplanar feature centroids; tiny two-label call confirms QhullError.",
     "registration_jobs": 0,
     "cached_baseline": "Existing completed ROI-guided result preserved as source-specific context; not a matched current ROI-derived spline-seed baseline and not rerun.",
     "substitutions": "No local-translation substitution, artificial labels, core solver or relaxed QC.",
-    "blocking_release": false
+    "blocking_release": false,
+    "source_revision": "7364e3b071c39474446743d3d815ca9c71d565f6",
+    "manifest_sha256": "7b076672f87424d03bb88f6d6223f3227234aa67ea5ef795aa149de62a9aaf7d",
+    "frozen_files": 18,
+    "resource_limits": {
+      "wall_seconds": 120,
+      "cpu_seconds": 60,
+      "virtual_memory_kib": 4194304,
+      "threads": 1
+    }
   },
   "limitations": [
     "Caller must truthfully declare full displacement, direction and units; a field header cannot prove -ot provenance.",
