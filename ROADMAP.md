@@ -7,16 +7,25 @@ restart completed milestones. [AGENTS](AGENTS.md) defines execution policy.
 
 ## Current status
 
-An independent, owner-run two-structure synthetic comparison is prepared at
+The owner ran the two-structure synthetic comparison at
 `/data/SRC/mplus-validation-cpu-02-phantom-01/run.sh`. It reuses the existing
 analytic flow at a new 32³ resolution and compares image/ROI-guided pipelines
 against known physical maps, reporting identity and returned RMS, per-label Dice,
 sampled Jacobians, stops and rollback. It uses the CPU-02 native module, one
 thread, 8 GiB virtual-memory cap and 240 seconds per case. Frozen manifest SHA-256:
 `bd79330d40b42f67748ea0733236f619c62959d469fb7b03514bf168a17e6478`.
-Both configs pass native resolution, and the resume/fingerprint protocol passes;
-no benchmark was run. Concurrent workloads affect timing. Synthetic accuracy is
-not patient or general accuracy; owner review remains pending.
+The image-only job completed with accepted B-spline checkpoint: mapping RMS
+0.46980 mm versus identity 0.77685 mm, no folds on 13,824 sampled points; the
+B-spline levels hit iteration/evaluation caps. The ROI job saved its map, but
+the test harness failed to serialize a NaN diagnostic; its optimizer reports and
+checkpoint acceptance were lost. Offline saved-map recovery gives RMS 0.46034 mm,
+minimum sampled Jacobian 0.85192 and no sampled folds. Mplus/SimpleITK maps agree
+at three probes; ROI guidance is not independent validation. Full recovery evidence
+is `/data/SRC/mplus-validation-cpu-02-phantom-review-01/review.json`. Neither
+registration was repeated. The regression helper now serializes nonfinite
+diagnostics as null with explicit paths; immutable original handoff preserved.
+Concurrent workloads affect timing. Synthetic accuracy is not patient or general
+accuracy; ROI convergence and accepted deformable state remain unknown.
 
 An owner-run saved-map quality review is prepared at
 `/data/SRC/mplus-validation-cpu-02-quality-01/run.sh` for use after the CPU-02

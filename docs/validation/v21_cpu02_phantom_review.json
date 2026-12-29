@@ -1,0 +1,84 @@
+{
+  "status": "partial_saved_map_review",
+  "original_manifest_sha256": "bd79330d40b42f67748ea0733236f619c62959d469fb7b03514bf168a17e6478",
+  "original_server_run": "/data/SRC/mplus-validation-cpu-02-phantom-01",
+  "image": {
+    "mapping_mm": {
+      "identity_rms": 0.776847966349573,
+      "returned_mean": 0.41495244860868374,
+      "returned_rms": 0.4698021667090519,
+      "returned_p95": 0.8345221081698004,
+      "returned_max": 1.0248647701602929
+    },
+    "jacobian": {
+      "minimum_sampled": 0.8241418410021414,
+      "maximum_sampled": 1.2587807660664818,
+      "fold_fraction_sampled": 0.0,
+      "sample_count": 13824
+    },
+    "roi_dice": {
+      "1": {
+        "identity_dice": 0.9345372460496614,
+        "returned_dice": 0.9428076256499134
+      },
+      "2": {
+        "identity_dice": 0.9027237354085603,
+        "returned_dice": 0.9179030662710188
+      }
+    },
+    "checkpoint": "stage_1:bspline",
+    "stage_stop": [
+      "RegularStepGradientDescentOptimizer: Step too small after 10 iterations. Current step (0.0078125) is less than minimum step (0.01).",
+      "RegularStepGradientDescentOptimizer: Step too small after 10 iterations. Current step (0.0078125) is less than minimum step (0.01).",
+      "Too many iterations. Iterations = 16\nLBFGSBOptimizer: Failed user requeset",
+      "LBFGSBOptimizer: Too many iterations. Iterations = 45"
+    ]
+  },
+  "roi_guided": {
+    "mapping_mm": {
+      "identity_rms": 0.776847966349573,
+      "returned_mean": 0.4030911755181227,
+      "returned_rms": 0.46033825713512033,
+      "returned_p95": 0.8388115788998725,
+      "returned_max": 1.0227067173332118
+    },
+    "jacobian": {
+      "minimum_sampled": 0.8519222034217048,
+      "maximum_sampled": 1.2241723014664943,
+      "fold_fraction_sampled": 0.0,
+      "sample_count": 13824
+    },
+    "roi_dice": {
+      "1": {
+        "identity_dice": 0.9345372460496614,
+        "returned_dice": 0.9508771929824561
+      },
+      "2": {
+        "identity_dice": 0.9027237354085603,
+        "returned_dice": 0.9124877089478859
+      }
+    },
+    "mplus_vs_sitk_probe_max_mm": 0.0,
+    "optimizer_reports": "unavailable due to NaN serialization failure",
+    "accepted_checkpoint": "unknown",
+    "transform_sha256": "f8db6e08dd83cb00fed6a41f0254683d4ec515d19319f9215b8537361fb80ebe"
+  },
+  "postprocessing_software": {
+    "mplus_version": "2.1.0.dev0",
+    "native_module_path": "/data/PROJECTS/registrationSuite/workspace/builds/final-cpu/python/mplus/_mplus.cpython-310-x86_64-linux-gnu.so",
+    "native_module_sha256": "841089a62ab002a1042c5bb455a7b74f02757f62c74f6802d9990b86ba8dbdb3",
+    "simpleitk_version": "2.5.5",
+    "recovery_script_sha256": "994decfaebfda12265b2bdb363f9fad714e69a39a35f32eab353bba20d5a5aa3",
+    "note": "Post-processing software is recorded separately from the original registration binary."
+  },
+  "review_sha256": "ce7c670604021f27cc37d7c490e33fe2ee7d2e7bec2632ed9448739e35a676ce",
+  "review_path": "/data/SRC/mplus-validation-cpu-02-phantom-review-01/review.json",
+  "registrations_repeated": false,
+  "known_limitations": [
+    "No registration rerun.",
+    "Unknown optimizer diagnostics and ROI checkpoint acceptance cannot be reconstructed from the saved map.",
+    "ROI labels were used to guide ROI registration; Dice is not independent.",
+    "Sampled Jacobians do not prove global topology; synthetic results do not prove patient accuracy."
+  ],
+  "fix": "Regression helper records nonfinite diagnostics as null plus explicit JSON paths; original frozen run untouched."
+}
