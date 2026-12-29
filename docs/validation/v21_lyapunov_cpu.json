@@ -2,7 +2,7 @@
   "status": "implemented_targeted_checks_pass_owner_batch_pending",
   "source_revision": "0d2f13c1a4e7bfa0ee86cf87a6a32552290ce8ce",
   "owner_command": "/data/SRC/mplus-lyapunov-cpu-01/run.sh",
-  "manifest_sha256": "389f0371e9a01c9955d6f8f41d010702dc190268b916fdc1c3525c6b34830465",
+  "manifest_sha256": "7da467721b5b6f54a94337c7eb094719d1d7079cdcbb1c8b89ee2f67d0b276e5",
   "subjects": {
     "seed": 20261229,
     "eligible_left_subjects": 76,
@@ -111,7 +111,9 @@
     "requires_accepted_returned_quality": true,
     "requires_at_least_one_trigger_and_one_pair_with_fewer_evaluations": true,
     "interpretation": "engineering screen only; no independent anatomical accuracy, statistical noninferiority, clinical or release claim",
-    "requires_accepted_bspline_checkpoint_both_arms": true
+    "requires_accepted_bspline_checkpoint_both_arms": true,
+    "nonfinite_jacobian_fraction_max": 0,
+    "requires_at_least_one_triggered_pair_with_fewer_evaluations": true
   },
   "tests": {
     "convergence_regression": "passed including actual native optimizer stop with permissive fixture threshold",

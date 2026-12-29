@@ -18,7 +18,7 @@ Nanobind repeated-stage configuration checks pass; patient recovery, reliable
 trigger rates and performance remain owner validation, not release approval.
 CPU owner handoff `/data/SRC/mplus-lyapunov-cpu-01/run.sh` pins source
 `0d2f13c1a4e7bfa0ee86cf87a6a32552290ce8ce` and manifest SHA-256
-`389f0371e9a01c9955d6f8f41d010702dc190268b916fdc1c3525c6b34830465`.
+`7da467721b5b6f54a94337c7eb094719d1d7079cdcbb1c8b89ee2f67d0b276e5`.
 It contains seeded left-hip Oxford subjects FT1071/FT1111/FT1059, common WATSf
 reference FT1054, nine WATSf/WATSf, WATSf/T1 and T1/T2-first-echo comparisons,
 plus known-flow synthetic control, each with stopping off/on. WATSf is water-
