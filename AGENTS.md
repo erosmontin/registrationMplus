@@ -7,12 +7,51 @@ do not restart them. Start from latest v2.1-dev. Preserve frozen v2.0, unique da
 results, manifests and immutable owner handoffs. No merge/tag/publication or
 replacement of the default installation without explicit owner approval.
 
+## Final v2.1 feature: optional external Polaffini initialization
+
+Execute the Polaffini interoperability scope and minimal owner-run comparison in
+ROADMAP.md, then freeze features and finish F1–F5 release validation. Keep the
+existing ROI-derived B-spline initializer as a baseline and Polaffini external,
+optional and absent from normal installs. Check license and actual transform
+format, physical coordinates, fixed-to-moving direction, complete affine/SVF
+composition and inverse semantics. Use a tiny known-translation/nonidentity-
+geometry map and resampling check; reject unsupported representations or
+unacceptable approximation. Reuse native transform I/O/fitter; do not create
+a new core polyrigid solver. Prepare only one affected Dixon-pair owner batch,
+with matching baselines, thresholds and resource accounting; never run or
+repeat patient registrations yourself. Report inability to integrate honestly,
+then continue release without forcing a dependency or relaxing QC.
+
+## Guard demonstrated behavior and keep public docs clean
+
+Treat existing validated core math, transforms, derivatives, optimizers,
+multiresolution, ROI QC/recovery, execution backends, Python and offline history
+as a protected baseline. Inspect source and matching tests before edits; prefer
+small additive optional adapters. Change core behavior only for a demonstrated
+need, add a focused regression and state impact on prior evidence. No broad
+rewrites, mass deletions, changed defaults, patient-data movement or silent
+retuning. Preserve frozen artifacts and their exact provenance. Reuse matching
+results; changed binaries/configs require separately identified evidence.
+Feature freeze does not prohibit necessary scoped bug fixes.
+
+Tracked user-facing documents and commits must not contain private conversation
+transcripts, prompts, agent chat history, local machine paths, patient identifiers
+or patient data. Keep operational handoffs and detailed logs in private ignored
+storage; publish only sanitized reproducible methods, support and aggregate
+scientific evidence. Audit current tracked docs/examples and repair broken links
+with a targeted review; retain licenses, citations and unique evidence. Removing
+current files does not erase Git history: report historical exposure and never
+rewrite history without owner approval. Do not delete unique artifacts or modify
+a running owner's frozen jobs.
+
 ## Architecture and scope
 
 - ITK **5.4.8 / C++17** first. Inspect existing Mplus and ITK5/6 once per affected
   primitive. Reuse upstream when numerical behavior, recovery, runtime and memory
   fit; retain justified custom sparse/shared/hybrid evaluators. No wholesale ITK6
-  migration, new scientific dependency or competing registration engine.
+  migration or competing registration engine. The external optional Polaffini
+  evaluation above is the only final feature exception; do not add a mandatory
+  scientific dependency.
 - One typed native configuration/resolver/capability catalog and pipeline. C++, CLI,
   JSON, Nanobind, Pyable, HTML and calibration share definitions/defaults/preflight.
   Geometry/context-dependent native validation is authoritative. Explicit unsupported
@@ -76,7 +115,7 @@ evaluation labels and finite global budgets; no cohort discovery/distributed sol
 Stop only for a genuine dependency/scientific decision, or when implementation is
 complete and final owner-controlled release validation is ready. Do not approve
 release based on old binaries or fallback-only outputs. Exact regional rigidity,
-polyrigid/articulated methods, true Lyapunov control, unbounded adaptation, new metric/
+in-core polyrigid/articulated methods, true Lyapunov control, unbounded adaptation, new metric/
 optimizer families and broader CUDA/ITK6 work are post-release. Next science:
 v2.2 longitudinal interpolation/virtual patients. Application segmentation,
 cartilage, cohort shape analysis and radiomics remain outside Mplus.
