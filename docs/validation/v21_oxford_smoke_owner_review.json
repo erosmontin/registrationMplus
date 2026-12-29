@@ -1,8 +1,8 @@
 {
   "schema": "mplus.owner_review.v1",
   "date": "2026-12-27",
-  "case": "FT1025",
-  "batch": "build-v21-validation/oxford-ft1025-02",
+  "case": "Oxford-case-A",
+  "batch": "build-v21-validation/oxford-case_a-02",
   "status": "scoped_cpu_coarse_map_refinement_pass_with_limitations",
   "registration_repeated_during_review": false,
   "source_fingerprint_count": 304,
@@ -120,8 +120,8 @@
   },
   "visual_review": {
     "native_panels": "moving image too dark with shared fixed-derived window",
-    "supplemental_html": "build-v21-validation/oxford-ft1025-02/review/report.html",
-    "supplemental_png": "build-v21-validation/oxford-ft1025-02/review/contrast_review.png",
+    "supplemental_html": "build-v21-validation/oxford-case_a-02/review/report.html",
+    "supplemental_png": "build-v21-validation/oxford-case_a-02/review/contrast_review.png",
     "display_only": "separate nonzero 1st-99th percentile fixed and registered windows; central image-index slices",
     "remaining_findings": "ROI disagreement and incomplete moving-image coverage remain visible"
   },

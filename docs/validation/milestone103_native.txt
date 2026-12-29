@@ -3,8 +3,8 @@ Final CTest: 23/23; see docs/milestone10.md.
 
 Testing: svf_regression
 21/23 Test: svf_regression
-Command: "/data/PROJECTS/registrationSuite/build-itk5/bin/svf_regression"
-Directory: /data/PROJECTS/registrationSuite/build-itk5/test
+Command: "${MPLUS_SOURCE}/build-itk5/bin/svf_regression"
+Directory: ${MPLUS_SOURCE}/build-itk5/test
 "svf_regression" start time: Dec 20 13:47 EST
 Output:
 ----------------------------------------------------------
@@ -32,8 +32,8 @@ Test Passed.
 
 Testing: svf_cost_regression
 22/23 Test: svf_cost_regression
-Command: "/data/PROJECTS/registrationSuite/build-itk5/bin/svf_cost_regression"
-Directory: /data/PROJECTS/registrationSuite/build-itk5/test
+Command: "${MPLUS_SOURCE}/build-itk5/bin/svf_cost_regression"
+Directory: ${MPLUS_SOURCE}/build-itk5/test
 "svf_cost_regression" start time: Dec 20 13:47 EST
 Output:
 ----------------------------------------------------------

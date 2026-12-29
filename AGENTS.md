@@ -100,7 +100,7 @@ a running owner's frozen jobs.
    benchmarks by the agent. Do not launch/monitor/poll/wait for owner jobs. Prepare
    one pinned immutable resumable handoff with explicit commands, budgets, hashes
    and structured failures. Missing expensive validation stays pending while other
-   work continues. Final real cases are affected Dixon C-5/C-6 or FT1025/FT1054 only.
+   work continues. Final real cases are affected Dixon Dixon-reference/Dixon-moving or Oxford-case-A/Oxford-case-B only.
 5. No broad git clean or deletion/relocation of unknown owner artifacts/frozen paths.
    Keep patient/generated medical data out of new commits. Preserve all notices,
    licenses, citations and unique structured scientific evidence. Retired local

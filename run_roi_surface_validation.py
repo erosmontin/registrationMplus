@@ -185,15 +185,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--execute', action='store_true')
     parser.add_argument('--out', type=Path, default=ROOT / 'workspace/runs/roi-surface-01')
-    able = Path('/data/softwares/installations/miniconda/envs/able/bin/python')
-    parser.add_argument('--python', type=Path, default=able if able.exists() else Path(sys.executable))
-    parser.add_argument('--itk-dir', type=Path, default=Path('/data/SRC/itk/ITK-5.4.8-build'))
+    parser.add_argument('--python', type=Path, default=Path(sys.executable))
+    parser.add_argument('--itk-dir', type=Path, default=Path(os.environ['ITK_DIR']) if os.environ.get('ITK_DIR') else None)
     parser.add_argument('--jobs', type=int, default=1)
     args = parser.parse_args()
     if os.name != 'posix':
         parser.error('This development validation handoff requires Linux or WSL')
     if args.jobs < 1:
         parser.error('--jobs must be positive')
+    if not (ROOT/'manifest.json').is_file() and args.itk_dir is None:
+        parser.error('Set --itk-dir or ITK_DIR explicitly for preparation')
     root = ROOT if (ROOT / 'manifest.json').is_file() else prepare(args)
     if args.execute:
         with (root / 'execution.lock').open('a') as lock:

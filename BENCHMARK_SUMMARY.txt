@@ -1,8 +1,11 @@
+Historical scoped benchmark record; not current release approval.
+Public path/case aliases preserve quantitative results; exact operational records are private.
+
 ================================================================================
 CPU vs CUDA BENCHMARK - COMPLETE PACKAGE
 ================================================================================
 
-LOCATION: /data/PROJECTS/registrationSuite/
+LOCATION: ${MPLUS_SOURCE}/
 
 Three files created:
   1. test_cuda_vs_cpu.sh              (11 KB) - Main benchmark script
@@ -15,8 +18,8 @@ WHAT THIS BENCHMARK DOES
 
 Compares CPU vs CUDA performance for Mplus v2.1 registration on:
   
-  Fixed image:  C-5 Dixon MRI (32 MB, 256×256×256 voxels)
-  Moving image: C-6 Dixon MRI (32 MB, 256×256×256 voxels)
+  Fixed image:  Dixon-reference Dixon MRI (32 MB, 256×256×256 voxels)
+  Moving image: Dixon-moving Dixon MRI (32 MB, 256×256×256 voxels)
   
 Three-stage registration:
   Stage 1: Similarity (7-DOF) - MI metric, 3-level pyramid
@@ -34,7 +37,7 @@ HOW TO RUN
 
 STEP 1: Start the benchmark
 ─────────────────────────────
-  cd /data/PROJECTS/registrationSuite
+  cd ${MPLUS_SOURCE}
   ./test_cuda_vs_cpu.sh
 
 This will:
@@ -228,7 +231,7 @@ TROUBLESHOOTING
 
 Problem: "mplus: command not found"
 Solution: Rebuild v2.1-dev
-  cd /data/PROJECTS/registrationSuite/build-integrate
+  cd ${MPLUS_SOURCE}/build-integrate
   make install
 
 Problem: "Permission denied"
@@ -287,8 +290,8 @@ TECHNICAL NOTES
 ================================================================================
 
 Benchmark Configuration:
-  - Fixed image: C-5 (Dixon water-only)
-  - Moving image: C-6 (Dixon water-only)
+  - Fixed image: Dixon-reference (Dixon water-only)
+  - Moving image: Dixon-moving (Dixon water-only)
   - Similarity: 7-DOF (rotation, translation, scaling)
   - Metrics: Mattes MI + NGF
   - Multi-resolution: 3-level (similarity), 2-level (B-spline)
@@ -321,8 +324,8 @@ RESOURCES
 
 Documentation:
   - CPU_CUDA_BENCHMARK_README.md (this directory)
-  - /data/PROJECTS/registrationSuite/ROADMAP.md
-  - /data/PROJECTS/registrationSuite/AGENTS.md
+  - ${MPLUS_SOURCE}/ROADMAP.md
+  - ${MPLUS_SOURCE}/AGENTS.md
 
 Mplus Documentation:
   - mplus register --help
@@ -352,7 +355,7 @@ Files:
   ✓ CPU_CUDA_BENCHMARK_README.md
   ✓ BENCHMARK_SUMMARY.txt (this file)
 
-To start: cd /data/PROJECTS/registrationSuite && ./test_cuda_vs_cpu.sh
+To start: cd ${MPLUS_SOURCE} && ./test_cuda_vs_cpu.sh
 
 Questions? See CPU_CUDA_BENCHMARK_README.md for full details.
 

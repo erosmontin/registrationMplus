@@ -1,3 +1,6 @@
+Historical scoped benchmark record; not current release approval.
+Public path/case aliases preserve quantitative results; exact operational records are private.
+
 ================================================================================
 CPU vs CUDA BENCHMARK RESULTS - MPLUS v2.1
 ================================================================================
@@ -41,8 +44,8 @@ REGISTRATION DETAILS
 ================================================================================
 
 Input Data:
-  Fixed:  C-5 Dixon water-only MRI (256×256×256, 32 MB)
-  Moving: C-6 Dixon water-only MRI (256×256×256, 32 MB)
+  Fixed:  Dixon-reference Dixon water-only MRI (256×256×256, 32 MB)
+  Moving: Dixon-moving Dixon water-only MRI (256×256×256, 32 MB)
   Labels: Both images with ROI labels
 
 Metrics Used:
@@ -74,7 +77,7 @@ The v2.1-dev build (build-integrate) was compiled WITHOUT CUDA support.
 To enable CUDA testing:
 
 1. Rebuild with CUDA enabled:
-   cd /data/PROJECTS/registrationSuite
+   cd ${MPLUS_SOURCE}
    mkdir -p build-cuda
    cd build-cuda
    cmake ../src -DMPLUS_ENABLE_CUDA=ON -DCMAKE_BUILD_TYPE=Release
@@ -153,7 +156,7 @@ CONCLUSIONS
    ✗ Solution: Rebuild with CUDA support and re-run
 
 3. **CPU Performance Baseline Established**
-   ✓ 373.9 seconds for C-5→C-6 registration (CPU)
+   ✓ 373.9 seconds for Dixon-reference→Dixon-moving registration (CPU)
    ✓ This is the benchmark for comparison when CUDA is enabled
    ✓ Expected CUDA speedup: 2-5x for GPU-accelerated metrics
 
@@ -175,7 +178,7 @@ Option A: Test with CPU-only (Complete)
 Option B: Enable and Test CUDA (Recommended)
   
   1. Rebuild with CUDA:
-     cd /data/PROJECTS/registrationSuite
+     cd ${MPLUS_SOURCE}
      mkdir -p build-cuda
      cd build-cuda
      cmake ../src -DMPLUS_ENABLE_CUDA=ON -DCMAKE_BUILD_TYPE=Release

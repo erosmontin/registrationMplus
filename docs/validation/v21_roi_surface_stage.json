@@ -25,7 +25,7 @@
       "src/test/roi_surface_fit_regression.cxx": "ad0353af3a144f6925318ed3d854ee2e3e90560fa5a51ee27c7230cc806d94e8"
     },
     "binary_sha256": "42df802a29f37d9907ac21629ae5eff8f4d8cb151a62e5b416fd5e1e9a318563",
-    "log": "/data/PROJECTS/registrationSuite/build-v21-validation/roi-surface-dev-fit-test-final.log"
+    "log": "${MPLUS_SOURCE}/build-v21-validation/roi-surface-dev-fit-test-final.log"
   },
   "browser": {
     "status": "PASS",
@@ -35,7 +35,7 @@
       "mplus_configurator.html": "03314fad66932a96d38150f440999a4fe82c5d8d7bc93bcbbc918688ca7cd770",
       "src/test/configurator_browser_test.py": "b93eba2f1653ae1cc3839414c3d0a0da6ca85d6940bdd96a89fcc443fc4ca311"
     },
-    "log": "/data/PROJECTS/registrationSuite/build-v21-validation/roi-surface-dev-browser.log",
+    "log": "${MPLUS_SOURCE}/build-v21-validation/roi-surface-dev-browser.log",
     "log_sha256": "34e8ad414188a68fae624869fbf27336954ba86ebbb6e790c43dbcae302b432b"
   },
   "wrapper_checks": {

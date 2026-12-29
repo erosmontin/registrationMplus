@@ -2,7 +2,7 @@
   "status": "reviewed_partial_pass_release_quality_pending",
   "source_commit": "75ce82bec1074eaa16cb7957082f8e2cad68d6fb",
   "frozen_fingerprints_verified": 21,
-  "batch": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-dixon-anatomical-final-01",
+  "batch": "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-dixon-anatomical-final-01",
   "cases": {
     "image_init": {
       "execution": {

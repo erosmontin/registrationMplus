@@ -1,17 +1,17 @@
 {
   "status": "implemented_targeted_checks_pass_owner_batch_pending",
   "source_revision": "0d2f13c1a4e7bfa0ee86cf87a6a32552290ce8ce",
-  "owner_command": "/data/SRC/mplus-lyapunov-cpu-01/run.sh",
+  "owner_command": "${BUILD_ROOT}/mplus-lyapunov-cpu-01/run.sh",
   "manifest_sha256": "7da467721b5b6f54a94337c7eb094719d1d7079cdcbb1c8b89ee2f67d0b276e5",
   "subjects": {
     "seed": 20261229,
     "eligible_left_subjects": 76,
     "subjects": [
-      "FT1071",
-      "FT1111",
-      "FT1059"
+      "Oxford-pilot-A",
+      "Oxford-pilot-B",
+      "Oxford-pilot-C"
     ],
-    "reference": "FT1054",
+    "reference": "Oxford-case-B",
     "rules": "unique WATSf, left coronal T1 and T2Q first echo; WATSf and T2 metadata identify left hip"
   },
   "cases": [
@@ -20,83 +20,83 @@
       "synthetic": true
     },
     {
-      "id": "FT1071_watsf_to_watsf",
-      "subject": "FT1071",
+      "id": "Oxford-pilot-A_watsf_to_watsf",
+      "subject": "Oxford-pilot-A",
       "kind": "watsf_to_watsf",
-      "fixed": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1054/BL/MRI/_LT_3D_WATSf_CLEAR_20140522085147_701.nii",
-      "moving": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1071/BL/MRI/_3D_WATSf_CLEAR_20140728104309_701.nii",
+      "fixed": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-case-B/BL/MRI/_LT_3D_WATSf_CLEAR_20140522085147_701.nii",
+      "moving": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-A/BL/MRI/_3D_WATSf_CLEAR_20140728104309_701.nii",
       "synthetic": false,
       "semantics": "moving first modality to fixed second modality"
     },
     {
-      "id": "FT1071_watsf_to_t1",
-      "subject": "FT1071",
+      "id": "Oxford-pilot-A_watsf_to_t1",
+      "subject": "Oxford-pilot-A",
       "kind": "watsf_to_t1",
-      "fixed": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1071/BL/MRI/_LT_cor_T1_DRIVE_true_cor_SENSE_20140728104309_601.nii",
-      "moving": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1071/BL/MRI/_3D_WATSf_CLEAR_20140728104309_701.nii",
+      "fixed": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-A/BL/MRI/_LT_cor_T1_DRIVE_true_cor_SENSE_20140728104309_601.nii",
+      "moving": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-A/BL/MRI/_3D_WATSf_CLEAR_20140728104309_701.nii",
       "synthetic": false,
       "semantics": "moving first modality to fixed second modality"
     },
     {
-      "id": "FT1071_t1_to_t2",
-      "subject": "FT1071",
+      "id": "Oxford-pilot-A_t1_to_t2",
+      "subject": "Oxford-pilot-A",
       "kind": "t1_to_t2",
-      "fixed": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1071/BL/MRI/_T2Q_MLE_hip_true_sag-largeFoV_SENSE_20140728104309_1001_e1.nii",
-      "moving": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1071/BL/MRI/_LT_cor_T1_DRIVE_true_cor_SENSE_20140728104309_601.nii",
+      "fixed": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-A/BL/MRI/_T2Q_MLE_hip_true_sag-largeFoV_SENSE_20140728104309_1001_e1.nii",
+      "moving": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-A/BL/MRI/_LT_cor_T1_DRIVE_true_cor_SENSE_20140728104309_601.nii",
       "synthetic": false,
       "semantics": "moving first modality to fixed second modality"
     },
     {
-      "id": "FT1111_watsf_to_watsf",
-      "subject": "FT1111",
+      "id": "Oxford-pilot-B_watsf_to_watsf",
+      "subject": "Oxford-pilot-B",
       "kind": "watsf_to_watsf",
-      "fixed": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1054/BL/MRI/_LT_3D_WATSf_CLEAR_20140522085147_701.nii",
-      "moving": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1111/BL/MRI/_3D_WATSf_CLEAR_20150113102605_801.nii",
+      "fixed": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-case-B/BL/MRI/_LT_3D_WATSf_CLEAR_20140522085147_701.nii",
+      "moving": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-B/BL/MRI/_3D_WATSf_CLEAR_20150113102605_801.nii",
       "synthetic": false,
       "semantics": "moving first modality to fixed second modality"
     },
     {
-      "id": "FT1111_watsf_to_t1",
-      "subject": "FT1111",
+      "id": "Oxford-pilot-B_watsf_to_t1",
+      "subject": "Oxford-pilot-B",
       "kind": "watsf_to_t1",
-      "fixed": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1111/BL/MRI/_LT_cor_T1_DRIVE_true_cor_CLEAR_20150113102605_701.nii",
-      "moving": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1111/BL/MRI/_3D_WATSf_CLEAR_20150113102605_801.nii",
+      "fixed": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-B/BL/MRI/_LT_cor_T1_DRIVE_true_cor_CLEAR_20150113102605_701.nii",
+      "moving": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-B/BL/MRI/_3D_WATSf_CLEAR_20150113102605_801.nii",
       "synthetic": false,
       "semantics": "moving first modality to fixed second modality"
     },
     {
-      "id": "FT1111_t1_to_t2",
-      "subject": "FT1111",
+      "id": "Oxford-pilot-B_t1_to_t2",
+      "subject": "Oxford-pilot-B",
       "kind": "t1_to_t2",
-      "fixed": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1111/BL/MRI/_T2Q_MLE_hip_true_sag-largeFoV_SENSE_20150113102605_1101_e1.nii",
-      "moving": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1111/BL/MRI/_LT_cor_T1_DRIVE_true_cor_CLEAR_20150113102605_701.nii",
+      "fixed": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-B/BL/MRI/_T2Q_MLE_hip_true_sag-largeFoV_SENSE_20150113102605_1101_e1.nii",
+      "moving": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-B/BL/MRI/_LT_cor_T1_DRIVE_true_cor_CLEAR_20150113102605_701.nii",
       "synthetic": false,
       "semantics": "moving first modality to fixed second modality"
     },
     {
-      "id": "FT1059_watsf_to_watsf",
-      "subject": "FT1059",
+      "id": "Oxford-pilot-C_watsf_to_watsf",
+      "subject": "Oxford-pilot-C",
       "kind": "watsf_to_watsf",
-      "fixed": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1054/BL/MRI/_LT_3D_WATSf_CLEAR_20140522085147_701.nii",
-      "moving": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1059/BL/MRI/_3D_WATSf_CLEAR_20140617092246_801.nii",
+      "fixed": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-case-B/BL/MRI/_LT_3D_WATSf_CLEAR_20140522085147_701.nii",
+      "moving": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-C/BL/MRI/_3D_WATSf_CLEAR_20140617092246_801.nii",
       "synthetic": false,
       "semantics": "moving first modality to fixed second modality"
     },
     {
-      "id": "FT1059_watsf_to_t1",
-      "subject": "FT1059",
+      "id": "Oxford-pilot-C_watsf_to_t1",
+      "subject": "Oxford-pilot-C",
       "kind": "watsf_to_t1",
-      "fixed": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1059/BL/MRI/_LT_cor_T1_DRIVE_true_cor_CLEAR_20140617092246_701.nii",
-      "moving": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1059/BL/MRI/_3D_WATSf_CLEAR_20140617092246_801.nii",
+      "fixed": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-C/BL/MRI/_LT_cor_T1_DRIVE_true_cor_CLEAR_20140617092246_701.nii",
+      "moving": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-C/BL/MRI/_3D_WATSf_CLEAR_20140617092246_801.nii",
       "synthetic": false,
       "semantics": "moving first modality to fixed second modality"
     },
     {
-      "id": "FT1059_t1_to_t2",
-      "subject": "FT1059",
+      "id": "Oxford-pilot-C_t1_to_t2",
+      "subject": "Oxford-pilot-C",
       "kind": "t1_to_t2",
-      "fixed": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1059/BL/MRI/_T2Q_MLE_hip_true_sag-largeFoV_SENSE_20140617092246_1201_e1.nii",
-      "moving": "/data/MYDATA/OXFORD/FAIT_2_NII/FT1059/BL/MRI/_LT_cor_T1_DRIVE_true_cor_CLEAR_20140617092246_701.nii",
+      "fixed": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-C/BL/MRI/_T2Q_MLE_hip_true_sag-largeFoV_SENSE_20140617092246_1201_e1.nii",
+      "moving": "${PRIVATE_DATA_ROOT}/OXFORD/FAIT_2_NII/Oxford-pilot-C/BL/MRI/_LT_cor_T1_DRIVE_true_cor_CLEAR_20140617092246_701.nii",
       "synthetic": false,
       "semantics": "moving first modality to fixed second modality"
     }

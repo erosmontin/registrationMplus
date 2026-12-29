@@ -1,7 +1,7 @@
 {
   "status": "prepared_not_executed",
-  "directory": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-anatomical-auto-01",
-  "owner_command": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-anatomical-auto-01/run.sh",
+  "directory": "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-anatomical-auto-01",
+  "owner_command": "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-anatomical-auto-01/run.sh",
   "source_commit": "4e90280a5067599112683c0d24217915c85cfb26",
   "plan_sha256": "cd992bf435ab65a3cb1109f25b135d125d1c44114b69303e86dacec998e1a6da",
   "immutable_files_verified": 24,

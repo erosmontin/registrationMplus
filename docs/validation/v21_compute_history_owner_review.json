@@ -259,16 +259,16 @@
   },
   "results_reused_without_registration": true,
   "evidence_sha256": {
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/plan.json": "03f8b40055911319b606af38f400c14089603edb68f67011e49356bcb334f4e1",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/status.json": "44b25a539eb475ea064c7d2d6f0abba44c99a2844efeba920d532286974f3512",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/summary.json": "8edaf58de9ca9d9bc6d4b96542c2103632be2a051112ab429ac876d656748fb0",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/comparison.json": "13def07ea936d79fc4f7f59de945b143e9da96407100cc57624e4ccd8404d4ea",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/report.md": "b4c40c6a49016a69c8b4b1ce5f5cd6b3df7dfdcd75b898ae8c8ded9d4437d1b6",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_reference/result.json": "22ea09814f1a0dbd957d8e7ac23015b9217f4329d65e76541966613264a4cfc5",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_monitor/result.json": "73bca9d9c0fe6c15e8d69f8f659a3a6fa85388aede5bc3c55692c4982fea047d",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_motion_stop/result.json": "44e21be5a54670a1c90ac750d50c3c39e3e9fa8e8e1e446bde64eedded0eeeaf",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_anatomical/result.json": "254aff525993bd021ae4152336ba2488fa6515982cca90d35fd2aff912cb4ac6",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_history/result.json": "91002ea155489c89687227d7829f1975fb40e79c3ab5d34f99439524ddd98580",
-    "/data/PROJECTS/mplus-regression/runs/handoffs/v21-compute-history-01/jobs/compute_anatomical_hybrid/result.json": "a24b9c9beadc8e2d95cc83c0eb8d9285bfaaca8e9b35cfd3df0fbb3dece4a9f9"
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/plan.json": "03f8b40055911319b606af38f400c14089603edb68f67011e49356bcb334f4e1",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/status.json": "44b25a539eb475ea064c7d2d6f0abba44c99a2844efeba920d532286974f3512",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/summary.json": "8edaf58de9ca9d9bc6d4b96542c2103632be2a051112ab429ac876d656748fb0",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/comparison.json": "13def07ea936d79fc4f7f59de945b143e9da96407100cc57624e4ccd8404d4ea",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/report.md": "b4c40c6a49016a69c8b4b1ce5f5cd6b3df7dfdcd75b898ae8c8ded9d4437d1b6",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/jobs/compute_reference/result.json": "22ea09814f1a0dbd957d8e7ac23015b9217f4329d65e76541966613264a4cfc5",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/jobs/compute_monitor/result.json": "73bca9d9c0fe6c15e8d69f8f659a3a6fa85388aede5bc3c55692c4982fea047d",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/jobs/compute_motion_stop/result.json": "44e21be5a54670a1c90ac750d50c3c39e3e9fa8e8e1e446bde64eedded0eeeaf",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/jobs/compute_anatomical/result.json": "254aff525993bd021ae4152336ba2488fa6515982cca90d35fd2aff912cb4ac6",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/jobs/compute_history/result.json": "91002ea155489c89687227d7829f1975fb40e79c3ab5d34f99439524ddd98580",
+    "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-compute-history-01/jobs/compute_anatomical_hybrid/result.json": "a24b9c9beadc8e2d95cc83c0eb8d9285bfaaca8e9b35cfd3df0fbb3dece4a9f9"
   }
 }

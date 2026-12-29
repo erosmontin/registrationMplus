@@ -5,79 +5,79 @@
   "local_checks": {
     "roi_geometry": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-geometry-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r2-geometry-test.log",
       "sha256": "aa6e50e37d5d619ccacdbb9918e7534648c3d5fec65bccfda79e4f5f96d2c1c4"
     },
     "roi_seed_stage": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-guided-corrective-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r2-guided-corrective-test.log",
       "sha256": "3582ebb4ba0f96f5383d2f2d649ce886e546e1d170230f11c848c4671e207d24"
     },
     "paired_retry_budget": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-paired-final-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r2-paired-final-test.log",
       "sha256": "3996ae0be6eedda0a731954b8a95686d55e37e23eb90138b46599cc4c3245211"
     },
     "asymmetric_ic": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-consistency-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r2-consistency-test.log",
       "sha256": "c6260a5043bc14acdf837f9a04666f78be921682567eb4850e192e49c0587b0d"
     },
     "joint_objective": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-joint-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r2-joint-test.log",
       "sha256": "d3856120f9b3c20ab9eadbdb08386b818b94dea5cf1b0cf6467e37a34c36c126"
     },
     "stability": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r3-native-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r3-native-test.log",
       "sha256": "87051c4acbea26b85233a4c80cc580de02184f33be8ed625e030f7d75702d5e7"
     },
     "html_stability_retry": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-browser.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-browser.log",
       "sha256": "ba204c5ac9223d1cba1670bd9d3998b67419d14c1f6db56aa94de04ca5925f94"
     },
     "html_surface": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-surface-browser.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-surface-browser.log",
       "sha256": "70d933ce2b7fb60d9e1b6bc8cabe2df859229d5256c816d2687f5eea1dc7c7bf"
     },
     "pyable_configuration_only_prior_native": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-pyable-wrapper.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-pyable-wrapper.log",
       "sha256": "43d363fee6fa3da712da9c6f68d9a338c11184d44b645d0adfe9a086c1642d44"
     },
     "offline_windows": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-renderer-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-renderer-test.log",
       "sha256": "f34772b0aa3b53ae44c7eaf2d37f1248213fbb1e7ef13b22d60bf488201e2c3f"
     },
     "svf_joint_weighted_objective": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-svf-corrective-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r2-svf-corrective-test.log",
       "sha256": "af0252cf3dc7573da9f3f2318697732896bd75d53598008817a71d7fea8442b9",
       "maximum_directional_FD_error": 1.73255e-10,
       "fixture_fix": "Identity driver excludes the nonidentity derivative-test landmark."
     },
     "calibration_shared_quotas": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-quota-final-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-quota-final-test.log",
       "sha256": "1fe0db44e2202f724fc2cb932866c7f5b888ad5b614acfebef75a569456b8278"
     },
     "html_native_defaults": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-defaults-final-check.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-defaults-final-check.log",
       "sha256": "09ec0bfb8ac2bc17b92b301be56ca0e74a3e21ec95713836c06773048cbd1988"
     },
     "handoff_resume_integrity": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r5-final-resume-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r5-final-resume-test.log",
       "sha256": "8dafb1342ea84cb7bcb947d62423a46f5477d5c2d911d774347d2afd651dd031"
     },
     "async_history_final": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-final-history-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-final-history-test.log",
       "sha256": "c700255ce0565ba1d4f37a32336aed3d3f8edabe7b21a2f745b368dcbba7e8d2",
       "scope": "Existing tiny fixture only: off/sync/async exact values/evaluations/maps, owned selected snapshots, queue saturation/drop gaps, injected writer failure, final directional flush/replay, compact native SVF replay. HDF5 diagnostic is the intentional failure injection.",
       "matched_seconds": {
@@ -93,38 +93,38 @@
     },
     "itk_window_stability": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r3-itk-window-final-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r3-itk-window-final-test.log",
       "sha256": "87051c4acbea26b85233a4c80cc580de02184f33be8ed625e030f7d75702d5e7"
     },
     "overlap_and_retry_steps": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r2-overlap-retry-final-test.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r2-overlap-retry-final-test.log",
       "sha256": "3996ae0be6eedda0a731954b8a95686d55e37e23eb90138b46599cc4c3245211"
     },
     "html_async_defaults": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-async-defaults-check.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-async-defaults-check.log",
       "sha256": "09ec0bfb8ac2bc17b92b301be56ca0e74a3e21ec95713836c06773048cbd1988"
     },
     "html_debug_controls": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-debug-browser-final.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-debug-browser-final.log",
       "sha256": "266e0f56b937ad10859728e00aa7a2b143d4010e0077690eb39e83f90c71cb3d"
     },
     "offline_parameter_analysis": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r4-final-analysis-validation.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r4-final-analysis-validation.log",
       "sha256": "21cfb67991a1a6c8fbd2719d9db0e4d9b99dea0927479877f280de34c63c21d5",
       "scope": "30 saved mixed linear/B-spline and 9 composed/directional/SVF records; XML/finite values/one velocity component checked. No registration or objective evaluations."
     },
     "final_case_config_preflight": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r5-final-config-preflight.log",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r5-final-config-preflight.log",
       "sha256": "459a28070afdd1aaed0cf8100000c6048eb7d091df25dcf12a1f7bc3c69229aa"
     },
     "final_freeze_integrity": {
       "status": "passed",
-      "log": "/data/PROJECTS/registrationSuite/build-v21-validation/r5-final-freeze-verification.json",
+      "log": "${MPLUS_SOURCE}/build-v21-validation/r5-final-freeze-verification.json",
       "sha256": "747b95dc5b8588f6bcb2ad10724ce3cf92bc64b4da6a55d57a877d410c3519e0",
       "scope": "Read-only hash/absence verification; no frozen owner script was executed."
     }
@@ -167,15 +167,15 @@
     "pyable_revision": "067e8cdc9aee54378499515029be7a971922573b",
     "manifest_sha256": "4a9097700926cadf135e0bf317e94aaf05ce0077c971d18e394678ccaceecedf",
     "immutable_files_verified": 742,
-    "owner_command": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01/run.sh",
+    "owner_command": "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-final-r1r5-01/run.sh",
     "launcher_sha256": "25bc14b89d5593fa4e449a3ef0d09f1dc1fcf270bba162cdbbb8b6b0aed1c7b3",
     "agent_executed_owner_jobs": false,
-    "manifest": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-final-r1r5-01/manifest.json",
+    "manifest": "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-final-r1r5-01/manifest.json",
     "optional_bidirectional_flag": "--optional-bidirectional",
     "required_cases": [
       "dixon_image",
       "dixon_roi",
-      "oxford_ft1025"
+      "oxford_case_a"
     ],
     "optional_case": "bidirectional_optional",
     "source_code_changes_after_pin": false
@@ -192,7 +192,7 @@
   "local_build_python_not_promoted": true,
   "final_current_source_installation_required": true,
   "affected_cpu_cli": {
-    "path": "/data/PROJECTS/registrationSuite/build-v21-safeguards-cpu/bin/mplus",
+    "path": "${MPLUS_SOURCE}/build-v21-safeguards-cpu/bin/mplus",
     "sha256": "9f1b4c850d69add0762f1a0aaec7693f99dd3933fef2c7a73e159155e41a7c22",
     "matching_installed_python_extension": false
   },
@@ -233,7 +233,7 @@
     "src/core/include/mplus/Transforms.h": "dfdc48c2701536f0f1f2da6034fb0a3590b13778c87493a8f8276f05a17bbab3"
   },
   "affected_offline_renderer": {
-    "path": "/data/PROJECTS/registrationSuite/build-v21-safeguards-cpu/bin/mplus-debug",
+    "path": "${MPLUS_SOURCE}/build-v21-safeguards-cpu/bin/mplus-debug",
     "sha256": "65ec68664ba0f743d115f19599c7fe622b8de1497c236f761f7b899bb0ec76fa",
     "matching_installed_python_extension": false
   },

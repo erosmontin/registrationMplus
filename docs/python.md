@@ -25,7 +25,7 @@ Install matching Pyable `mplus-integration` source into the same isolated enviro
 Build-tree development uses `PYTHONPATH=workspace/builds/final-cpu/python:PATH_TO_PYABLE`.
 Record actual native/wrapper/Pyable paths and source revisions before comparisons.
 
-Development host: `46and2`, Dell Precision 5520, Linux 6.8.0-54, GCC 13.3,
+Development host: `development-host`, Dell Precision 5520, Linux 6.8.0-54, GCC 13.3,
 CMake 3.28.3 and able Python 3.10.20. The Quadro M1200 has 4 GiB (SM 5.0,
 driver 565.77). These identify the observed machine, not certified performance
 on other systems. Exact paths/hashes are in the [final evidence](validation/v21_final_f1f5.json).

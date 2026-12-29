@@ -1,5 +1,5 @@
 {
-  "purpose": "Historical documentation is preserved in Git at the recorded revision. Scientific validation JSON, notices and frozen owner paths remain unchanged. Current contracts are in README.md and six consolidated documents.",
+  "purpose": "Historical documentation is preserved in Git at the recorded revision. Scientific numeric/hash evidence, licenses and citations are retained. Public path/case aliases replace private operational details; byte-exact originals and frozen owner artifacts remain private. Current contracts are in the consolidated guides.",
   "documents": [
     {
       "path": "3DRegBsplines_ALL_CONFIGS_SOURCE.md",

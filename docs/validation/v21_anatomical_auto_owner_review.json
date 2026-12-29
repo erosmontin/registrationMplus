@@ -36,11 +36,11 @@
     "owner_recovery_pending": true
   },
   "dixon_handoff": {
-    "directory": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-dixon-anatomical-final-01",
+    "directory": "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-dixon-anatomical-final-01",
     "source_commit": "75ce82bec1074eaa16cb7957082f8e2cad68d6fb",
     "fingerprints": 21,
     "plan_sha256": "aa42d047aa60244aa40c3d95b7ce71189ab43653cf7e670d38c54e8cfb3febc4",
     "status": "prepared_not_executed",
-    "command": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-dixon-anatomical-final-01/run.sh"
+    "command": "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-dixon-anatomical-final-01/run.sh"
   }
 }

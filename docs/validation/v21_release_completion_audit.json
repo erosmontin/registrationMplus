@@ -14,22 +14,22 @@
     "src/test/configurator_browser_test.py": "337e444fe88cc9ba5449aa7ce9b5eae071dfca77f736700fe6a8ed3196aa0738"
   },
   "environment": {
-    "host": "46and2",
+    "host": "development-host",
     "platform": "Linux-6.8.0-54-generic-x86_64-with-glibc2.39",
-    "python": "/data/softwares/installations/miniconda/envs/able/bin/python",
+    "python": "${PYTHON_ENV}/bin/python",
     "python_version": "3.10.20",
     "numpy": "2.2.6",
     "SimpleITK": "2.5.5",
     "default_installed_mplus_distribution": "2.0.0.dev0",
     "default_installed_pyable_distribution": "3.0.2",
     "audited_package": {
-      "path": "/data/PROJECTS/registrationSuite/build-v21-validation/release-audit/installed/mplus/__init__.py",
+      "path": "${MPLUS_SOURCE}/build-v21-validation/release-audit/installed/mplus/__init__.py",
       "version": "2.1.0.dev0",
       "native_sha256": "ff08326dc5761253f2bea0c8af5cee586894839558855af7eedb17e8bd7e37b3",
       "wrapper_sha256": "b17f540d1707c9b1fbca26be9680a61ddd4abd62ec22489bbf3d379b15dd5574",
       "calibration_sha256": "1531c760937fa088a3e5e35830616cb1bd9dac1f868728a3bc2eb8cb636d4320"
     },
-    "pyable_source": "/data/PERSONALPROJECTS/myPackages/pyable"
+    "pyable_source": "${PYABLE_SOURCE}"
   },
   "checks": {
     "configuration_parity": {
@@ -53,7 +53,7 @@
       "native_channel_present": true,
       "resume_unchanged": true,
       "selected_transform": {
-        "path": "/data/PROJECTS/registrationSuite/build-v21-validation/release-audit/integrated_calibration/run/requested_screen/result.h5",
+        "path": "${MPLUS_SOURCE}/build-v21-validation/release-audit/integrated_calibration/run/requested_screen/result.h5",
         "sha256": "25a92880d178b70666d08bd6adf9ae846afa7fdaa2e982259d6f9fb5efe02e47"
       },
       "elapsed_seconds_including_resume": 0.8198236750322394,

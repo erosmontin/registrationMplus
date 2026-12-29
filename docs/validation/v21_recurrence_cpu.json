@@ -33,8 +33,8 @@
   "source_revision": "6718a271fd3aafce4eadaf390470d2f8c9e3ce6d",
   "owner_handoff": {
     "status": "prepared_not_executed",
-    "command": "/data/SRC/mplus-recurrence-cpu-01/run.sh",
-    "mounted_path": "/mnt/epmlpdcdvm01-data/SRC/mplus-recurrence-cpu-01",
+    "command": "${BUILD_ROOT}/mplus-recurrence-cpu-01/run.sh",
+    "mounted_path": "${SERVER_MOUNT}/SRC/mplus-recurrence-cpu-01",
     "manifest_sha256": "e41388d1fee139e13ac2f765b377b0e911fa8e75ba021331dad2aad2ac9b65ca",
     "frozen_fingerprints": 681,
     "new_scientific_jobs": 10,

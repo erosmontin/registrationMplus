@@ -25,7 +25,7 @@ class RegistrationUnavailable(RuntimeError):
     """Retain failed scientific work while independent owner gates continue."""
 
 
-ALLOWED_CASES = {'dixon_image', 'dixon_roi', 'oxford_ft1025', 'oxford_ft1054', 'bidirectional_optional'}
+ALLOWED_CASES = {'dixon_image', 'dixon_roi', 'oxford_case_a', 'oxford_case_b', 'bidirectional_optional'}
 
 
 def revision(path):
@@ -42,6 +42,7 @@ def snapshot(repository, destination, paths=None):
 
 
 def prepare(args):
+    if args.itk_dir is None or args.pyable is None:raise ValueError('Preparation requires --itk-dir (or ITK_DIR) and --pyable')
     out=args.out.absolute()
     if out.exists(): raise ValueError('Use a new --out; resume only with its frozen run.py')
     if args.jobs<1 or args.jobs>4 or args.memory_mb<1024 or args.case_seconds<30:
@@ -271,8 +272,8 @@ def main():
     parser.add_argument('--calibrate-case',choices=sorted(ALLOWED_CASES))
     parser.add_argument('--out',type=Path)
     parser.add_argument('--python',type=Path,default=Path(sys.executable))
-    parser.add_argument('--itk-dir',type=Path,default=Path('/data/SRC/itk/ITK-5.4.8-build'))
-    parser.add_argument('--pyable',type=Path,default=Path('/data/PERSONALPROJECTS/myPackages/pyable'))
+    parser.add_argument('--itk-dir',type=Path,default=Path(os.environ['ITK_DIR']) if os.environ.get('ITK_DIR') else None)
+    parser.add_argument('--pyable',type=Path,default=None)
     parser.add_argument('--gpu',action='store_true')
     parser.add_argument('--gpu-architectures',default='50',help='Pinned current M1200 architecture; change explicitly for another owner host')
     parser.add_argument('--jobs',type=int,default=2)

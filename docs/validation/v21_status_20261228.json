@@ -15,14 +15,14 @@
     "formal_code_security_or_coverage_audit": false
   },
   "environment": {
-    "host": "46and2",
+    "host": "development-host",
     "platform": "Linux-6.8.0-54-generic-x86_64-with-glibc2.39",
     "python": "3.10.20 | packaged by conda-forge | (main, Jun 11 2026, 03:31:56) [GCC 14.3.0]",
-    "python_executable": "/data/softwares/installations/miniconda/envs/able/bin/python",
+    "python_executable": "${PYTHON_ENV}/bin/python",
     "SimpleITK": "2.5.5",
     "SimpleITK_bundled_ITK_reported": "5.4",
     "default_installed_mplus_distribution": "2.0.0.dev0",
-    "default_mplus_module": "/data/softwares/installations/miniconda/envs/able/lib/python3.10/site-packages/mplus/__init__.py",
+    "default_mplus_module": "${PYTHON_ENV}/lib/python3.10/site-packages/mplus/__init__.py",
     "default_installed_pyable_distribution": "3.0.2"
   },
   "native_ITK_version": "5.4.8",
@@ -31,7 +31,7 @@
     "build-v21-cpu-gate": {
       "CMAKE_BUILD_TYPE": "Release",
       "CMAKE_CXX_COMPILER": "/usr/bin/c++",
-      "ITK_DIR": "/data/SRC/itk/ITK-5.4.8-build",
+      "ITK_DIR": "${BUILD_ROOT}/itk/ITK-5.4.8-build",
       "MPLUS_BUILD_PYTHON": "OFF",
       "MPLUS_ENABLE_CUDA": "OFF"
     },
@@ -40,7 +40,7 @@
       "CMAKE_CUDA_ARCHITECTURES": "50",
       "CMAKE_CUDA_COMPILER": "/usr/local/cuda/bin/nvcc",
       "CMAKE_CXX_COMPILER": "/usr/bin/c++",
-      "ITK_DIR": "/data/SRC/itk/ITK-5.4.8-build",
+      "ITK_DIR": "${BUILD_ROOT}/itk/ITK-5.4.8-build",
       "MPLUS_BUILD_PYTHON": "ON",
       "MPLUS_ENABLE_CUDA": "ON"
     }
@@ -187,7 +187,7 @@
     "denser_sampling_retry_location": "cartilage_hip/atlas_registration; external CLI orchestration"
   },
   "historical_owner_review": {
-    "path": "/data/PROJECTS/mplus-regression/runs/reviews/v21-framework-rc-01/review.json",
+    "path": "${PRIVATE_VALIDATION_ROOT}/runs/reviews/v21-framework-rc-01/review.json",
     "sha256": "177eb9e227d14e9c0f2d79f8d755fa058e388df2fa8d387b94e65402c8e402cb",
     "source": "e2d3b6f4718ddd67a3ef1e917f9a31a419f7588a",
     "status": "partial_pass_release_quality_review_open",

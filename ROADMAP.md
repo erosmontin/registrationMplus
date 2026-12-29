@@ -8,6 +8,27 @@ still require a final matched release-candidate review.
 
 ## Last scoped feature: optional Polaffini interoperability
 
+**Implementation complete; optional feature frozen.** The additive Python importer
+uses existing native displacement/HDF5 I/O, physical Jacobians and the checked
+spline fitter; no C++ engine or defaults changed. Tiny upstream translation,
+noncommuting affine/SVF composition, inverse, native resampling, format and
+zero-step handoff checks pass with pinned optional dependencies. The designated
+Dixon pair's two whole-bone labels cannot support the upstream 3-D centroid
+triangulation: pinned polyrigid estimation raises `QhullError`. No translation
+substitution, artificial labels or QC relaxation is introduced. One private
+resumable owner eligibility report is prepared; no patient registrations are
+scheduled or repeated for an inapplicable comparison. This incompatibility is
+nonblocking for release. See [support](docs/polaffini.md) and
+[focused evidence](docs/validation/v21_polaffini_interop.json).
+
+Public documentation now uses path/case aliases, preserving numerical evidence,
+hashes, citations and byte-exact private originals. Dataset-specific preparers
+remain privately preserved; frozen jobs are unchanged. Current-tree cleanup does
+not erase history. Four tracked medical-image/ROI files still require provenance
+and redistribution review before publication; no data/history deletion was made.
+See [audit scope](docs/validation/v21_public_documentation_audit.json). Continue
+only the remaining CPU/GPU/package/real-image and distribution gates below.
+
 Evaluate [Polaffini](https://github.com/CIG-UCL/polaffini) as an **optional
 external initializer** for Mplus, using corresponding ROI labels. This is the
 last feature before the v2.1 feature freeze, not a new in-core polyrigid solver.

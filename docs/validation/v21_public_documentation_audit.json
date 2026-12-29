@@ -1,0 +1,27 @@
+{
+  "status": "targeted_current_tree_cleanup_complete_distribution_review_pending",
+  "scope": "Tracked user-facing Markdown/text/HTML, structured validation summaries and public example/preparation scripts. Pattern scan plus manual guide review; not a full medical-data de-identification audit.",
+  "actions": [
+    "Replaced private paths and individual case strings with portable/descriptive aliases in public evidence; numeric values, booleans and artifact/source hashes unchanged.",
+    "Archived byte-exact pre-cleanup copies and alias mappings privately. Existing frozen jobs/results/manifests/binaries were not changed.",
+    "Retired three dataset-specific preparers from the public index while preserving exact files on disk and in a private archive.",
+    "Portable public preparers now use the selected Python interpreter and explicit ITK/Pyable paths; public case keys are anonymous. Historical frozen runners retain their original contracts.",
+    "Repaired obsolete validation references and retained all license/citation notices. No new mandatory scientific dependency."
+  ],
+  "current_text_audit": {
+    "private_path_or_case_identifier_matches": 0,
+    "conversation_transcript_pattern_matches": 0,
+    "broken_local_file_links": 0,
+    "limitations": "Pattern-based scope, not a guarantee of absence of all identifying information."
+  },
+  "private_preservation": {
+    "archived_files": 30,
+    "archive_manifest_sha256": "96f66e9edc25459ae6543143eccd7d21288d27abe2a5c6cb1aecdc827fcd0c4b"
+  },
+  "remaining_distribution_review": {
+    "historical_exposure": "Earlier commits retain private path/case details and medical-image artifacts. Current-tree edits do not erase Git history.",
+    "tracked_medical_image_roi_files": 4,
+    "action": "Preserved. Verify provenance, consent/license and redistribution suitability before publication; no identifiers or data reproduced in this report.",
+    "history_rewrite": "Not performed; requires explicit owner authorization."
+  }
+}

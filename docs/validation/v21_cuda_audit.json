@@ -102,7 +102,7 @@
   "provenance": {
     "script_sha256": "61712aa3c267d907e5099cfd89cb00eecb9dca1693699394c3a33442cc3c293b",
     "fixture_sha256": "89e91b326f23cbd9736bff18cfea1933587cee159150ff2c3c3485e3d7bbe14e",
-    "python": "/data/softwares/installations/miniconda/envs/able/bin/python",
+    "python": "${PYTHON_ENV}/bin/python",
     "native_sha256": "dbf7938451d057a93300a07f847344023676d4a21d2b105a2e286d224a4a15e6",
     "bench_sha256": null,
     "source_commit": "58a998be1d7bfb02e74af469c0c4e5b0cf42e963",

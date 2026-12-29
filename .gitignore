@@ -48,3 +48,8 @@ benchmark_run.log
 /real_simple.json
 /real_roi_gpu.json
 /START_HERE.txt
+
+# Historical dataset-specific owner preparers, preserved privately on disk.
+/examples/validation/dixon_final_auto.py
+/examples/validation/prepare_cpu02_remaining.py
+/examples/validation/prepare_oxford_smoke.py

@@ -71,7 +71,7 @@
     "no_acceptable_checkpoint_raises": true
   },
   "owner_handoff": {
-    "directory": "/data/PROJECTS/mplus-regression/runs/handoffs/v21-corrective-rc-02",
+    "directory": "${PRIVATE_VALIDATION_ROOT}/runs/handoffs/v21-corrective-rc-02",
     "affected_jobs": 7,
     "job_timeout_seconds": 120,
     "gd_may_timeout_due_to_retained_complexity": true,
