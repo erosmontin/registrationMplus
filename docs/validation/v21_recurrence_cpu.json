@@ -20,7 +20,7 @@
     "handoff_protocol": "Fake completed runs reused without subprocess, all three arms visible, resume stable, missing references preserved and changed native/map/artifact receipts reject.",
     "build": "Affected convergence_regression, mplus and _mplus targets only; local CPU Release/O1, ITK 5.4.8, GCC13.3, able Python3.10."
   },
-  "owner_validation": "Same frozen cases/configuration budgets as mplus-lyapunov-cpu-01; only ten new recurrence jobs planned, twenty baseline/Lyapunov reference receipts reused where completed; no owner jobs executed or polled.",
+  "owner_validation": "Prepared only: same frozen three-subject/nine-pair Oxford cases plus known analytic flow control; twenty compatible completed baseline/Lyapunov runs reused by receipt, ten new recurrence jobs. Missing references remain pending, failed jobs retained. No owner registration executed or polled.",
   "source_boundary": "No optimizer, metric, transformation, regularization, quality criteria, sampling or default stopping behavior changed; source compatibility restricted to Config.h and Convergence.h.",
   "limitations": [
     "Sparse observed-map recurrence is not recurrence of the full optimizer state, a strange attractor, an optimum or safe model-complexity change.",
@@ -29,5 +29,17 @@
     "No automatic DOF/model switching, experimental automatic preference, patient accuracy, speedup or release acceptance.",
     "Diagnostic recurrence timer excludes physical probe mapping/general observer work. Memory payload bound excludes container/current-observation overhead.",
     "Three selected subjects plus common WATSf reference and no independent ROI/landmark evaluation constitute a pilot. WATSf is not verified Dixon; T2 is mapping first echo."
-  ]
+  ],
+  "source_revision": "6718a271fd3aafce4eadaf390470d2f8c9e3ce6d",
+  "owner_handoff": {
+    "status": "prepared_not_executed",
+    "command": "/data/SRC/mplus-recurrence-cpu-01/run.sh",
+    "mounted_path": "/mnt/epmlpdcdvm01-data/SRC/mplus-recurrence-cpu-01",
+    "manifest_sha256": "e41388d1fee139e13ac2f765b377b0e911fa8e75ba021331dad2aad2ac9b65ca",
+    "frozen_fingerprints": 681,
+    "new_scientific_jobs": 10,
+    "reused_reference_jobs": 20,
+    "reference_manifest_sha256": "7da467721b5b6f54a94337c7eb094719d1d7079cdcbb1c8b89ee2f67d0b276e5",
+    "preflight": "Ten native configurations accepted; only convergence settings differ from frozen Lyapunov-on configs. Manifest seal, coordinator/readme/run file hashes and server writable ownership verified. Preparation verified unchanged reference frozen inputs; active owner status/results were not polled."
+  }
 }

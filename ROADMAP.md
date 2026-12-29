@@ -16,8 +16,13 @@ baseline and Lyapunov outputs, with only ten new recurrence jobs. Missing refere
 remain pending without waiting or restarting them. Focused native cycle/drift/invalid-
 state/bounds/progress/stop and report-only map/evaluation invariance checks pass;
 CLI JSON replay, 11 native Python configuration checks, browser selection/defaults
-and frozen-reference resume/rejection protocols also pass. Owner handoff pin follows
-its final preparation.
+and frozen-reference resume/rejection protocols also pass. Prepared owner command:
+`/data/SRC/mplus-recurrence-cpu-01/run.sh`, source
+`6718a271fd3aafce4eadaf390470d2f8c9e3ce6d`, manifest SHA-256
+`e41388d1fee139e13ac2f765b377b0e911fa8e75ba021331dad2aad2ac9b65ca`.
+All 681 frozen fingerprints were created after reference-input verification; ten
+new configs pass native preflight. See [scoped evidence](docs/validation/v21_recurrence_cpu.json).
+The owner batch has not been executed by the agent.
 Patient quality, overhead and comparative benefit remain unvalidated. A publication
 would need independent anatomical accuracy, a conventional stopping comparator and
 subject-level evaluation beyond the three-subject pilot. Automatic model complexity
